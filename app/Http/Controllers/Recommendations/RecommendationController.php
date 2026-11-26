@@ -15,6 +15,7 @@ use App\Http\Requests\RejectRecommendationRequest;
 use App\Http\Resources\RecommendationOutcomeResource;
 use App\Http\Resources\RecommendationResource;
 use App\Jobs\GenerateActivityRecommendationsJob;
+use App\Models\Activity;
 use App\Models\Booking;
 use App\Models\Recommendation;
 use App\Models\Reservation;
@@ -242,6 +243,12 @@ class RecommendationController extends Controller
     public function generate(Reservation $reservation): JsonResponse
     {
         $this->authorize('create', [Recommendation::class, $reservation]);
+
+        // The agent may only recommend activities it is shown, so with none
+        // active it would run, spend, and quietly create nothing. Say so now.
+        if (! Activity::where('hotel_id', $reservation->hotel_id)->active()->exists()) {
+            return apiResponse('This hotel has no active activities to recommend. Add activities first, then generate recommendations again.', 422, []);
+        }
 
         GenerateActivityRecommendationsJob::dispatch($reservation);
 

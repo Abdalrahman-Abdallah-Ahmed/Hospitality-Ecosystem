@@ -291,9 +291,10 @@ None.
 ### What Happens Server-Side
 
 1. The reservation is authorized (`view` ability on `Reservation` — same-hotel admin).
-2. `App\Jobs\GenerateActivityRecommendationsJob` is dispatched with that reservation.
-3. When the queue worker processes it, the job loads the reservation's guest and hotel, then runs `RecommendationAgent` scoped to that one guest. The agent looks at party composition (adults/children), room tier, reservation value, recent guest messages, the hotel's available activities, and the knowledge base (for eligibility/policy rules), then decides on up to 3 activities to recommend.
-4. For each one, it creates a `Recommendation` row (`status: pending_approval`, `source: staff_request`) with a `reason` and `predicted_confidence`. Nothing reaches a guest until an approver approves it ([6. Approval](#6-approval)).
+2. **Added 2026-11-26:** if the reservation's hotel has no active activities (`is_active: true`), the request stops here with `422` (see [Error: No Active Activities](#error-no-active-activities)). No job is queued and no AI cost is spent. The agent may only recommend activities that exist, so it would otherwise finish without creating anything.
+3. `App\Jobs\GenerateActivityRecommendationsJob` is dispatched with that reservation.
+4. When the queue worker processes it, the job loads the reservation's guest and hotel, then runs `RecommendationAgent` scoped to that one guest. The agent looks at party composition (adults/children), room tier, reservation value, recent guest messages, the hotel's available activities, and the knowledge base (for eligibility/policy rules), then decides on up to 3 activities to recommend.
+5. For each one, it creates a `Recommendation` row (`status: pending_approval`, `source: staff_request`) with a `reason` and `predicted_confidence`. Nothing reaches a guest until an approver approves it ([6. Approval](#6-approval)).
 
 ### Success Response
 
@@ -321,6 +322,18 @@ HTTP `403` — Laravel's default authorization-failure response:
 
 ```json
 { "message": "This action is unauthorized." }
+```
+
+### Error: No Active Activities
+
+**Added 2026-11-26.** HTTP `422` when the reservation's hotel has no active activities. Nothing is queued. Show the message to the user, ideally with a link to the activities screen.
+
+```json
+{
+  "message": "This hotel has no active activities to recommend. Add activities first, then generate recommendations again.",
+  "code": 422,
+  "body": []
+}
 ```
 
 ### Reading the Results After `generate`
