@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Housekeeping;
 
-use App\Http\Controllers\Controller;
 use App\Enums\InspectionResult;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\InspectionRequest;
 use App\Http\Resources\RoomResource;
 use App\Http\Resources\TaskResource;

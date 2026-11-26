@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Reservations;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\HandlesFrontDeskActions;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckInRequest;
 use App\Http\Requests\CheckOutRequest;
 use App\Http\Requests\Generic\GenericIndexRequest;

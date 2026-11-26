@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Activities;
 
-use App\Http\Controllers\Controller;
 use App\Enums\ExportFormat;
 use App\Http\Controllers\Concerns\ExportsLists;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Generic\GenericExportRequest;
 use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Requests\StoreActivityRequest;

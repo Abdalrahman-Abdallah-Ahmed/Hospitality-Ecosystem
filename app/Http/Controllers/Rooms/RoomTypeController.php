@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Rooms;
 
-use App\Http\Controllers\Controller;
 use App\Enums\ReservationStatus;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Requests\Generic\GenericStoreRequest;
 use App\Http\Requests\Generic\GenericUpdateRequest;

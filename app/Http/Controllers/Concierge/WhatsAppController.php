@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Concierge;
 
-use App\Http\Controllers\Controller;
 use App\Enums\InboundMessageStatus;
 use App\Enums\SenderType;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckPairedRequest;
 use App\Http\Requests\WhatsAppDevicePairRequest;
 use App\Http\Resources\WhatsAppDeviceResource;

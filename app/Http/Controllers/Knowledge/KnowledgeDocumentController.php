@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Knowledge;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\HandlesKnowledgeDocuments;
+use App\Http\Controllers\Controller;
 use App\Models\Hotel;
 use App\Models\KnowledgeDocument;
 use Illuminate\Http\JsonResponse;

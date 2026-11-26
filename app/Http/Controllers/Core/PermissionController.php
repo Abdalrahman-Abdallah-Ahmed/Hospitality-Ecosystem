@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Core;
 
-use App\Http\Controllers\Controller;
 use App\Enums\Permission;
+use App\Http\Controllers\Controller;
 use App\Models\StaffRole;
 use App\Support\Features;
 use Illuminate\Http\JsonResponse;

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Recommendations;
 
-use App\Http\Controllers\Controller;
 use App\Enums\ActorKind;
 use App\Enums\AttributionMethod;
 use App\Enums\DeliveryChannel;
 use App\Enums\OutcomeType;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\DecideRecommendationsRequest;
 use App\Http\Requests\Generic\GenericUpdateRequest;
 use App\Http\Requests\RecommendationIndexRequest;

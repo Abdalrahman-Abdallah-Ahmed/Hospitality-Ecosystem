@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Activities;
 
-use App\Http\Controllers\Controller;
 use App\Enums\GuestSignal;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\ApproveCancellationRequest;
 use App\Http\Requests\DeclineCancellationRequest;
 use App\Http\Resources\BookingCancellationRequestResource;

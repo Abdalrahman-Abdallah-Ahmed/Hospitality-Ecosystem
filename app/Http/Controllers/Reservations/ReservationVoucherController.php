@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Reservations;
 
-use App\Http\Controllers\Controller;
 use App\Enums\VoucherEmailStatus;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Vouchers\EmailVoucherRequest;
 use App\Http\Requests\Vouchers\VoucherEmailRequestIndexRequest;
 use App\Http\Requests\Vouchers\VoucherOptionsRequest;

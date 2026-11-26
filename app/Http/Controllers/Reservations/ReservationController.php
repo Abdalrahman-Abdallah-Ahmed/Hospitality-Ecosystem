@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Reservations;
 
-use App\Http\Controllers\Controller;
 use App\Enums\ExportFormat;
 use App\Enums\ImportDateOrder;
 use App\Enums\ImportDecimalMark;
@@ -11,6 +10,7 @@ use App\Enums\ReservationChannels;
 use App\Enums\ReservationStatus;
 use App\Http\Controllers\Concerns\ExportsLists;
 use App\Http\Controllers\Concerns\HandlesFrontDeskActions;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckInRequest;
 use App\Http\Requests\CheckOutRequest;
 use App\Http\Requests\ImportReservationsRequest;

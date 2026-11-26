@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Rooms;
 
-use App\Http\Controllers\Controller;
 use App\Enums\HousekeepingStatusesEnum;
 use App\Enums\RoomStatusesEnum;
 use App\Http\Controllers\Concerns\HandlesFrontDeskActions;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignRoomsRequest;
 use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Requests\StoreRoomRequest;

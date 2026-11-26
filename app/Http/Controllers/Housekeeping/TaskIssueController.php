@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Housekeeping;
 
-use App\Http\Controllers\Controller;
 use App\Enums\Priority;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\ReportIssueRequest;
 use App\Http\Resources\TaskResource;
 use App\Models\Hotel;

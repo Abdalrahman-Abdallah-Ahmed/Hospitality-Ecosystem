@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Reservations;
 
-use App\Http\Controllers\Controller;
 use App\Enums\VoucherField;
 use App\Enums\VoucherLanguage;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Requests\Vouchers\PreviewVoucherTemplateRequest;
 use App\Http\Requests\Vouchers\StoreVoucherTemplateRequest;
