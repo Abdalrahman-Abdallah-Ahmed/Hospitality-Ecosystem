@@ -150,7 +150,9 @@ or edits a user. A model that is not audited but that a session can write uses
   from `app/Helpers/Helper.php`. It unwraps Resources and returns
   `{ message, code, body }`. Do not hand-roll `response()->json()` in controllers.
   `Superadmin\ImpersonationController` passes a plain array too, as login does for a
-  token. Cross-account report endpoints with no model to wrap (`Superadmin\UsageController`,
+  token, and so does `Core\HotelSetupController` for its wizard bodies (catalog,
+  recommendation, preview, apply summary), which are not models; its setup state
+  goes through `HotelSetupResource`. Cross-account report endpoints with no model to wrap (`Superadmin\UsageController`,
   `AiCostController`, `DashboardController`) pass plain arrays and use no Resource,
   and `Superadmin\DashboardController` adds cost to the usage section itself, because
   `CostVisibilityTest` keeps cost out of `app/Services/Reports/`.

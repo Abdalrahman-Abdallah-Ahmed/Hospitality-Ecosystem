@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Hotel extends Model
@@ -168,6 +169,15 @@ class Hotel extends Model
                 ->orWhere(fn (Builder $group) => $group
                     ->where('hotel_group_id', $this->hotel_group_id)
                     ->whereNotNull('group_role')));
+    }
+
+    /**
+     * The setup wizard's state (spec 033). Null until the owner applies a
+     * preset or dismisses the reminder.
+     */
+    public function setup(): HasOne
+    {
+        return $this->hasOne(HotelSetup::class);
     }
 
     public function hotelGroup(): BelongsTo

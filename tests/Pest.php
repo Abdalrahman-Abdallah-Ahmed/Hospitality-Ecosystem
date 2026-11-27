@@ -82,6 +82,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Jkudish\LaravelAiPricing\Contracts\CostResolver;
@@ -2331,4 +2332,43 @@ function priceAiModels(array $prices): void
     }
 
     AiPricing::clearResolvedInstance(ResponseCostResolver::class);
+}
+
+/*
+| Hotel setup wizard (spec 033), shared by the HotelSetup*Test files.
+*/
+
+/**
+ * A registered owner and their new hotel, through the real register endpoint,
+ * so the hotel has its default teams and categories as a customer's would.
+ *
+ * @return array{0: User, 1: Hotel}
+ */
+function hsOwner(string $name = 'Setup Hotel'): array
+{
+    Notification::fake();
+
+    $email = Str::slug($name).'-'.Str::random(6).'@example.com';
+
+    test()->withHeaders(apiHeaders())->postJson('/api/register', [
+        'name' => 'Owner of '.$name,
+        'email' => $email,
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+        'hotel' => ['name' => $name, 'city' => 'Cairo'],
+    ])->assertCreated();
+
+    $owner = User::where('email', $email)->firstOrFail();
+
+    return [$owner, Hotel::findOrFail($owner->hotel_id)];
+}
+
+/**
+ * A setup endpoint call with a real token, working in $hotel when given.
+ *
+ * @param  array<string, mixed>  $payload
+ */
+function hsCall(User $user, string $method, string $uri, array $payload = [], ?Hotel $hotel = null): TestResponse
+{
+    return spRequest(test(), $user, $method, $uri, $payload, $hotel ? ['X-Hotel-Id' => $hotel->id] : []);
 }

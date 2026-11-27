@@ -89,6 +89,7 @@ Notes:
 
 - The registering user is an admin (`role: "admin"`) and the owner of the account created for their hotel: `user.hotel_group_id` is that account, and `user.group_role` is `"owner"`. Any hotel later added to the account is theirs with no further step.
 - `hotel.slug` is generated from `hotel.name` server-side — don't send a slug.
+- `hotel.setup` (spec 033) is `{ "status": "not_completed", "preset": null, "reminder_dismissed": false, "applied_at": null }` for a new hotel. After registering and logging in, send the owner to the setup wizard: see [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md). The hotel already has its default Housekeeping and Maintenance teams and categories.
 - `user.id` / `hotel.id` are UUID strings, not integers.
 - As before, this endpoint does **not** log the user in or return a token — call
   `/api/login` next to get a bearer token.

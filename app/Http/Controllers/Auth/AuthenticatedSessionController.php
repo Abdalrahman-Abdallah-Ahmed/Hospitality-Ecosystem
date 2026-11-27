@@ -69,7 +69,7 @@ class AuthenticatedSessionController extends Controller
             'token_type' => 'Bearer',
             // staffRole makes the resource include `permissions`, so the client
             // can build its UI without a follow-up GET /api/user.
-            'user' => UserResource::make($user->loadMissing(['hotel', 'team', 'staffRole'])),
+            'user' => UserResource::make($user->loadMissing(['hotel.setup', 'team', 'staffRole'])),
         ]);
     }
 

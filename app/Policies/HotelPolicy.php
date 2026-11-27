@@ -38,6 +38,21 @@ class HotelPolicy
     }
 
     /**
+     * The setup wizard (spec 033): the account owner alone, for the hotel the
+     * request works in.
+     *
+     * No Permission case on purpose: applying a preset creates staff roles
+     * with permissions, so a role that granted it could raise its own access
+     * (CLAUDE.md, access control rule 4; research R8).
+     */
+    public function setup(User $user, Hotel $hotel): bool
+    {
+        return $user->isOwner()
+            && $hotel->hotel_group_id === $user->hotel_group_id
+            && resolveHotel($user)?->getKey() === $hotel->getKey();
+    }
+
+    /**
      * An admin who can reach the hotel: the account owner for all of the
      * account, and any other admin for their home and member hotels.
      *

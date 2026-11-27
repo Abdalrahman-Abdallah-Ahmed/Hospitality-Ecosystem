@@ -46,6 +46,12 @@ class HotelResource extends JsonResource
             // menu from it (spec 019 FR-009).
             'transactions_enabled' => Features::enabled(Features::TRANSACTIONS),
             'hotel_group' => HotelGroupResource::make($this->whenLoaded('hotelGroup')),
+            // The setup wizard's state (spec 033), where the relation was loaded:
+            // register, login, GET /user and GET /hotel/{id}, not the list.
+            'setup' => $this->when(
+                $this->resource->relationLoaded('setup'),
+                fn () => HotelSetupResource::summary($this->resource->setup),
+            ),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

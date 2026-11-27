@@ -22,6 +22,7 @@ use App\Http\Controllers\Core\HealthController;
 use App\Http\Controllers\Core\HistoryController;
 use App\Http\Controllers\Core\HotelController;
 use App\Http\Controllers\Core\HotelPolicyController;
+use App\Http\Controllers\Core\HotelSetupController;
 use App\Http\Controllers\Core\PermissionController;
 use App\Http\Controllers\Core\StaffRoleController;
 use App\Http\Controllers\Core\UserController;
@@ -78,7 +79,7 @@ Route::middleware('api.key')->group(function () {
         // loadMissing keeps the current hotel EnsureNotSuspended may have set. A
         // super admin reads it too, so the client can route them to their area.
         Route::get('/user', function (Request $request) {
-            $body = UserResource::make($request->user()->loadMissing(['hotel', 'team', 'staffRole']))->resolve();
+            $body = UserResource::make($request->user()->loadMissing(['hotel.setup', 'team', 'staffRole']))->resolve();
 
             // Here only, not in UserResource, which also renders user lists.
             if ($impersonation = CurrentImpersonation::details()) {
@@ -167,6 +168,14 @@ Route::middleware('api.key')->group(function () {
         // The list keeps every hotel, because it is how a client chooses one.
         Route::resource('/hotel', HotelController::class)->except(['store', 'destroy', 'edit', 'create'])
             ->withoutMiddlewareFor('index', 'hotel_choice');
+        // The setup wizard (spec 033): owner only, for the hotel the request works in.
+        Route::get('/hotel-setup', [HotelSetupController::class, 'show']);
+        Route::get('/hotel-setup/catalog', [HotelSetupController::class, 'catalog']);
+        Route::post('/hotel-setup/recommendation', [HotelSetupController::class, 'recommend']);
+        Route::post('/hotel-setup/room-preview', [HotelSetupController::class, 'roomPreview']);
+        Route::post('/hotel-setup/dismiss', [HotelSetupController::class, 'dismiss']);
+        Route::post('/hotel-setup', [HotelSetupController::class, 'apply']);
+        Route::delete('/hotel-setup', [HotelSetupController::class, 'undo']);
         Route::put('/room/{room}/housekeeping-status', [RoomHousekeepingController::class, 'update']);
         Route::post('/room/{room}/out-of-order', [RoomOutOfOrderController::class, 'store']);
         Route::patch('/room/{room}/out-of-order', [RoomOutOfOrderController::class, 'update']);

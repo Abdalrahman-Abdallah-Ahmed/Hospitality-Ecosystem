@@ -59,7 +59,7 @@ class HotelController extends Controller
             return SuspendedResponse::forHotel($hotel);
         }
 
-        return apiResponse('Hotel fetched successfully.', 200, HotelResource::make($hotel));
+        return apiResponse('Hotel fetched successfully.', 200, HotelResource::make($hotel->load(['setup' => fn ($query) => $query->withoutGlobalScope('hotel')])));
     }
 
     /**

@@ -199,6 +199,8 @@ HTTP `200 OK`
 
 `body.user` is the full user object (see [User Management API § The User Object](/D:/Hospitality%20Ecosystem/docs/user-management-api-documentation.md#the-user-object)), with `hotel`, `team` and `staff_role` loaded. `staff_role` above is shortened.
 
+`body.user.hotel.setup` (spec 033) is the hotel's setup wizard state; `GET /api/user` returns it at `body.hotel.setup`. When `status` is `not_completed` and `reminder_dismissed` is `false`, an owner should be offered the wizard. See [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md).
+
 `permissions` is the user's effective permission list: every permission for an admin, and the role's list or the defaults for an employee. See [Staff Roles API](/D:/Hospitality%20Ecosystem/docs/staff-roles-api-documentation.md).
 
 ### Frontend Handling

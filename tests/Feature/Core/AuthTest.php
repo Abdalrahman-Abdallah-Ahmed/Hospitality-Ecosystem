@@ -198,3 +198,54 @@ it('refuses a login token once it has expired', function () {
 
     $this->getJson('/api/user', $headers)->assertUnauthorized();
 });
+
+// Spec 033: the hotel's setup state rides on the hotel in these responses.
+
+it('reports a new hotel as not set up in the register, login and user responses', function () {
+    putenv('API_KEY=test-api-key');
+    config(['app.api_key' => 'test-api-key']);
+    Notification::fake();
+
+    $this->withHeader('X-API-KEY', 'test-api-key')
+        ->postJson('/api/register', [
+            'name' => 'Setup Owner',
+            'email' => 'setup-owner@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'hotel' => ['name' => 'Setup State Hotel', 'city' => 'Cairo'],
+        ])
+        ->assertCreated()
+        ->assertJsonPath('body.hotel.setup.status', 'not_completed')
+        ->assertJsonPath('body.hotel.setup.reminder_dismissed', false)
+        ->assertJsonPath('body.hotel.setup.preset', null);
+
+    $this->withHeader('X-API-KEY', 'test-api-key')
+        ->postJson('/api/login', ['email' => 'setup-owner@example.com', 'password' => 'Password123!'])
+        ->assertOk()
+        ->assertJsonPath('body.user.hotel.setup.status', 'not_completed');
+
+    $owner = User::where('email', 'setup-owner@example.com')->firstOrFail();
+
+    spRequest($this, $owner, 'GET', '/api/user')
+        ->assertOk()
+        ->assertJsonPath('body.hotel.setup.status', 'not_completed');
+});
+
+it('includes the setup state on one hotel but not in the hotel list', function () {
+    putenv('API_KEY=test-api-key');
+    config(['app.api_key' => 'test-api-key']);
+
+    [$owner, $hotel] = hsOwner('Listed Setup Hotel');
+
+    spRequest($this, $owner, 'GET', "/api/hotel/{$hotel->id}")
+        ->assertOk()
+        ->assertJsonPath('body.setup.status', 'not_completed');
+
+    $list = spRequest($this, $owner, 'GET', '/api/hotel')->assertOk()->json('body');
+    $items = $list['data'] ?? $list;
+
+    expect($items)->not->toBeEmpty();
+    foreach ($items as $item) {
+        expect($item)->not->toHaveKey('setup');
+    }
+});

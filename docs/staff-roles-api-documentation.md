@@ -24,6 +24,8 @@ Rules that apply whatever a role grants:
   - Account usage (`/api/usage`)
 - **Hard limits.** Nobody can delete a booking or edit or delete a transaction; they are cancelled or reversed instead. A live booking's date, time, party and notes can be corrected (`bookings.update`). Only a super admin can create or delete a hotel.
 
+- **Setup presets (spec 033).** The setup wizard can create ready-made staff roles (Front Desk, Housekeeper, Maintenance Technician, Supervisor, Guest Experience) from the existing permissions above. It adds no permission: applying a preset is for the account owner only, because it creates roles. The roles are ordinary staff roles afterwards. See [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md).
+
 ### Default Permissions
 
 An employee with no staff role has:

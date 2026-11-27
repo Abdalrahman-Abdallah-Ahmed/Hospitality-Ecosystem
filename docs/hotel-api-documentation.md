@@ -166,6 +166,7 @@ Field notes for the UI:
     [proactive-messages-api-documentation.md](proactive-messages-api-documentation.md).
 - Hotels use `SoftDeletes`: a super admin's delete does **not** permanently erase the row, and creating a hotel with the same `slug` in the same account restores it.
 - No relations are eager-loaded on this object.
+- `setup` (spec 033) is the setup wizard's state: `{ "status": "not_completed" | "completed", "preset", "reminder_dismissed", "applied_at" }`. It is present on `GET /api/hotel/{id}` (and on the hotel in register, login and `GET /api/user`), **not** in the `GET /api/hotel` list. See [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md).
 
 ## 1. List Hotels
 
@@ -215,7 +216,7 @@ HTTP `403`, Laravel's default authorization-failure shape (not the custom wrappe
 
 ### Success Response
 
-HTTP `200 OK`. `body` is a [hotel object](#the-hotel-object).
+HTTP `200 OK`. `body` is a [hotel object](#the-hotel-object), including its `setup` state (spec 033).
 
 ### Error: Not Found
 

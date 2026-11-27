@@ -84,7 +84,7 @@ class RegisterUserController extends Controller
             // staffRole makes the resource include `permissions`, the same as
             // the login response.
             'user' => UserResource::make($user->load('staffRole')),
-            'hotel' => HotelResource::make($hotel),
+            'hotel' => HotelResource::make($hotel->load('setup')),
         ]);
     }
 }
