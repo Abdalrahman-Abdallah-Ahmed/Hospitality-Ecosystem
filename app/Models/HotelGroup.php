@@ -30,7 +30,6 @@ class HotelGroup extends Model
         'settings',
         'is_active',
         'contract_value_monthly',
-        'contract_currency',
     ];
 
     protected $casts = [
@@ -42,7 +41,7 @@ class HotelGroup extends Model
 
     /**
      * What ?search= reads. A list, because Filterable would otherwise search
-     * every text column, contract_currency included.
+     * every text column, not just the ones a person would search by.
      *
      * @var list<string>
      */

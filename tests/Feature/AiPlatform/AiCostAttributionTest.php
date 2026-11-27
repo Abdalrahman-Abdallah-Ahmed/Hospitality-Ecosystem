@@ -13,7 +13,6 @@ use App\Exceptions\AiSpendCeilingExceededException;
 use App\Jobs\AiCost\FlagAiCostOverrunsJob;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
 use App\Jobs\SyncKnowledgeChunksJob;
-use App\Models\AiModelPrice;
 use App\Models\AiUsageLog;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -29,6 +28,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -40,7 +40,6 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    config(['ai_cost.fx.usd_per_eur' => 1.09]);
     config(['ai_cost.daily_ceiling_usd' => 50.00]);
     config(['ai_cost.alert_margin_threshold' => 0.50]);
 
@@ -48,15 +47,7 @@ beforeEach(function () {
 
     // The app's default text model, priced so the arithmetic in these tests
     // is checkable by hand: $1 per million in, $10 per million out.
-    AiModelPrice::create([
-        'provider' => 'openai',
-        'model' => 'gpt-5.4',
-        'input_price_per_million' => 1.0000,
-        'output_price_per_million' => 10.0000,
-        'cached_input_price_per_million' => 0.1000,
-        'currency' => 'USD',
-        'effective_from' => Carbon::parse('2026-01-01'),
-    ]);
+    priceAiModels(['openai:gpt-5.4' => costTestRates()]);
 });
 
 afterEach(function () {
@@ -75,6 +66,19 @@ function costHotel(string $name = 'Cost Hotel'): Hotel
         'slug' => 'cost-'.uniqid(),
         'currency' => 'EUR',
     ]);
+}
+
+/**
+ * @return array<string, string>
+ */
+function costTestRates(): array
+{
+    return [
+        'input_tokens' => '1.00',
+        'output_tokens' => '10.00',
+        'cached_input_tokens' => '0.10',
+        'cache_write_input_tokens' => '1.25',
+    ];
 }
 
 function recorder(): AiCostRecorder
@@ -174,38 +178,22 @@ it('logs cost for every agent call including failures and retries', function () 
         ->and($attempts[1]->attempt)->toBe(2);
 });
 
-it('uses the price effective on the date of the call, not today\'s price', function () {
+it('prices every call from config/ai-pricing.php and keeps the cost it was logged at', function () {
     $hotel = costHotel();
 
-    // The model gets more expensive from September: $4 per million in.
-    AiModelPrice::supersede(
-        provider: 'openai',
-        model: 'gpt-5.4',
-        inputPerMillion: 4.0000,
-        outputPerMillion: 10.0000,
-        cachedInputPerMillion: 0.1000,
-        effectiveFrom: Carbon::parse('2026-09-01'),
-    );
+    $before = logCall($hotel, AiTriggerKind::STAFF_REQUEST);
 
-    $august = logCall($hotel, AiTriggerKind::STAFF_REQUEST, [
-        'occurredAt' => Carbon::parse('2026-08-15 10:00:00'),
-    ]);
+    // The model gets more expensive: $4 per million in.
+    priceAiModels(['openai:gpt-5.4' => [...costTestRates(), 'input_tokens' => '4.00']]);
 
-    $september = logCall($hotel, AiTriggerKind::STAFF_REQUEST, [
-        'occurredAt' => Carbon::parse('2026-09-15 10:00:00'),
-    ]);
+    $after = logCall($hotel, AiTriggerKind::STAFF_REQUEST);
 
-    // Same call, same tokens, different months: August must still cost what
-    // August cost, or no figure can be reconciled against its invoice.
-    expect((float) $august->cost_usd)->toBe(1.0)
-        ->and((float) $september->cost_usd)->toBe(4.0);
-
-    // The old price was superseded, not overwritten.
-    $prices = AiModelPrice::where('model', 'gpt-5.4')->orderBy('effective_from')->get();
-
-    expect($prices)->toHaveCount(2)
-        ->and($prices[0]->effective_to->toDateString())->toBe('2026-08-31')
-        ->and($prices[1]->effective_to)->toBeNull();
+    // Cost is computed and stored when the call is made, so a later price
+    // change never rewrites what an earlier call cost.
+    expect((float) $before->cost_usd)->toBe(1.0)
+        ->and((float) $before->fresh()->cost_usd)->toBe(1.0)
+        ->and((float) $after->cost_usd)->toBe(4.0)
+        ->and($after->cost_is_estimated)->toBeFalse();
 });
 
 it('attributes a guest-triggered call to the right hotel group', function () {
@@ -253,11 +241,11 @@ it('separates cost by trigger kind', function () {
     $hotel = costHotel();
     $admin = User::factory()->role(UserRole::SUPER_ADMIN)->create();
 
-    // 1.09 USD each, so exactly 1.00 EUR each at the test rate.
-    logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 1_090_000]);
-    logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 1_090_000]);
-    logCall($hotel, AiTriggerKind::STAFF_REQUEST, ['inputTokens' => 1_090_000]);
-    logCall($hotel, AiTriggerKind::SCHEDULED_JOB, ['inputTokens' => 1_090_000]);
+    // 1.00 USD each.
+    logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 1_000_000]);
+    logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 1_000_000]);
+    logCall($hotel, AiTriggerKind::STAFF_REQUEST, ['inputTokens' => 1_000_000]);
+    logCall($hotel, AiTriggerKind::SCHEDULED_JOB, ['inputTokens' => 1_000_000]);
 
     $response = $this->withHeaders(costHeaders())->actingAs($admin, 'sanctum')
         ->getJson('/api/superadmin/ai-cost')
@@ -281,12 +269,11 @@ it('returns null margin when no contract value is recorded', function () {
 
     $withContract->hotelGroup->update([
         'contract_value_monthly' => 1042.00,
-        'contract_currency' => 'EUR',
     ]);
 
-    // 109 USD = 100 EUR at the test rate.
-    logCall($withContract, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 109_000_000]);
-    logCall($withoutContract, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 109_000_000]);
+    // 100 USD of cost against a 1042 USD contract.
+    logCall($withContract, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
+    logCall($withoutContract, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
 
     $response = $this->withHeaders(costHeaders())->actingAs($admin, 'sanctum')
         ->getJson('/api/superadmin/ai-cost')
@@ -305,10 +292,11 @@ it('returns null margin when no contract value is recorded', function () {
         ->and($unknown['gross_margin_pct'])->toBeNull()
         ->and($unknown['margin_unavailable_reason'])->toContain('No contract value recorded');
 
-    // The FX rate that produced these figures is stated, not implied.
-    expect($response->json('body.currency_note.usd_per_eur'))->toEqual(1.09)
-        ->and($response->json('body.currency_note.converted_at'))->toBe('read time')
-        ->and($response->json('body.notes'))->toContain('1.09 USD/EUR');
+    // One currency throughout, stated rather than implied.
+    expect($response->json('body.currency'))->toBe('USD')
+        ->and($response->json('body.notes'))->toContain('All amounts are USD')
+        ->and($paying)->not->toHaveKey('contract_currency')
+        ->and($paying)->not->toHaveKey('ai_cost_eur');
 });
 
 it('does not lose the AI response when cost logging fails', function () {
@@ -345,14 +333,9 @@ it('does not lose the AI response when cost logging fails', function () {
 it('logs embeddings from the knowledge base sync', function () {
     $hotel = costHotel();
 
-    AiModelPrice::create([
-        'provider' => 'openai',
-        'model' => 'text-embedding-3-small',
-        'input_price_per_million' => 0.0200,
-        'output_price_per_million' => 0.0000,
-        'cached_input_price_per_million' => null,
-        'currency' => 'USD',
-        'effective_from' => Carbon::parse('2026-01-01'),
+    priceAiModels([
+        'openai:gpt-5.4' => costTestRates(),
+        'openai:text-embedding-3-small' => ['input_tokens' => '0.02'],
     ]);
 
     Embeddings::fake();
@@ -470,16 +453,17 @@ it('alerts on a thin margin without throttling anything', function () {
     config(['ai_cost.daily_ceiling_usd' => 1000.00]);
     $hotel->hotelGroup->update([
         'contract_value_monthly' => 100.00,
-        'contract_currency' => 'EUR',
     ]);
 
-    // 65.40 USD = 60 EUR, which is 60% of a 100 EUR contract.
-    logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 65_400_000]);
+    // 60 USD of cost is 60% of a 100 USD contract.
+    logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 60_000_000]);
 
     $flagged = (new FlagAiCostOverrunsJob)->handle();
 
     expect($flagged)->toHaveCount(1)
         ->and($flagged[0]['share_of_contract_pct'])->toBe(60.0)
+        ->and($flagged[0]['month_to_date_cost_usd'])->toBe(60.0)
+        ->and($flagged[0]['contract_value_usd'])->toBe(100.0)
         ->and($flagged[0]['action'])->toContain('Alert only');
 
     // Alerting must not have limited the account: the next call still runs.
@@ -549,12 +533,11 @@ it('reports a cost of fractions of a cent instead of rounding it away', function
     $account = collect($response->json('body.accounts'))
         ->firstWhere('hotel_group_id', $hotel->hotel_group_id);
 
-    // 12 x 109 tokens at $1/M = $0.001308, and 109 USD per 100 EUR.
+    // 12 x 109 tokens at $1/M = $0.001308, or $0.000109 a call.
     expect($account['calls'])->toBe(12)
         ->and($account['ai_cost_usd'])->toEqual(0.001308)
-        ->and($account['ai_cost_eur'])->toEqual(0.0012)
-        ->and($account['by_trigger']['guest_message'])->toEqual(0.0012)
-        ->and($account['cost_per_call_eur'])->toEqual(0.0001);
+        ->and($account['by_trigger']['guest_message'])->toEqual(0.001308)
+        ->and($account['cost_per_call_usd'])->toEqual(0.000109);
 });
 
 it('blocks a non super admin from the ai cost report', function () {
@@ -588,45 +571,171 @@ it('keeps the split-out admin routes behind the full middleware stack', function
     }
 });
 
-it('stops applying a promotional rate once it expires, rather than assuming it continues', function () {
+it('bills cache writes at their own rate', function () {
+    // 1M fresh at $1 plus 1M written to the cache at $1.25.
+    $log = logCall(costHotel(), AiTriggerKind::STAFF_REQUEST, [
+        'inputTokens' => 1_000_000,
+        'cacheWriteTokens' => 1_000_000,
+    ]);
+
+    // The log still counts the written tokens as input the model read.
+    expect((float) $log->cost_usd)->toBe(2.25)
+        ->and($log->input_tokens)->toBe(2_000_000)
+        ->and($log->cost_is_estimated)->toBeFalse();
+});
+
+it('bills gemini thinking tokens as output, since gemini reports them outside the completion count', function () {
+    priceAiModels(['gemini:gemini-2.5-flash' => ['input_tokens' => '1.00', 'output_tokens' => '10.00']]);
+
+    // laravel/ai's Gemini driver reports candidatesTokenCount as completion
+    // and thoughtsTokenCount as reasoning, separately. Both are billed, and
+    // the row stores the output that was billed, so its tokens match its cost.
+    $log = logCall(costHotel(), AiTriggerKind::GUEST_MESSAGE, [
+        'provider' => 'gemini',
+        'model' => 'gemini-2.5-flash',
+        'inputTokens' => 0,
+        'outputTokens' => 100_000,
+        'reasoningTokens' => 100_000,
+    ]);
+
+    expect((float) $log->cost_usd)->toBe(2.0)
+        ->and($log->output_tokens)->toBe(200_000)
+        ->and($log->cost_is_estimated)->toBeFalse();
+});
+
+it('does not count cached input twice for a driver whose prompt count includes the cache', function () {
+    priceAiModels(['mistral:mistral-small-2603' => costTestRates()]);
+
+    // Mistral's promptTokens is the provider's raw, cache-inclusive count:
+    // 1M prompt of which 400k came from the cache.
+    $log = logCall(costHotel(), AiTriggerKind::STAFF_REQUEST, [
+        'provider' => 'mistral',
+        'model' => 'mistral-small-2603',
+        'inputTokens' => 1_000_000,
+        'cachedTokens' => 400_000,
+    ]);
+
+    // 600k fresh at $1 plus 400k cached at $0.10.
+    expect((float) $log->cost_usd)->toBe(0.64)
+        ->and($log->input_tokens)->toBe(600_000)
+        ->and($log->cached_tokens)->toBe(400_000);
+});
+
+it('prices a model whose introductory rate ends at the rate in effect on the day of the call', function () {
+    // gemini-3.7-flash is a retired ID Google routes to 3.8 Flash, whose
+    // rates double from 2027-01-01. 1M in at 0.75 / 1.50, 1M out at 3.75 / 7.50.
+    $call = fn (string $at) => logCall(costHotel(), AiTriggerKind::GUEST_MESSAGE, [
+        'provider' => 'gemini',
+        'model' => 'gemini-3.7-flash',
+        'inputTokens' => 1_000_000,
+        'outputTokens' => 1_000_000,
+        'occurredAt' => Carbon::parse($at),
+    ]);
+
+    $before = $call('2026-12-31 23:00:00');
+    $after = $call('2027-01-05 09:00:00');
+
+    expect((float) $before->cost_usd)->toBe(4.5)
+        ->and($before->cost_is_estimated)->toBeFalse()
+        ->and((float) $after->cost_usd)->toBe(9.0)
+        ->and($after->cost_is_estimated)->toBeFalse();
+});
+
+it('records a rerank at zero without calling it an unpriced model', function () {
     $hotel = costHotel();
+    $admin = User::factory()->role(UserRole::SUPER_ADMIN)->create();
+    Log::spy();
 
-    // The Gemini 3.x flash promotional rate, as seeded: real until the end of
-    // 2026, with no published standard rate to follow it.
-    AiModelPrice::create([
-        'provider' => 'gemini',
-        'model' => 'gemini-3.6-flash',
-        'input_price_per_million' => 0.7500,
-        'output_price_per_million' => 3.7500,
-        'cached_input_price_per_million' => 0.0750,
-        'currency' => 'USD',
-        'effective_from' => Carbon::parse('2026-01-01'),
-        'effective_to' => Carbon::parse('2026-12-31'),
+    $log = logCall($hotel, AiTriggerKind::GUEST_MESSAGE, [
+        'agent' => 'Reranking',
+        'provider' => 'cohere',
+        'model' => 'rerank-v3.5',
+        'operation' => AiOperation::RERANK,
+        'inputTokens' => 0,
     ]);
 
-    $duringPromo = logCall($hotel, AiTriggerKind::GUEST_MESSAGE, [
-        'provider' => 'gemini',
-        'model' => 'gemini-3.6-flash',
+    // Billed per search, which no event reports: zero, exact, and quiet.
+    expect((float) $log->cost_usd)->toBe(0.0)
+        ->and($log->cost_is_estimated)->toBeFalse();
+    Log::shouldNotHaveReceived('warning');
+
+    $this->withHeaders(costHeaders())->actingAs($admin, 'sanctum')
+        ->getJson('/api/superadmin/ai-cost')
+        ->assertOk()
+        ->assertJsonPath('body.unpriced_models', []);
+});
+
+it('records a failed-over attempt as an estimate of zero without pricing it', function () {
+    Log::spy();
+
+    $log = logCall(costHotel(), AiTriggerKind::GUEST_MESSAGE, [
+        'inputTokens' => 0,
+        'succeeded' => false,
+        'failureReason' => 'RateLimited: slow down',
+    ]);
+
+    // The provider may have billed something, but reported nothing we can read.
+    expect((float) $log->cost_usd)->toBe(0.0)
+        ->and($log->cost_is_estimated)->toBeTrue();
+    Log::shouldNotHaveReceived('warning');
+});
+
+it('still writes the row when the pricing package throws', function () {
+    // The failure from an uncast AI_PRICING_OFFLINE=1: the package refuses a
+    // non-boolean when it builds its resolver, on every call.
+    config(['ai-pricing.offline' => '1']);
+    priceAiModels(['openai:gpt-5.4' => costTestRates()]);
+
+    $log = logCall(costHotel(), AiTriggerKind::GUEST_MESSAGE, [
+        'inputTokens' => 1_000,
+        'outputTokens' => 500,
+    ]);
+
+    // The call happened, so the report, the ceiling and the alert still see it.
+    expect(AiUsageLog::count())->toBe(1)
+        ->and((float) $log->cost_usd)->toBe(0.0)
+        ->and($log->cost_is_estimated)->toBeTrue()
+        ->and($log->input_tokens)->toBe(1_000)
+        ->and($log->output_tokens)->toBe(500);
+});
+
+it('reads AI_PRICING_OFFLINE as a boolean whichever way it is written', function (string $value, bool $expected) {
+    putenv("AI_PRICING_OFFLINE={$value}");
+
+    try {
+        expect((require config_path('ai-pricing.php'))['offline'])->toBe($expected);
+    } finally {
+        putenv('AI_PRICING_OFFLINE');
+    }
+})->with([
+    ['1', true],
+    ['0', false],
+    ['true', true],
+    ['false', false],
+]);
+
+it('does not bill openai reasoning twice, since openai counts it inside the completion count', function () {
+    $log = logCall(costHotel(), AiTriggerKind::STAFF_REQUEST, [
+        'inputTokens' => 0,
+        'outputTokens' => 100_000,
+        'reasoningTokens' => 40_000,
+    ]);
+
+    expect((float) $log->cost_usd)->toBe(1.0);
+});
+
+it('flags a call as estimated when a unit it used has no configured rate', function () {
+    priceAiModels(['openai:gpt-5.4' => ['input_tokens' => '1.00', 'output_tokens' => '10.00']]);
+
+    // Cached input was used but the model has no cached rate: the fresh part
+    // is still priced, and the row says it is incomplete.
+    $log = logCall(costHotel(), AiTriggerKind::STAFF_REQUEST, [
         'inputTokens' => 1_000_000,
-        'occurredAt' => Carbon::parse('2026-12-31 23:00:00'),
+        'cachedTokens' => 1_000_000,
     ]);
 
-    $afterPromo = logCall($hotel, AiTriggerKind::GUEST_MESSAGE, [
-        'provider' => 'gemini',
-        'model' => 'gemini-3.6-flash',
-        'inputTokens' => 1_000_000,
-        'occurredAt' => Carbon::parse('2027-01-01 00:30:00'),
-    ]);
-
-    // During: the discounted rate, measured.
-    expect((float) $duringPromo->cost_usd)->toBe(0.75)
-        ->and($duringPromo->cost_is_estimated)->toBeFalse();
-
-    // After: the call becomes UNPRICED, not silently charged at a discount
-    // that no longer exists. An understated bill would be a confidently wrong
-    // number; a flagged gap is a visible one demanding an action.
-    expect((float) $afterPromo->cost_usd)->toBe(0.0)
-        ->and($afterPromo->cost_is_estimated)->toBeTrue();
+    expect((float) $log->cost_usd)->toBe(1.0)
+        ->and($log->cost_is_estimated)->toBeTrue();
 });
 
 it('reports a call under the capability of the run it belongs to', function () {

@@ -12,6 +12,12 @@
             <directory>tests/Feature</directory>
         </testsuite>
     </testsuites>
+    <groups>
+        <exclude>
+            <!-- Needs internet. Run it with the group option: php artisan test, group live-pricing. -->
+            <group>live-pricing</group>
+        </exclude>
+    </groups>
     <source>
         <include>
             <directory>app</directory>

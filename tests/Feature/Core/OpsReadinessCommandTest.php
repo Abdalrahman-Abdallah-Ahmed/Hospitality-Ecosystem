@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\AiModelPrice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +25,10 @@ beforeEach(function () {
         'ai.default_for_embeddings' => 'gemini',
         'ai.providers.openai.key' => 'openai-secret-value',
         'ai.providers.gemini.key' => 'gemini-secret-value',
+        // The models that run: every agent uses the cheapest text model, and
+        // embeddings the default embedding model.
+        'ai.providers.openai.models.text.cheapest' => 'openai-model',
+        'ai.providers.gemini.models.embeddings.default' => 'gemini-model',
         'ai_cost.daily_ceiling_usd' => 50,
         'health.token' => str_repeat('h', 40),
         'sentry.dsn' => 'https://public@sentry.example.test/1',
@@ -33,12 +36,10 @@ beforeEach(function () {
         'mail.default' => 'smtp',
     ]);
 
-    foreach (['openai', 'gemini'] as $provider) {
-        AiModelPrice::create([
-            'provider' => $provider, 'model' => "{$provider}-model", 'input_price_per_million' => 1,
-            'output_price_per_million' => 1, 'currency' => 'USD', 'effective_from' => now()->subDay(),
-        ]);
-    }
+    priceAiModels([
+        'openai:openai-model' => ['input_tokens' => '1.00', 'output_tokens' => '1.00'],
+        'gemini:gemini-model' => ['input_tokens' => '1.00', 'output_tokens' => '1.00'],
+    ]);
 });
 
 afterEach(function () {
@@ -59,7 +60,12 @@ it('names each problem and fails', function (Closure $break, string $check) {
     'no API key' => [fn () => config(['app.api_key' => null]), 'app.secrets'],
     'no WhatsApp secret' => [fn () => config(['services.whatsapp.app_secret' => null]), 'app.secrets'],
     'no AI key' => [fn () => config(['ai.providers.openai.key' => null]), 'ai.provider'],
-    'unpriced provider' => [fn () => AiModelPrice::where('provider', 'gemini')->delete(), 'ai.models'],
+    'unpriced text model' => [fn () => config(['ai.providers.openai.models.text.cheapest' => 'model-nobody-priced']), 'ai.models'],
+    'unpriced embedding model' => [fn () => priceAiModels(['openai:openai-model' => ['input_tokens' => '1.00', 'output_tokens' => '1.00']]), 'ai.models'],
+    'partly priced model' => [fn () => priceAiModels([
+        'openai:openai-model' => ['input_tokens' => '1.00'],
+        'gemini:gemini-model' => ['input_tokens' => '1.00'],
+    ]), 'ai.models'],
     'no ceiling' => [fn () => config(['ai_cost.daily_ceiling_usd' => 0]), 'ai.ceilings'],
     'queue unreachable' => [fn () => config(['queue.connections.database.connection' => 'missing-connection']), 'infra.queue'],
     'short health token' => [fn () => config(['health.token' => 'short']), 'ops.health_token'],

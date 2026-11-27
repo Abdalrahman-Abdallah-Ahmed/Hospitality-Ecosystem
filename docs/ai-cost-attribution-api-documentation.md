@@ -32,21 +32,24 @@ Supplier cost has no such problem: it never changes retroactively.
 | Table | Role |
 |---|---|
 | `ai_usage_logs` | Append-only. One row per provider call. The model throws on update and delete. |
-| `ai_model_prices` | The dated price book. Superseded, never overwritten. |
 | `hotel_groups.contract_value_monthly` | A hand-filled monthly figure, so margin is computable before billing exists. |
 
 ### Token columns mean something specific
 
-`input_tokens` **excludes** anything served from cache. `laravel/ai`
-normalises every provider that way, and cached tokens are counted separately
-in `cached_tokens` and priced at the cached rate. Adding the two together
-would overstate the bill.
+The row stores the token counts that were priced, as the pricing package
+normalised them, so a row's tokens always match its cost whatever the
+provider's own dialect:
 
-Cache *writes* are folded into `input_tokens` at the full input rate. Providers
-that charge a premium for a cache write (Anthropic, at 1.25×) are therefore
-slightly understated — and are zero today, because nothing enables prompt
-caching. Reasoning tokens are a subset of output tokens, not an addition to
-them, so they are not added again.
+- `input_tokens` **excludes** anything served from cache. Cached tokens are in
+  `cached_tokens`, priced at the cached rate. For drivers whose prompt count
+  already includes the cache (Mistral, Groq, OpenAI-compatible), the cached
+  part is taken out before it is stored.
+- Cache *writes* are counted in `input_tokens`, but priced at the model's own
+  cache-write rate (`cache_write_input_tokens`), so Anthropic's 1.25× premium is
+  billed.
+- `output_tokens` includes reasoning. OpenAI and Anthropic count reasoning
+  inside the completion count; the `laravel/ai` Gemini and xAI drivers report
+  it separately, and it is added to output for those two.
 
 ## Capture is central
 
@@ -141,62 +144,91 @@ message the hotel's number, so anyone who can message the hotel's number can
 cause spend — and only one side of that split is bounded by anything we
 decide.
 
-## The price book
+## Pricing
 
-Prices are **dated, not constant**. A cost report for August must use August's
-rates, or it produces a number nobody can reconcile against the invoice that
-was actually paid.
+Cost is calculated by one package, **`jkudish/laravel-ai-pricing`**, called
+from `AiCostRecorder::price()`. Nothing else in the system multiplies tokens by
+a rate.
 
-Never edit a price row. Supersede it:
+Rates live in **`config/ai-pricing.php`**, under `prices`, keyed
+`<laravel/ai provider>:<model>` and stated in USD per million tokens:
 
 ```php
-AiModelPrice::supersede(
-    provider: 'openai',
-    model: 'gpt-5.4',
-    inputPerMillion: 4.00,
-    outputPerMillion: 10.00,
-    cachedInputPerMillion: 0.40,
-    effectiveFrom: now(),
-);
+'gemini:gemini-2.5-flash' => [
+    'input_tokens' => ['amount' => '0.30', 'per' => '1000000'],
+    'output_tokens' => ['amount' => '2.50', 'per' => '1000000'],
+    'cached_input_tokens' => ['amount' => '0.03', 'per' => '1000000'],
+    'cache_write_input_tokens' => ['amount' => '0.0833333333333333', 'per' => '1000000'],
+],
 ```
 
-That closes the old row the day before the new one starts, so every cost
-already reported against the old price still recomputes to the same figure.
+The rates were taken from OpenRouter's public model lists
+(`/api/v1/models` and `/api/v1/embeddings/models`) on 2026-11-26. They cover
+the Gemini and OpenAI models the deployment can call plus the current
+Anthropic, xAI, DeepSeek and Mistral families. The config's header explains
+how OpenRouter ids map onto provider names.
 
-**Gemini rows are real published rates.** Gemini is what this deployment
-actually bills against — `AI_DEFAULT_PROVIDER` and `default_for_embeddings`
-both resolve there — so those are the numbers the cost report stands on.
+**Checking the rates.** `tests/Feature/AiPlatform/AiPricingConfigTest.php`
+compares every configured rate with OpenRouter's live list, and fails when a
+price has changed, a model is gone, or a unit OpenRouter bills has no rate. It
+needs internet, so `phpunit.xml` leaves its `live-pricing` group out of the
+normal run:
 
-> ⚠ **The OpenAI, Anthropic and Cohere rows are still placeholders.** They
-> exist so that switching provider does not immediately produce unpriced
-> calls; they are not published rates. Replace them before believing any
-> figure computed from them. The spread across the providers in
-> `config/ai.php` is more than thirtyfold, so a wrong rate does not produce a
-> slightly wrong report — it produces a confidently wrong one.
+```bash
+php artisan test --group=live-pricing
+```
 
-### Promotional rates have an end date, and it is recorded
+**Changing a rate** is a config edit. Cost is computed and stored on the
+`ai_usage_logs` row when the call is made, so a change never rewrites what an
+earlier call cost. There is no dated price history any more: the stored row is
+the history.
 
-The Gemini 3.x flash models (`3.6`, `3.7`, `3.8`) are on a promotional rate of
-$0.75 / $3.75 per million **through 31 December 2026**. Those rows carry an
-`effective_to` of that date, and no row follows them, because the standard
-rate that replaces them has not been published.
+**Rates that change on a known date.** A configured price has no end date.
+Models whose introductory rates end are therefore not in `prices`; they are
+priced under a billing basis from the package snapshot that carries dated rate
+windows, mapped in `config/ai_cost.php` under `pricing_bases`. The call is
+quoted at the time it was made, so a call after the change costs the new rate.
 
-That is deliberate. Leaving the rate open-ended would mean that on 1 January
-2027 every call keeps being costed at a discount that no longer exists, and
-the report would quietly understate what we pay — the exact confidently-wrong
-number this phase exists to prevent. Closing it means those calls become
-**unpriced** instead: `cost_is_estimated = true`, named in `unpriced_models`,
-and logged as a warning. A visible gap demanding an action is the right kind
-of wrong.
+| Model | Priced as | Rates double from |
+|---|---|---|
+| `gemini:gemini-3.8-flash` | `gemini-3.8-flash-standard` | 2027-01-01 |
+| `gemini:gemini-3.7-flash` (retired, routed to 3.8) | `gemini-3.8-flash-standard` | 2027-01-01 |
+| `gemini:gemini-3.6-flash` | `gemini-3.6-flash-standard` | 2027-01-01 |
+| `gemini:gemini-4-argon` | `gemini-4-argon-standard` | 2026-12-01 |
 
-**Action required before 1 January 2027:** supersede those three models with
-whatever Google publishes as the standard rate. A test
-(`it stops applying a promotional rate once it expires…`) pins the behaviour.
+**No network while pricing.** `offline` is `true` (`AI_PRICING_OFFLINE`, read
+as a boolean whether written `true`/`false` or `1`/`0`), so a guest's request
+never waits on OpenRouter or Portkey. A model missing from the config falls
+back to the package's bundled, reviewed snapshot, and failing that is
+unpriced.
 
-A model with no price on file is **not free, it is unpriced**. Its calls are
-logged with `cost_is_estimated = true` and a cost of zero, and the endpoint
-names them under `unpriced_models` so that a zero meaning "not priced" is
-never read as a zero meaning "free".
+**Readiness.** The `ai.models` check in `php artisan ops:readiness` prices the models
+that actually run (each agent's cheapest text model on `ai.default`, and the
+default embedding model on `ai.default_for_embeddings`) through the recorder,
+and fails naming any `provider:model` that would be logged as an estimate.
+
+### Estimated and unpriced calls
+
+The package returns a quote marked `complete`, `partial` or `unavailable`.
+Anything short of `complete` is logged with `cost_is_estimated = true`:
+
+- **No price** for the model: cost zero, and the model is named under
+  `unpriced_models` so that a zero meaning "not priced" is never read as a
+  zero meaning "free".
+- **A unit with no rate**, for example cached input on a model configured
+  without `cached_input_tokens`: the units that have rates are priced, and the
+  row is flagged.
+- **A pricing failure**: if the package throws (a rate config it rejects, a
+  usage shape it does not accept), the row is still written at zero and
+  flagged, and the error is reported. A call that happened is never lost from
+  the report, the ceiling or the overrun alert.
+- **A failover attempt**: the provider may have billed what it processed
+  before failing, but reports nothing we can read. Zero, flagged, not quoted.
+  It is not listed under `unpriced_models`, which covers successful calls only.
+
+A **rerank** is the one call recorded at zero and *not* flagged: providers bill
+it per search, not per token, and no event reports a search count. It is not
+an unpriced model, so it is not listed as one.
 
 ## Endpoint
 
@@ -218,45 +250,38 @@ Both parameters are optional and default to the current calendar month.
   "body": {
     "from": "2026-08-01",
     "to": "2026-08-31",
-    "currency_note": {
-      "costs_stored_in": "USD",
-      "usd_per_eur": 1.09,
-      "converted_at": "read time",
-      "source": "Month-end reference rate, recorded manually."
-    },
+    "currency": "USD",
     "accounts": [{
       "hotel_group_id": "9d1f…",
       "account": "Domina Group",
       "ai_cost_usd": 347.10,
-      "ai_cost_eur": 318.44,
       "calls": 9104,
-      "cost_per_call_eur": 0.0350,
+      "cost_per_call_usd": 0.038126,
       "by_trigger": {
-        "guest_message": 271.20,
-        "staff_request": 38.10,
-        "scheduled_job": 9.14,
+        "guest_message": 295.60,
+        "staff_request": 41.53,
+        "scheduled_job": 9.97,
         "unattributed": 0.0
       },
-      "by_model": { "gpt-5.4": 289.30, "gemini-embedding-2": 29.14 },
-      "by_hotel": { "9a2c…": 318.44 },
+      "by_model": { "gpt-5.4": 315.34, "gemini-embedding-2": 31.76 },
+      "by_hotel": { "9a2c…": 347.10 },
       "by_capability": {
-        "concierge": { "label": "Concierge", "calls": 8710, "input_tokens": 41200000, "output_tokens": 2900000, "ai_cost_usd": 296.40, "ai_cost_eur": 271.93, "cost_is_estimated": false },
-        "knowledge": { "label": "Knowledge indexing", "calls": 312, "input_tokens": 1900000, "output_tokens": 0, "ai_cost_usd": 31.76, "ai_cost_eur": 29.14, "cost_is_estimated": false }
+        "concierge": { "label": "Concierge", "calls": 8710, "input_tokens": 41200000, "output_tokens": 2900000, "ai_cost_usd": 296.40, "cost_is_estimated": false },
+        "knowledge": { "label": "Knowledge indexing", "calls": 312, "input_tokens": 1900000, "output_tokens": 0, "ai_cost_usd": 31.76, "cost_is_estimated": false }
       },
-      "retry_cost_eur": 12.80,
+      "retry_cost_usd": 13.95,
       "failed_calls": 37,
       "contract_value": 1042.00,
-      "contract_currency": "EUR",
-      "gross_margin": 723.56,
-      "gross_margin_pct": 69.4,
+      "gross_margin": 694.90,
+      "gross_margin_pct": 66.7,
       "margin_basis": "manually recorded contract value; not invoiced",
       "margin_unavailable_reason": null,
       "cost_basis": "measured",
       "estimated_rows_pct": 0.0
     }],
-    "unattributed": { "calls": 0, "ai_cost_usd": 0, "ai_cost_eur": 0, "note": "…" },
+    "unattributed": { "calls": 0, "ai_cost_usd": 0, "note": "…" },
     "unpriced_models": [],
-    "notes": "FX at 1.09 USD/EUR (…). Contract value is manually recorded, not invoiced …"
+    "notes": "All amounts are USD. Contract value is manually recorded, not invoiced …"
   }
 }
 ```
@@ -267,12 +292,9 @@ Both parameters are optional and default to the current calendar month.
    `estimated` / `no data`) and `estimated_rows_pct` are always present. A
    margin without provenance is exactly the confident-but-unverifiable number
    this framework exists to prevent.
-2. **The FX rate is always stated.** Costs are stored in USD as charged and
-   converted at read time. Converting at write time would bake one day's rate
-   into a permanent row and make history unreproducible. The rate lives in
-   `config/ai_cost.php` as `usd_per_eur` — named for its direction, because a
-   rate whose direction has to be guessed will eventually be applied upside
-   down.
+2. **Every amount is USD.** Providers bill in USD, cost is stored in USD as
+   charged, and `contract_value_monthly` is recorded in USD, so no figure
+   passes through an exchange rate. `currency` states it on every response.
 3. **Margin is null where it is unknown** — never zero, never a guess, and
    always with `margin_unavailable_reason` saying which of the two reasons
    applies:
@@ -287,7 +309,7 @@ Both parameters are optional and default to the current calendar month.
 - The per-capability `ai_cost_usd` values add up to the account's `ai_cost_usd`.
 - `cost_is_estimated` is `true` when any call in the group was priced as an estimate, for example a model with no price on file that day.
 
-`retry_cost_eur` is the part of the bill that bought nothing: a call that
+`retry_cost_usd` is the part of the bill that bought nothing: a call that
 retried three times cost four calls, and all four are logged with an `attempt`
 number.
 
@@ -331,18 +353,17 @@ recorder failing outright.
 
 ## Verified by
 
-`tests/Feature/AiPlatform/AiCostAttributionTest.php` — 15 tests covering every acceptance
-criterion, including that historical prices are used rather than today's, that
-cached input is priced separately from fresh input, that an undeclared call is
+`tests/Feature/AiPlatform/AiCostAttributionTest.php` covers every acceptance
+criterion, including that a later price change does not rewrite logged cost, that
+cached input and cache writes are priced separately from fresh input, that an undeclared call is
 recorded as `unattributed` rather than guessed, that the logs are append-only,
-and that the schema stores no converted currency.
+and that the schema stores no second currency.
 
 ## Deferred, and what would change
 
 | Item | Status |
 |---|---|
 | `contract_value_monthly` | Hand-filled. Superseded cleanly when subscriptions (WP-7) arrive. |
-| Real provider prices | **Gemini: done** (published rates). OpenAI / Anthropic / Cohere still placeholders. |
-| Gemini 3.x promo expiry | **Outstanding, dated.** Supersede the three flash models before 1 Jan 2027. |
-| Rerank pricing | Priced per search, not per token. Seeded at zero; needs its own treatment if it becomes material. |
+| Real provider prices | **Done.** `config/ai-pricing.php`, from OpenRouter, checked by `--group=live-pricing`. |
+| Rerank pricing | Billed per search, not per token, and no event reports a search count, so rerank calls are logged at zero (not flagged). Needs its own treatment if it becomes material. |
 | Per-call ceiling behaviour on the guest path | The exception propagates and the job fails. If a stopped account should instead send the guest a fallback message, catch `AiSpendCeilingExceededException` in `ProcessInboundWhatsAppMessageJob`. |

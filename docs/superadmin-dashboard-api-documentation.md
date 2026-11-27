@@ -166,7 +166,7 @@ Nothing records where an account or user came from, so `users` is not the number
 | `unattributed` | AI calls logged with no account: their number, their cost in USD, and that cost's basis |
 | `deleted_accounts` | One total, in the same shape, for AI calls of accounts that have since been deleted. `/ai-cost` doesn't report these |
 
-**Read a low cost with `cost_basis`.** A model with no price on file is logged at an estimated cost of `0`, which means "not priced", not "free". EUR, margin and the breakdowns stay on `/ai-cost`.
+**Read a low cost with `cost_basis`.** A model with no price on file is logged at an estimated cost of `0`, which means "not priced", not "free". Margin and the breakdowns stay on `/ai-cost`.
 
 Those two reports use a different default window (the start of the month), so send explicit dates when comparing them with this one.
 

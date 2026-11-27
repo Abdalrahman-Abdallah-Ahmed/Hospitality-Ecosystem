@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Models\AiModelPrice;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -48,7 +47,6 @@ it('seeds production with the platform only: a super admin and model prices, no 
     expect($admin->role)->toBe(UserRole::SUPER_ADMIN)
         ->and(Hash::check('a-long-random-password', $admin->password))->toBeTrue()
         ->and(Hash::check('123123123', $admin->password))->toBeFalse()
-        ->and(AiModelPrice::count())->toBeGreaterThan(0)
         ->and(Hotel::count())->toBe(0)
         ->and(Guest::withoutGlobalScope('hotel')->count())->toBe(0)
         ->and(Reservation::withoutGlobalScope('hotel')->count())->toBe(0);

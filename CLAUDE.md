@@ -8,7 +8,7 @@ Multi-tenant hospitality backend: hotels, guests, rooms, reservations, stays,
 activities, bookings, transactions, staff tasks, a WhatsApp AI concierge, and
 AI-generated insights/recommendations.
 
-PHP 8.3 · Laravel 13 · PostgreSQL + `pgvector` · `laravel/ai` · Sanctum · Pest 4.
+PHP 8.4 · Laravel 13 · PostgreSQL + `pgvector` · `laravel/ai` · Sanctum · Pest 4.
 JSON API only — there is no Blade UI to maintain (`resources/` is a stock skeleton).
 
 ## Commands

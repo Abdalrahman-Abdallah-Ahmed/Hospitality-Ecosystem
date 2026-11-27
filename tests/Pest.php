@@ -84,6 +84,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Jkudish\LaravelAiPricing\Contracts\CostResolver;
+use Jkudish\LaravelAiPricing\Facades\AiPricing;
+use Jkudish\LaravelAiPricing\ResponseCostResolver;
+use Jkudish\LaravelAiPricing\Sources\ConfiguredPricingSource;
 use Laravel\Ai\Embeddings;
 use Laravel\Ai\Tools\Request;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -2303,4 +2307,28 @@ function employeeWithPermissions(Hotel $hotel, ?array $permissions = null): User
         'hotel_id' => $hotel->id,
         'staff_role_id' => $role?->id,
     ]);
+}
+
+/**
+ * Replace the AI prices the cost recorder uses, as config/ai-pricing.php
+ * would declare them, in USD per million tokens:
+ * ['openai:gpt-5.4' => ['input_tokens' => '1.00', 'output_tokens' => '10.00']].
+ *
+ * The pricing package reads its config once into singletons, so they are
+ * forgotten here and rebuilt from the new prices on the next call.
+ *
+ * @param  array<string, array<string, string>>  $prices
+ */
+function priceAiModels(array $prices): void
+{
+    config(['ai-pricing.prices' => array_map(
+        fn (array $rates) => array_map(fn (string $amount) => ['amount' => $amount, 'per' => '1000000'], $rates),
+        $prices,
+    )]);
+
+    foreach ([ConfiguredPricingSource::class, CostResolver::class, ResponseCostResolver::class] as $abstract) {
+        app()->forgetInstance($abstract);
+    }
+
+    AiPricing::clearResolvedInstance(ResponseCostResolver::class);
 }

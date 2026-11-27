@@ -41,7 +41,6 @@ class FlagAiCostOverrunsJob implements ShouldQueue
     public function handle(): array
     {
         $threshold = (float) config('ai_cost.alert_margin_threshold');
-        $rate = (float) config('ai_cost.fx.usd_per_eur');
         $flagged = [];
 
         $accounts = HotelGroup::query()
@@ -50,27 +49,10 @@ class FlagAiCostOverrunsJob implements ShouldQueue
             ->get();
 
         foreach ($accounts as $account) {
-            $costUsd = (float) AiUsageLog::query()
+            $cost = (float) AiUsageLog::query()
                 ->where('hotel_group_id', $account->getKey())
                 ->where('occurred_at', '>=', now()->startOfMonth())
                 ->sum('cost_usd');
-
-            $currency = strtoupper($account->contract_currency ?? 'EUR');
-
-            $cost = match ($currency) {
-                'USD' => $costUsd,
-                'EUR' => $costUsd / $rate,
-                default => null,
-            };
-
-            if ($cost === null) {
-                Log::warning('Cannot check AI margin for this account: no FX rate on file for its contract currency.', [
-                    'hotel_group_id' => $account->getKey(),
-                    'contract_currency' => $currency,
-                ]);
-
-                continue;
-            }
 
             $value = (float) $account->contract_value_monthly;
             $share = $cost / $value;
@@ -82,9 +64,8 @@ class FlagAiCostOverrunsJob implements ShouldQueue
             $alert = [
                 'hotel_group_id' => $account->getKey(),
                 'account' => $account->name,
-                'month_to_date_cost' => round($cost, 2),
-                'contract_value' => round($value, 2),
-                'currency' => $currency,
+                'month_to_date_cost_usd' => round($cost, 2),
+                'contract_value_usd' => round($value, 2),
                 'share_of_contract_pct' => round($share * 100, 1),
                 'threshold_pct' => round($threshold * 100, 1),
                 // Stated on the alert itself so nobody reads the number as

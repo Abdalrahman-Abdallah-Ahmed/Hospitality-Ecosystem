@@ -13,7 +13,6 @@ use App\Jobs\ProcessInboundWhatsAppMessageJob;
 use App\Models\ActivityCategory;
 use App\Models\AiActivity;
 use App\Models\AiInsights;
-use App\Models\AiModelPrice;
 use App\Models\AiUsageLog;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -37,7 +36,6 @@ use App\Services\Vouchers\VoucherTemplateService;
 use App\Services\WhatsAppMessageService;
 use App\Support\Ai\AiCostContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -57,7 +55,7 @@ uses(RefreshDatabase::class);
 const CV_SENTINELS = ['sentinel-model-x9', 'sentinel-provider', '987.65', '4242.42'];
 
 const CV_DENIED_KEYS = [
-    'cost', 'cost_usd', 'cost_eur', 'cost_per_call_eur',
+    'cost', 'cost_usd', 'cost_eur', 'cost_per_call_eur', 'cost_per_call_usd', 'retry_cost_usd', 'ai_cost_usd',
     'price_per_million', 'input_price_per_million', 'output_price_per_million', 'cached_input_price_per_million',
     'margin', 'gross_margin', 'gross_margin_pct',
     'contract_value', 'contract_value_monthly',
@@ -89,16 +87,12 @@ function cvSeed(): array
     [$hotel, $type, [$room]] = fdHotel(1);
     $admin = adminOfHotel($hotel);
 
-    $hotel->hotelGroup->update(['contract_value_monthly' => 4242.42, 'contract_currency' => 'EUR']);
+    $hotel->hotelGroup->update(['contract_value_monthly' => 4242.42]);
 
-    AiModelPrice::create([
-        'provider' => 'sentinel-provider',
-        'model' => 'sentinel-model-x9',
-        'input_price_per_million' => 987.654321,
-        'output_price_per_million' => 987.654321,
-        'currency' => 'USD',
-        'effective_from' => Carbon::parse('2026-01-01'),
-    ]);
+    priceAiModels(['sentinel-provider:sentinel-model-x9' => [
+        'input_tokens' => '987.654321',
+        'output_tokens' => '987.654321',
+    ]]);
 
     $reservation = fdBook($hotel, $type, [$room->id]);
     [$stay] = fdStays($reservation);
@@ -316,7 +310,7 @@ it('lets only the cost-owning classes touch cost data', function () {
         'app/Exceptions/AiSpendCeilingExceededException.php',
     ];
 
-    $patterns = ['AiUsageLog', 'AiModelPrice', 'cost_usd', 'price_per_million', 'contract_value', 'gross_margin'];
+    $patterns = ['AiUsageLog', 'AiPricing', 'ai-pricing', 'cost_usd', 'price_per_million', 'contract_value', 'gross_margin'];
     $offenders = [];
 
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path()));

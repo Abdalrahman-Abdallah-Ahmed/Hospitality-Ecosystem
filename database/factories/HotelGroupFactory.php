@@ -20,7 +20,6 @@ class HotelGroupFactory extends Factory
             'settings' => [],
             'is_active' => true,
             'contract_value_monthly' => 0,
-            'contract_currency' => 'USD',
         ];
     }
 }

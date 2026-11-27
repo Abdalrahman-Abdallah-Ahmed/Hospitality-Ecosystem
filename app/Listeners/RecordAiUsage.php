@@ -67,17 +67,16 @@ class RecordAiUsage
                 provider: $meta->provider ?? $event->prompt->provider()->name(),
                 model: $meta->model ?? $event->prompt->model,
                 operation: AiOperation::CHAT,
-                // promptTokens already excludes anything served from cache;
-                // cache WRITES are folded in here and billed at the full input
-                // rate. Providers that charge a premium for a cache write
-                // (Anthropic, at 1.25x) are therefore slightly understated —
-                // and are zero today, since nothing enables prompt caching.
-                inputTokens: $usage->promptTokens + $usage->cacheWriteInputTokens,
-                // Reasoning tokens are a SUBSET of completion tokens, not an
-                // addition to them. Adding them would bill every reasoning
-                // token twice.
+                // Passed through as laravel/ai reports them. The pricing
+                // package knows each driver's quirks: cache writes bill at
+                // their own rate, and reasoning is folded into output only
+                // where the driver reports it outside the completion count
+                // (Gemini, xAI), so it is never billed twice or not at all.
+                inputTokens: $usage->promptTokens,
                 outputTokens: $usage->completionTokens,
                 cachedTokens: $usage->cacheReadInputTokens,
+                cacheWriteTokens: $usage->cacheWriteInputTokens,
+                reasoningTokens: $usage->reasoningTokens,
                 toolCalls: $event->response->toolCalls->count(),
                 latencyMs: $this->elapsed($event->invocationId),
             );

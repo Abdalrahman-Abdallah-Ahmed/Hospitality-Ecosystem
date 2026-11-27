@@ -25,8 +25,9 @@ use Illuminate\Support\Collection;
  *  1. Every figure carries its basis. A margin without provenance is exactly
  *     the confident-but-unverifiable number this whole framework exists to
  *     prevent, so cost_basis and estimated_rows_pct are always present.
- *  2. The FX rate used is always stated. Costs are stored in USD as charged
- *     and converted at read time, never at write time.
+ *  2. Every amount is USD: what providers bill, what is stored, and what
+ *     the contract value is recorded in. No figure passes through an
+ *     exchange rate.
  *  3. Where no contract value is recorded, margin is null — not zero, and
  *     not a guess.
  */
@@ -67,15 +68,11 @@ class AiCostController extends Controller
         return apiResponse('AI cost fetched successfully.', 200, [
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
-            'currency_note' => $this->fxNote(),
+            'currency' => 'USD',
             'accounts' => $accounts,
             'unattributed' => $this->unattributed($byAccount->get(null) ?? collect()),
             'unpriced_models' => $this->unpricedModels($rows),
-            'notes' => sprintf(
-                'FX at %s USD/EUR (%s). Contract value is manually recorded, not invoiced — it is what someone agreed by hand, and no invoice exists behind it.',
-                $this->rate(),
-                config('ai_cost.fx.rate_note'),
-            ),
+            'notes' => 'All amounts are USD. Contract value is manually recorded, not invoiced — it is what someone agreed by hand, and no invoice exists behind it.',
         ]);
     }
 
@@ -91,16 +88,15 @@ class AiCostController extends Controller
             'hotel_group_id' => $account->id,
             'account' => $account->name,
             'ai_cost_usd' => $this->money($costUsd),
-            'ai_cost_eur' => $this->toEur($costUsd),
             'calls' => $calls,
-            'cost_per_call_eur' => $calls === 0 ? null : $this->money($this->toEur($costUsd) / $calls),
+            'cost_per_call_usd' => $calls === 0 ? null : $this->money($costUsd / $calls),
             'by_trigger' => $this->byTrigger($rows),
             'by_model' => $this->by($rows, 'model'),
             'by_hotel' => $this->by($rows, 'hotel_id'),
             'by_capability' => $this->byCapability($rows),
             // What retries cost. A call that retried three times cost four
             // calls, and this is the part of the bill that bought nothing.
-            'retry_cost_eur' => $this->toEur($this->sum($rows->where('attempt', '>', 1))),
+            'retry_cost_usd' => $this->money($this->sum($rows->where('attempt', '>', 1))),
             'failed_calls' => $rows->where('succeeded', false)->count(),
             ...$this->margin($account, $costUsd, $from, $to),
             ...$this->basis($rows),
@@ -120,7 +116,7 @@ class AiCostController extends Controller
         $split = [];
 
         foreach (AiTriggerKind::cases() as $kind) {
-            $split[$kind->value] = $this->toEur($this->sum($rows->where('trigger_kind', $kind)));
+            $split[$kind->value] = $this->money($this->sum($rows->where('trigger_kind', $kind)));
         }
 
         return $split;
@@ -150,7 +146,6 @@ class AiCostController extends Controller
                     'input_tokens' => (int) $group->sum(fn (AiUsageLog $row) => $row->input_tokens + $row->cached_tokens),
                     'output_tokens' => (int) $group->sum('output_tokens'),
                     'ai_cost_usd' => $this->money($costUsd),
-                    'ai_cost_eur' => $this->toEur($costUsd),
                     'cost_is_estimated' => $group->contains('cost_is_estimated', true),
                 ];
             })
@@ -166,7 +161,7 @@ class AiCostController extends Controller
     {
         return $rows->whereNotNull($column)
             ->groupBy($column)
-            ->map(fn (Collection $group) => $this->toEur($this->sum($group)))
+            ->map(fn (Collection $group) => $this->money($this->sum($group)))
             ->sortDesc()
             ->all();
     }
@@ -186,7 +181,6 @@ class AiCostController extends Controller
     {
         $none = fn (string $reason) => [
             'contract_value' => null,
-            'contract_currency' => $account->contract_currency,
             'gross_margin' => null,
             'gross_margin_pct' => null,
             'margin_basis' => null,
@@ -201,18 +195,11 @@ class AiCostController extends Controller
             return $none('The requested range is not a whole calendar month, and the contract value is monthly. Prorating it would invent a precision nobody agreed to.');
         }
 
-        $currency = strtoupper($account->contract_currency ?? 'EUR');
-        $cost = $this->convert($costUsd, $currency);
-
-        if ($cost === null) {
-            return $none("No FX rate on file for {$currency}; only USD and EUR can be converted. Cost is reported in USD above.");
-        }
-
+        $cost = $this->money($costUsd);
         $value = (float) $account->contract_value_monthly;
 
         return [
             'contract_value' => round($value, 2),
-            'contract_currency' => $currency,
             'gross_margin' => round($value - $cost, 2),
             'gross_margin_pct' => $value <= 0.0 ? null : round((($value - $cost) / $value) * 100, 1),
             // Said plainly wherever margin appears: the revenue half of this
@@ -253,7 +240,6 @@ class AiCostController extends Controller
         return [
             'calls' => $rows->count(),
             'ai_cost_usd' => $this->money($costUsd),
-            'ai_cost_eur' => $this->toEur($costUsd),
             'note' => $rows->isEmpty()
                 ? 'Every logged call was attributed to an account.'
                 : 'These calls reached a provider without an account behind them. Usually a call site that did not open an AiCostContext; the cost is real either way.',
@@ -280,7 +266,7 @@ class AiCostController extends Controller
             ->map(fn (Collection $group, string $key) => [
                 'model' => $key,
                 'calls' => $group->count(),
-                'note' => 'Logged with an estimated cost of zero because no price was on file for this model on the day of the call. Add one with AiModelPrice::supersede().',
+                'note' => 'Logged as an estimate (zero when nothing could be priced) because the pricing package could not fully price this model. Add its rates to config/ai-pricing.php.',
             ])
             ->values()
             ->all();
@@ -301,44 +287,8 @@ class AiCostController extends Controller
             && $from->isSameMonth($to);
     }
 
-    private function rate(): float
-    {
-        return (float) config('ai_cost.fx.usd_per_eur');
-    }
-
     private function money(float $amount): float
     {
         return AiCostReport::money($amount);
-    }
-
-    private function toEur(float $usd): float
-    {
-        return $this->money($usd / $this->rate());
-    }
-
-    /**
-     * Convert a USD cost into the account's contract currency, or null when
-     * we hold no rate for it.
-     */
-    private function convert(float $usd, string $currency): ?float
-    {
-        return match ($currency) {
-            'USD' => $this->money($usd),
-            'EUR' => $this->toEur($usd),
-            default => null,
-        };
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function fxNote(): array
-    {
-        return [
-            'costs_stored_in' => 'USD',
-            'usd_per_eur' => $this->rate(),
-            'converted_at' => 'read time',
-            'source' => config('ai_cost.fx.rate_note'),
-        ];
     }
 }

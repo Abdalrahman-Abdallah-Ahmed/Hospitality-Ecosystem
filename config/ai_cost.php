@@ -4,26 +4,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Foreign Exchange
+    | Pricing Bases
     |--------------------------------------------------------------------------
     |
-    | Providers bill in USD; contracts are agreed in EUR. Costs are STORED in
-    | USD, exactly as the provider charged them, and converted only at read
-    | time using the rate below — which every report must state alongside the
-    | figure it produced.
+    | Models whose provider rates change on a known date, priced under a
+    | billing basis from jkudish/laravel-ai-pricing's snapshot that carries
+    | dated rate windows. AiCostRecorder quotes the basis at the time of the
+    | call, so a call made after the change is costed at the new rate. A
+    | configured price in config/ai-pricing.php has no end date and would keep
+    | the old one.
     |
-    | Converting at write time would bake one day's rate into a permanent row
-    | and make historical cost silently unreproducible.
+    | Keys are `<laravel/ai provider>:<model>` as a response reports them. The
+    | -standard bases assume the Gemini Developer API's standard service tier,
+    | which is what the gemini driver uses. gemini-3.7-flash is a retired ID
+    | Google routes to gemini-3.8-flash, so it bills as 3.8.
+    |
+    |   gemini-3.6/3.7/3.8-flash: rates double from 2027-01-01.
+    |   gemini-4-argon: rates double from 2026-12-01.
     |
     */
 
-    'fx' => [
-        // USD per 1 EUR, quoted the way rates are published: 1.09 means one
-        // euro buys 1.09 dollars, so EUR = USD / 1.09. Named for the
-        // direction it is stored in, because a rate whose direction has to be
-        // guessed is a rate that will eventually be applied upside down.
-        'usd_per_eur' => (float) env('AI_COST_USD_PER_EUR', 1.09),
-        'rate_note' => env('AI_COST_FX_NOTE', 'Month-end reference rate, recorded manually.'),
+    'pricing_bases' => [
+        'gemini:gemini-3.8-flash' => 'gemini-3.8-flash-standard',
+        'gemini:gemini-3.7-flash' => 'gemini-3.8-flash-standard',
+        'gemini:gemini-3.6-flash' => 'gemini-3.6-flash-standard',
+        'gemini:gemini-4-argon' => 'gemini-4-argon-standard',
     ],
 
     /*
@@ -32,8 +37,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | Flag any account whose AI cost passes this share of its recorded
-    | contract value. 0.50 = alert once serving the account costs half of what
-    | it pays.
+    | contract value. Both are in USD: providers bill in USD, cost is stored
+    | in USD, and the contract value is recorded in USD. 0.50 = alert once
+    | serving the account costs half of what it pays.
     |
     | This ALERTS ONLY and never throttles. A margin problem is a commercial
     | conversation or a misconfiguration; it is not a decision a cron job

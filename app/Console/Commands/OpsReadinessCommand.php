@@ -110,10 +110,9 @@ class OpsReadinessCommand extends Command
 
     private function aiPrices(): ?string
     {
-        $providers = array_map(fn (string $key) => (string) config($key), self::PROVIDER_KEYS);
-        $unpriced = app(AiPriceCoverage::class)->unpriced($providers);
+        $unpriced = app(AiPriceCoverage::class)->unpriced();
 
-        return $unpriced === [] ? null : 'No model prices for '.implode(', ', $unpriced).': cost cannot be attributed';
+        return $unpriced === [] ? null : 'No complete price for '.implode(', ', $unpriced).': its cost would be logged as an estimate';
     }
 
     private function lanes(): ?string

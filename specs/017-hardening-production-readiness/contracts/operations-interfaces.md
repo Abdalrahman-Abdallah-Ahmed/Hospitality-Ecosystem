@@ -20,7 +20,7 @@ Checks production configuration (R14, FR-032).
 | `app.env` | `APP_ENV` ≠ `production`, `APP_DEBUG` true, or `APP_KEY` empty |
 | `app.secrets` | `API_KEY`, `WHATSAPP_VERIFY_TOKEN` or `WHATSAPP_APP_SECRET` empty |
 | `ai.provider` | a configured provider has no key |
-| `ai.models` | a configured model has no `ai_model_prices` row |
+| `ai.models` | a model in use (the cheapest text model, the default embedding model) would be logged as an estimate: no complete price in `config/ai-pricing.php`, the package snapshot or a dated `pricing_bases` entry |
 | `ai.ceilings` | a hotel group has no spend ceiling |
 | `infra.queue` | the queue connection is not reachable |
 | `infra.cache` | the cache store is not reachable |

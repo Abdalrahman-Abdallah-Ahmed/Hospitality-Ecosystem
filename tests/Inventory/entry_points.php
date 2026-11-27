@@ -131,7 +131,6 @@ return [
     'global_data' => [
         'App\\Models\\KnowledgeBaseArticle' => ['covered_by' => 'keeps global articles out of reach on the hotel routes'],
         'App\\Models\\KnowledgeDocument' => ['covered_by' => 'keeps global documents out of reach on the hotel routes, download included'],
-        'App\\Models\\AiModelPrice' => ['reason' => 'Platform price list with no hotel_id; read only by cost attribution'],
     ],
     'route_exceptions' => [
         // GET routes that are not paginated lists, and why that is bounded (FR-018).

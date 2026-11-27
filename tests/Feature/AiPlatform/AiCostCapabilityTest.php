@@ -19,7 +19,6 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    config(['ai_cost.fx.usd_per_eur' => 1.25]);
 });
 
 function capCostCall(Hotel $hotel, AiAgentName $capability, float $costUsd, bool $estimated = false): AiUsageLog

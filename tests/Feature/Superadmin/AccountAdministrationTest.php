@@ -64,13 +64,11 @@ it('ignores contract fields on an account create', function () {
         'name' => 'Acme',
         'slug' => 'acme',
         'contract_value_monthly' => 4242.42,
-        'contract_currency' => 'EUR',
     ])->assertCreated()->json('body');
 
     $account = HotelGroup::find($body['id']);
 
     expect($account->contract_value_monthly)->toBeNull()
-        ->and($account->contract_currency)->toBeNull()
         ->and(json_encode($body))->not->toContain('contract');
 });
 
@@ -118,35 +116,26 @@ it('lists accounts with their counts', function () {
         ->and(array_keys($rows[0]))->toEqualCanonicalizing(ACCOUNT_FIELDS);
 });
 
-it('refuses filtering or sorting accounts on a contract field, and search cannot match one', function (string $query) {
+it('refuses filtering or sorting accounts on a contract field', function (string $query) {
     accountAdmin($this)->getJson('/api/superadmin/accounts?'.$query)->assertStatus(422);
 })->with([
     'filter by value' => 'filter[contract_value_monthly]=10',
-    'filter by currency' => 'filter[contract_currency]=EUR',
     'sort by value' => 'sort=contract_value_monthly',
-    'sort by currency' => 'sort=-contract_currency',
     'malformed id' => 'filter[id]=abc',
 ]);
 
-it('does not match a contract currency in an account search', function () {
-    accountNamed('acme', ['contract_currency' => 'XYZ']);
-
-    expect(accountAdmin($this)->getJson('/api/superadmin/accounts?search=XYZ')->assertOk()->json('body.data'))->toBeEmpty();
-    expect(accountAdmin($this)->getJson('/api/superadmin/accounts?search=acme')->assertOk()->json('body.data'))->toHaveCount(1);
-});
-
 it('edits an account, ignores contract fields, and returns its counts', function () {
-    $account = accountNamed('acme', ['contract_currency' => 'EUR']);
+    $account = accountNamed('acme', ['contract_value_monthly' => 500]);
 
     accountAdmin($this)->putJson("/api/superadmin/accounts/{$account->id}", [
         'name' => 'Renamed',
-        'contract_currency' => 'USD',
+        'contract_value_monthly' => 9999,
     ])->assertOk()
         ->assertJsonPath('body.name', 'Renamed')
         ->assertJsonPath('body.hotels_count', 0)
         ->assertJsonPath('body.users_count', 0);
 
-    expect($account->fresh()->contract_currency)->toBe('EUR');
+    expect((float) $account->fresh()->contract_value_monthly)->toBe(500.0);
 
     $event = EventLog::where('event_type', 'platform.account.updated')->where('subject_id', $account->id)->sole();
     expect($event->changes['name'])->toBe(['from' => 'Acme', 'to' => 'Renamed']);

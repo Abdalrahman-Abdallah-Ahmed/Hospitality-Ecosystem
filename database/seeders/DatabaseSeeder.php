@@ -15,7 +15,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(AiModelPriceSeeder::class);
         $this->call(PlatformSeeder::class);
 
         if (app()->environment('local', 'testing') || config('seeding.demo')) {
