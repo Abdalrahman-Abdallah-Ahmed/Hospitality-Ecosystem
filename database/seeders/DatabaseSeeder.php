@@ -20,5 +20,8 @@ class DatabaseSeeder extends Seeder
         if (app()->environment('local', 'testing') || config('seeding.demo')) {
             $this->call(DemoSeeder::class);
         }
+
+        // Last: trials for every account seeded above (no model events here).
+        $this->call(BillingSeeder::class);
     }
 }

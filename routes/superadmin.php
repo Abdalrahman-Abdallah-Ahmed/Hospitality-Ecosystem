@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Superadmin\AccountController;
+use App\Http\Controllers\Superadmin\AccountSubscriptionController;
 use App\Http\Controllers\Superadmin\AiCostController;
+use App\Http\Controllers\Superadmin\BillingCatalogueController;
 use App\Http\Controllers\Superadmin\DashboardController;
 use App\Http\Controllers\Superadmin\GuestMemoryExtractionController;
 use App\Http\Controllers\Superadmin\HotelController;
@@ -9,6 +11,8 @@ use App\Http\Controllers\Superadmin\ImpersonationController;
 use App\Http\Controllers\Superadmin\KnowledgeBaseArticleController;
 use App\Http\Controllers\Superadmin\KnowledgeDocumentController;
 use App\Http\Controllers\Superadmin\KnowledgeRebuildController;
+use App\Http\Controllers\Superadmin\OrderController as SuperadminOrderController;
+use App\Http\Controllers\Superadmin\PlanController;
 use App\Http\Controllers\Superadmin\StaffRoleController;
 use App\Http\Controllers\Superadmin\TeamController;
 use App\Http\Controllers\Superadmin\UsageController;
@@ -115,3 +119,33 @@ Route::post('/impersonation/end', [ImpersonationController::class, 'end']);
 Route::get('/dashboard/counts', [DashboardController::class, 'counts']);
 Route::get('/dashboard/usage', [DashboardController::class, 'usage']);
 Route::get('/dashboard/activity', [DashboardController::class, 'activity']);
+
+// Platform billing (spec 034): the catalogue, each account subscription and
+// orders, and recording a payment by hand until a gateway does it (SPEC-112).
+Route::get('/credit-rate-sets', [BillingCatalogueController::class, 'rateSets']);
+Route::post('/credit-rate-sets', [BillingCatalogueController::class, 'storeRateSet']);
+Route::put('/credit-rate-sets/{set}', [BillingCatalogueController::class, 'updateRateSet']);
+Route::post('/credit-rate-sets/{set}/publish', [BillingCatalogueController::class, 'publishRateSet']);
+Route::get('/topup-packs', [BillingCatalogueController::class, 'topupPacks']);
+Route::post('/topup-packs', [BillingCatalogueController::class, 'storeTopupPack']);
+Route::put('/topup-packs/{pack}', [BillingCatalogueController::class, 'updateTopupPack']);
+Route::get('/exchange-rates', [BillingCatalogueController::class, 'exchangeRates']);
+Route::post('/exchange-rates', [BillingCatalogueController::class, 'storeExchangeRate']);
+Route::get('/plans', [PlanController::class, 'index']);
+Route::post('/plans', [PlanController::class, 'store']);
+Route::get('/plans/{plan}', [PlanController::class, 'show']);
+Route::put('/plans/{plan}', [PlanController::class, 'update']);
+Route::post('/plans/{plan}/retire', [PlanController::class, 'retire']);
+Route::post('/plans/{plan}/versions', [PlanController::class, 'storeVersion']);
+Route::put('/plans/{plan}/versions/{version}', [PlanController::class, 'updateVersion']);
+Route::post('/plans/{plan}/versions/{version}/publish', [PlanController::class, 'publishVersion']);
+Route::post('/plans/{plan}/versions/{version}/migrate', [PlanController::class, 'migrate']);
+Route::get('/accounts/{account}/subscription', [AccountSubscriptionController::class, 'show']);
+Route::post('/accounts/{account}/subscription/plan', [AccountSubscriptionController::class, 'assignPlan']);
+Route::put('/accounts/{account}/subscription/custom-terms', [AccountSubscriptionController::class, 'setCustomTerms']);
+Route::delete('/accounts/{account}/subscription/custom-terms', [AccountSubscriptionController::class, 'clearCustomTerms']);
+Route::post('/accounts/{account}/subscription/extend-trial', [AccountSubscriptionController::class, 'extendTrial']);
+Route::put('/accounts/{account}/subscription/trial-hotel-limit', [AccountSubscriptionController::class, 'updateTrialHotelLimit']);
+Route::get('/accounts/{account}/orders', [SuperadminOrderController::class, 'index']);
+Route::post('/accounts/{account}/orders/adjustments', [SuperadminOrderController::class, 'adjust']);
+Route::post('/orders/{order}/mark-paid', [SuperadminOrderController::class, 'markPaid']);

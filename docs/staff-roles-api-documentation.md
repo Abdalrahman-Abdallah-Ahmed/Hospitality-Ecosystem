@@ -363,7 +363,7 @@ PUT /api/users/{id}
 
 Decide what to show from that array (e.g. `permissions.includes('rooms.create')`) instead of checking `role === 'admin'`. The server still enforces every rule, so a hidden button is a convenience, not the protection.
 
-`permissions` never includes the admin-only areas. Keep using `role` for the users, staff roles, hotel settings, AI advisor and usage screens. `hotels.view` only covers the list of hotels.
+`permissions` never includes the admin-only areas. Keep using `role` for the users, staff roles, hotel settings, AI advisor, usage and billing screens. Billing (spec 034) is not a grantable permission: the account owner changes the plan, and admins who reach every hotel of the account can view it. `hotels.view` only covers the list of hotels.
 
 ## Audit Trail
 

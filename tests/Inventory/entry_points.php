@@ -90,11 +90,19 @@ return [
         // No tenant data read or written.
         'GET api/whatsapp' => ['reason' => 'Meta webhook verification handshake: compares a token, touches no records'],
         'POST api/logout' => ['reason' => 'Deletes only the caller\'s own access token'],
+
+        // Billing (spec 034): account-level, read through the caller's own account.
+        'GET api/subscription/orders/{order}' => ['covered_by' => 'keeps one account out of another account orders (FR-032)'],
+        'POST api/subscription/plan' => ['covered_by' => 'records a pending choice and a first order, leaving the trial running (US2-1, US2-2)'],
+        'POST api/subscription/cancel' => ['covered_by' => 'cancels to the period end and clears a scheduled change (US6-1)'],
+        'POST api/subscription/resume' => ['covered_by' => 'resumes before the period ends (US6-2)'],
+        'DELETE api/subscription/scheduled-change' => ['covered_by' => 'cancels a scheduled change (US4-3)'],
     ],
     // 'hotel': runs inside TenantContext::runForHotel (checked by JobTenantIsolationTest).
     // 'cross_hotel': deliberately crosses hotels; the reason says why.
     // 'none': reads and writes no tenant records.
     'jobs' => [
+        'App\\Jobs\\Billing\\AdvanceSubscriptionsJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level subscription lifecycle: reminders, expiry and renewal (spec 034)'],
         'App\\Jobs\\CreateAiInsightsJob' => ['scope' => 'hotel'],
         'App\\Jobs\\EvaluateProactiveTriggersJob' => ['scope' => 'hotel'],
         'App\\Jobs\\ExpireRecommendationsJob' => ['scope' => 'hotel'],
@@ -120,6 +128,7 @@ return [
     // Every scheduled entry in routes/console.php; each is a job listed above
     // or a command that reads no tenant data.
     'scheduled' => [
+        'App\\Jobs\\Billing\\AdvanceSubscriptionsJob',
         'App\\Jobs\\AiCost\\FlagAiCostOverrunsJob',
         'App\\Jobs\\EvaluateProactiveTriggersJob',
         'App\\Jobs\\ExpireRecommendationsJob',
@@ -150,6 +159,7 @@ return [
             'GET api/available-channels' => 'The booking channel enum, a fixed list',
             'GET api/voucher-templates/fields' => 'The voucher field enum, a fixed list',
             'GET api/user' => 'The caller\'s own user record',
+            'GET api/subscription' => 'The caller\'s account subscription: one record (spec 034)',
             'GET api/whatsapp-device' => 'The caller\'s own device: one record at most',
             'GET api/housekeeping/board' => 'One row per room of the hotel: bounded by its room count',
             'GET api/stays/arrivals' => 'One day\'s front-desk list: bounded by the hotel\'s rooms; overdue arrivals are cleared by no-show',

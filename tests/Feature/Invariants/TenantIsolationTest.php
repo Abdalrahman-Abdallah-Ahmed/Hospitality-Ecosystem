@@ -593,3 +593,15 @@ it('generates insights for the caller\'s own hotel only (spec 017)', function ()
         fn ($job) => $job->data['user']->hotel_id === $hotelA->id,
     );
 });
+
+it('keeps one account out of another account subscription and orders (spec 034, FR-032)', function () {
+    [$ownerA, $accountA] = blAccount();
+    [$ownerB, $accountB] = blAccount();
+    blActivate($accountA, blPlan('iso'));
+    $orderA = $accountA->subscription->fresh()->currentPeriod->order_id;
+
+    blCall($ownerB, 'GET', '/api/subscription')->assertOk()->assertJsonPath('body.id', $accountB->subscription->id);
+    blCall($ownerB, 'GET', "/api/subscription/orders/{$orderA}")->assertNotFound();
+    expect(blCall($ownerB, 'GET', '/api/subscription/orders')->json('body.data'))->toBe([]);
+    blCall($ownerA, 'GET', "/api/subscription/orders/{$orderA}")->assertOk();
+});

@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\SubscriptionState;
+use App\Models\Concerns\Filterable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * An account's subscription (spec 034): one per account, from the moment the
+ * account exists.
+ *
+ * Nothing here is fillable. Only App\Services\Billing\Subscriptions,
+ * PlanChanges and SubscriptionPayments write it, through forceFill(), each in
+ * a transaction holding the row lock and writing one audit event.
+ */
+class Subscription extends Model
+{
+    use Filterable, HasUuids;
+
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+
+    protected $fillable = [];
+
+    protected $casts = [
+        'state' => SubscriptionState::class,
+        'terms' => 'array',
+        'pending_terms' => 'array',
+        'trial_reminders_sent' => 'array',
+        'has_custom_terms' => 'boolean',
+        'cancel_at_period_end' => 'boolean',
+        'trial_credit_allowance' => 'integer',
+        'trial_hotel_limit' => 'integer',
+        'trial_ends_at' => 'datetime',
+        'period_anchor_at' => 'datetime',
+        'cancelled_at' => 'datetime',
+        'expired_at' => 'datetime',
+    ];
+
+    /** What every subscription response shows. */
+    public const DETAIL = ['planVersion.plan', 'pendingPlanVersion.plan', 'scheduledPlanVersion.plan', 'currentPeriod', 'pendingOrder'];
+
+    protected $attributes = [
+        'trial_reminders_sent' => '[]',
+    ];
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(HotelGroup::class, 'hotel_group_id');
+    }
+
+    public function planVersion(): BelongsTo
+    {
+        return $this->belongsTo(PlanVersion::class);
+    }
+
+    public function pendingPlanVersion(): BelongsTo
+    {
+        return $this->belongsTo(PlanVersion::class, 'pending_plan_version_id');
+    }
+
+    public function scheduledPlanVersion(): BelongsTo
+    {
+        return $this->belongsTo(PlanVersion::class, 'scheduled_plan_version_id');
+    }
+
+    public function currentPeriod(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPeriod::class, 'current_period_id');
+    }
+
+    public function pendingOrder(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'pending_order_id');
+    }
+
+    public function periods(): HasMany
+    {
+        return $this->hasMany(SubscriptionPeriod::class)->orderBy('starts_at');
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
+    /** Subscriptions whose account can read but not write, and runs no AI. */
+    public function scopeReadOnly(Builder $query): Builder
+    {
+        return $query->whereIn('state', SubscriptionState::readOnly());
+    }
+
+    public function daysRemainingInTrial(): ?int
+    {
+        if ($this->state !== SubscriptionState::TRIAL || ! $this->trial_ends_at) {
+            return null;
+        }
+
+        return max(0, (int) ceil(now()->diffInSeconds($this->trial_ends_at, false) / 86400));
+    }
+}

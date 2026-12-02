@@ -1,0 +1,149 @@
+<?php
+
+use App\Enums\OrderKind;
+use App\Enums\SubscriptionState;
+use App\Enums\UserRole;
+use App\Jobs\Billing\AdvanceSubscriptionsJob;
+use App\Models\Order;
+use App\Models\Room;
+use App\Models\User;
+use App\Notifications\TrialEndingNotification;
+use App\Services\Billing\Subscriptions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+
+/*
+| Spec 034: the lifecycle job. Trial reminders (US3-6), renewal and its orders
+| (US5), catch-up after missed runs, and running twice changing nothing.
+*/
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    putenv('API_KEY=test-api-key');
+    config(['app.api_key' => 'test-api-key']);
+    Notification::fake();
+});
+
+function ljRun(): void
+{
+    (new AdvanceSubscriptionsJob)->handle(app(Subscriptions::class));
+}
+
+it('reminds the owner at 3 days, 1 day and at the end, once each (US3-6)', function () {
+    [$owner] = blAccount();
+
+    $this->travelTo(now()->addDays(11)->addHour());
+    ljRun();
+    ljRun();
+    Notification::assertSentToTimes($owner, TrialEndingNotification::class, 1);
+
+    $this->travelTo(now()->addDays(2));
+    ljRun();
+    Notification::assertSentToTimes($owner, TrialEndingNotification::class, 2);
+
+    $this->travelTo(now()->addDays(2));
+    ljRun();
+    ljRun();
+    Notification::assertSentToTimes($owner, TrialEndingNotification::class, 3);
+    Notification::assertSentTo($owner, TrialEndingNotification::class, fn ($n) => $n->daysLeft === 0);
+});
+
+it('sends only the closest reminder when the job first runs late', function () {
+    [$owner] = blAccount();
+
+    $this->travelTo(now()->addDays(13)->addHours(6));
+    ljRun();
+
+    Notification::assertSentToTimes($owner, TrialEndingNotification::class, 1);
+    Notification::assertSentTo($owner, TrialEndingNotification::class, fn ($n) => $n->daysLeft === 1);
+});
+
+it('renews from the old period end with a new order (US5-1, US5-6)', function () {
+    [, $account] = blAccount([12]);
+    $subscription = blActivate($account, blPlan('starter'));
+    $firstEnd = $subscription->currentPeriod->ends_at;
+
+    $this->travelTo($firstEnd->copy()->addMinute());
+    ljRun();
+
+    $subscription->refresh();
+    expect($subscription->currentPeriod->starts_at->equalTo($firstEnd))->toBeTrue()
+        ->and($subscription->periods()->count())->toBe(2);
+
+    $order = $subscription->currentPeriod->order()->with('lines')->first();
+    expect($order->kind)->toBe(OrderKind::PERIOD)
+        ->and($order->lines[0]->only(['room_count', 'band_min_rooms', 'band_max_rooms', 'fee_minor', 'net_minor']))
+        ->toBe(['room_count' => 12, 'band_min_rooms' => 0, 'band_max_rooms' => 30, 'fee_minor' => 100_000, 'net_minor' => 100_000])
+        ->and($order->vat_minor)->toBe(14_000)
+        ->and($order->total_minor)->toBe(114_000);
+});
+
+it('bills a room count that crossed a band from the next period only (US5-2)', function () {
+    [, $account, [$hotel]] = blAccount([28]);
+    $subscription = blActivate($account, blPlan('starter'));
+    avRooms($hotel, avType($hotel, 'Extra'), 5);
+
+    expect($subscription->currentPeriod->order->net_minor)->toBe(100_000);
+
+    $this->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());
+    ljRun();
+
+    expect($subscription->fresh()->currentPeriod->order->net_minor)->toBe(200_000);
+});
+
+it('charges a hotel added mid-period, prorated, and refunds none removed (US5-3, US5-4)', function () {
+    [, $account, [$hotel]] = blAccount([12]);
+    $subscription = blActivate($account, blPlan('starter'));
+    $period = $subscription->currentPeriod;
+    $this->travelTo($period->starts_at->copy()->addSeconds(intdiv($period->starts_at->diffInSeconds($period->ends_at), 2)));
+
+    $this->withHeaders(apiHeaders())
+        ->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum')
+        ->postJson("/api/superadmin/accounts/{$account->id}/hotels", ['name' => 'Second', 'slug' => 'second-'.uniqid(), 'city' => 'Luxor'])
+        ->assertCreated();
+
+    $added = Order::where('kind', OrderKind::HOTEL_ADDED)->with('lines')->firstOrFail();
+    expect($added->net_minor)->toBe(50_000)
+        ->and($added->lines[0]->hotel_name)->toBe('Second');
+
+    $hotel->delete();
+
+    expect(Order::where('kind', OrderKind::ADJUSTMENT)->count())->toBe(0);
+});
+
+it('creates each missed period once, in order, and nothing on a second run (SC-006)', function () {
+    [, $account] = blAccount();
+    $subscription = blActivate($account, blPlan('starter'));
+
+    $this->travelTo($subscription->period_anchor_at->copy()->addMonthsNoOverflow(3)->addMinute());
+    ljRun();
+    ljRun();
+
+    $periods = $subscription->fresh()->periods()->get();
+    expect($periods)->toHaveCount(4)
+        ->and(Order::where('kind', OrderKind::PERIOD)->count())->toBe(3);
+
+    foreach ($periods->slice(1)->values() as $i => $period) {
+        expect($period->starts_at->equalTo($periods[$i]->ends_at))->toBeTrue();
+    }
+});
+
+it('leaves trials, cancelled and expired subscriptions out of renewal', function () {
+    [, $account] = blAccount();
+    $subscription = blActivate($account, blPlan('starter'));
+    app(Subscriptions::class)->cancel($subscription);
+
+    $this->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());
+    ljRun();
+
+    expect($subscription->fresh()->state)->toBe(SubscriptionState::EXPIRED)
+        ->and($subscription->fresh()->periods()->count())->toBe(1);
+});
+
+it('keeps billing the room seat recount out of the request scope', function () {
+    [, $account, [$hotel]] = blAccount([2]);
+
+    expect(Room::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->count())->toBe(2)
+        ->and($account->subscription->state)->toBe(SubscriptionState::TRIAL);
+});

@@ -18,6 +18,7 @@ enum KnowledgeDocumentFailure: string
     case TOO_LARGE_FOR_VISION = 'too_large_for_vision';
     case FILE_MISSING = 'file_missing';
     case USAGE_LIMIT_REACHED = 'usage_limit_reached';
+    case SUBSCRIPTION_INACTIVE = 'subscription_inactive';
     case EXTRACTION_UNAVAILABLE = 'extraction_unavailable';
     case EMBEDDING_UNAVAILABLE = 'embedding_unavailable';
 

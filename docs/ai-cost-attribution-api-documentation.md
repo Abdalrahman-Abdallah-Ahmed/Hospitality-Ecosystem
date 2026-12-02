@@ -32,7 +32,8 @@ Supplier cost has no such problem: it never changes retroactively.
 | Table | Role |
 |---|---|
 | `ai_usage_logs` | Append-only. One row per provider call. The model throws on update and delete. |
-| `hotel_groups.contract_value_monthly` | A hand-filled monthly figure, so margin is computable before billing exists. |
+| `orders` | What each account owes (spec 034). Margin reads its revenue from them; see [subscriptions](subscriptions-api-documentation.md). |
+| `exchange_rates` | USD per unit of a plan currency, entered by a super admin. Used only for margin. |
 
 ### Token columns mean something specific
 
@@ -271,17 +272,19 @@ Both parameters are optional and default to the current calendar month.
       },
       "retry_cost_usd": 13.95,
       "failed_calls": 37,
-      "contract_value": 1042.00,
+      "revenue": { "amount_minor": 5210000, "currency": "EGP", "net_of_vat": true },
+      "exchange_rate": { "usd_per_unit": "0.02000000", "effective_from": "2026-12-01" },
+      "revenue_usd": 1042.00,
       "gross_margin": 694.90,
       "gross_margin_pct": 66.7,
-      "margin_basis": "manually recorded contract value; not invoiced",
+      "margin_basis": "subscription orders, apportioned by time",
       "margin_unavailable_reason": null,
       "cost_basis": "measured",
       "estimated_rows_pct": 0.0
     }],
     "unattributed": { "calls": 0, "ai_cost_usd": 0, "note": "…" },
     "unpriced_models": [],
-    "notes": "All amounts are USD. Contract value is manually recorded, not invoiced …"
+    "notes": "All amounts are USD …"
   }
 }
 ```
@@ -292,15 +295,25 @@ Both parameters are optional and default to the current calendar month.
    `estimated` / `no data`) and `estimated_rows_pct` are always present. A
    margin without provenance is exactly the confident-but-unverifiable number
    this framework exists to prevent.
-2. **Every amount is USD.** Providers bill in USD, cost is stored in USD as
-   charged, and `contract_value_monthly` is recorded in USD, so no figure
-   passes through an exchange rate. `currency` states it on every response.
+2. **Every cost is USD.** Providers bill in USD and cost is stored in USD as
+   charged. `currency` states it on every response.
 3. **Margin is null where it is unknown** — never zero, never a guess, and
-   always with `margin_unavailable_reason` saying which of the two reasons
-   applies:
-   - no contract value is recorded for the account, or
-   - the requested range is not a whole calendar month, and prorating a
-     monthly figure would invent a precision nobody agreed to.
+   always with `margin_unavailable_reason` saying why:
+   - no order covers the range (a trial, or an account that never paid), or
+   - no exchange rate is recorded for the order currency.
+
+### Margin
+
+Revenue comes from the account's orders (spec 034): the net amount, VAT
+excluded, of every `first_period`, `period`, `upgrade` and `hotel_added` order
+whose service time overlaps the range, apportioned by the overlapping time. A
+voided order counts for nothing. It is converted to USD with the exchange rate
+in effect when each order's service began, and both are shown: `revenue` in
+its own currency, `exchange_rate`, and `revenue_usd`. Any date range works.
+
+A first-period order counts only once it is paid: an unpaid plan choice is not revenue. `revenue` is `null` (never zero) when there is no revenue or no exchange rate, and also when the orders in the range are in more than one currency; `revenue_usd` then still sums them, each converted with its own rate and its currency's minor units, and `exchange_rate` is `null`.
+
+Since 2026-12-01 there is no hand-filled contract value.
 
 `by_capability` uses the same keys and labels as the `ai.by_capability` block of the usage reports ([usage metering](usage-metering-api-documentation.md)), so what an account used and what it cost can be read side by side:
 
@@ -328,8 +341,8 @@ the mistake this section exists to prevent.
 The alert never throttles, and must not be extended to. A thin margin is a
 commercial conversation or a misconfiguration, and neither is a decision a
 cron job should make about a paying customer's service. Accounts with no
-recorded contract value are skipped rather than defaulted: alerting on a
-guessed denominator trains people to ignore the alert.
+order revenue this month, or no exchange rate, are skipped rather than
+defaulted: alerting on a guessed denominator trains people to ignore the alert.
 
 The ceiling *may* act, because its purpose is stopping runaway loops and
 hostile traffic rather than managing margin. It is set well above any
@@ -363,7 +376,7 @@ and that the schema stores no second currency.
 
 | Item | Status |
 |---|---|
-| `contract_value_monthly` | Hand-filled. Superseded cleanly when subscriptions (WP-7) arrive. |
+| `contract_value_monthly` | **Done.** Removed 2026-12-01; margin reads orders (spec 034). |
 | Real provider prices | **Done.** `config/ai-pricing.php`, from OpenRouter, checked by `--group=live-pricing`. |
 | Rerank pricing | Billed per search, not per token, and no event reports a search count, so rerank calls are logged at zero (not flagged). Needs its own treatment if it becomes material. |
 | Per-call ceiling behaviour on the guest path | The exception propagates and the job fails. If a stopped account should instead send the guest a fallback message, catch `AiSpendCeilingExceededException` in `ProcessInboundWhatsAppMessageJob`. |

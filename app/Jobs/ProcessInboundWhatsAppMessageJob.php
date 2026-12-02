@@ -10,7 +10,7 @@ use App\Enums\InboundMessageStatus;
 use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
 use App\Enums\SenderType;
-use App\Exceptions\AiSpendCeilingExceededException;
+use App\Exceptions\AiRefusedException;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -316,7 +316,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
 
         try {
             [$reply, $pitchTurn] = $this->generate($whatsApp);
-        } catch (AiSpendCeilingExceededException) {
+        } catch (AiRefusedException) {
             return self::UNAVAILABLE_REPLY;
         } catch (Throwable $e) {
             report($e);

@@ -5,6 +5,7 @@ use App\Http\Middleware\DenySuperAdmin;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureNotImpersonating;
 use App\Http\Middleware\EnsureNotSuspended;
+use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\UseChosenHotel;
@@ -47,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.key' => ApiKeyMiddleware::class,
             'tenant' => ResolveTenant::class,
             'not_suspended' => EnsureNotSuspended::class,
+            'subscription_active' => EnsureSubscriptionActive::class,
             'hotel_choice' => UseChosenHotel::class,
             'not_impersonating' => EnsureNotImpersonating::class,
             'no_super_admin' => DenySuperAdmin::class,
@@ -80,6 +82,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // A super admin's own token is refused on the hotel routes before any record
         // is looked up, so an unknown id gets 403 too (spec 028).
         $middleware->prependToPriorityList(SubstituteBindings::class, DenySuperAdmin::class);
+
+        // A read-only (expired) account's write is refused before any record is
+        // looked up, once the hotel the request works in is known (spec 034).
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureSubscriptionActive::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

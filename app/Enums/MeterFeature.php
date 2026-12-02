@@ -47,6 +47,8 @@ enum MeterFeature: string
     case USERS = 'users';
     case GUESTS = 'guests';
     case STAYS = 'stays';
+    // Rooms per account: the platform fee is priced by room-count band (spec 034).
+    case ROOMS = 'rooms';
 
     public function unit(): string
     {
@@ -65,6 +67,7 @@ enum MeterFeature: string
             self::USERS => 'users',
             self::GUESTS => 'guests',
             self::STAYS => 'stays',
+            self::ROOMS => 'rooms',
         };
     }
 
@@ -94,7 +97,7 @@ enum MeterFeature: string
             self::TRANSACTION_ROWS_IMPORTED,
             self::PROACTIVE_MESSAGES_SENT => 'value_signal',
 
-            self::PROPERTIES, self::USERS, self::GUESTS, self::STAYS => 'seat',
+            self::PROPERTIES, self::USERS, self::GUESTS, self::STAYS, self::ROOMS => 'seat',
         };
     }
 
@@ -145,6 +148,7 @@ enum MeterFeature: string
             self::USERS => 'Users',
             self::GUESTS => 'Guests',
             self::STAYS => 'Stays',
+            self::ROOMS => 'Rooms',
         };
     }
 
@@ -183,7 +187,7 @@ enum MeterFeature: string
      */
     public static function seats(): array
     {
-        return [self::PROPERTIES, self::USERS, self::GUESTS, self::STAYS];
+        return [self::PROPERTIES, self::USERS, self::GUESTS, self::STAYS, self::ROOMS];
     }
 
     /**

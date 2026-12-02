@@ -11,7 +11,8 @@ use App\Enums\GuestMemoryExtractionStatus;
 use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
 use App\Enums\StayStatus;
-use App\Exceptions\AiSpendCeilingExceededException;
+use App\Exceptions\AiRefusedException;
+use App\Exceptions\SubscriptionInactiveException;
 use App\Jobs\Concerns\SkipsWhenHotelSuspended;
 use App\Models\Guest;
 use App\Models\GuestMemory;
@@ -124,7 +125,7 @@ class ExtractGuestMemoriesJob implements HasHotel, ShouldQueue
                     $runId = AiRun::id();
 
                     $response = retry(3, fn () => GuestMemoryAgent::make()->prompt($this->prompt($guest, $transcript)), 1000,
-                        fn (Throwable $e) => ! $e instanceof AiSpendCeilingExceededException);
+                        fn (Throwable $e) => ! $e instanceof AiRefusedException);
 
                     return AiActionRecorder::forJob(
                         AiAgentName::GUEST_MEMORY,
@@ -134,8 +135,10 @@ class ExtractGuestMemoriesJob implements HasHotel, ShouldQueue
                     );
                 },
             );
-        } catch (AiSpendCeilingExceededException) {
-            $this->stopped($extraction, GuestMemoryExtractionStatus::SKIPPED_SPEND_CEILING, 'spend_ceiling', $runId);
+        } catch (AiRefusedException $e) {
+            $this->stopped($extraction, $e instanceof SubscriptionInactiveException
+                ? GuestMemoryExtractionStatus::SKIPPED_SUBSCRIPTION_INACTIVE
+                : GuestMemoryExtractionStatus::SKIPPED_SPEND_CEILING, $e->reason(), $runId);
 
             return;
         } catch (Throwable $e) {

@@ -7,6 +7,7 @@ use App\Enums\ProactiveTrigger;
 use App\Enums\QueueLane;
 use App\Models\Hotel;
 use App\Models\ProactiveMessage;
+use App\Models\Subscription;
 use App\Services\Proactive\ProactiveTriggerFinder;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,6 +53,8 @@ class EvaluateProactiveTriggersJob implements ShouldQueue
         $hotels = Hotel::query()
             ->where('is_active', true)
             ->notSuspended()
+            // A read-only account sends no proactive messages (spec 034, FR-015).
+            ->whereNotIn('hotel_group_id', Subscription::query()->readOnly()->select('hotel_group_id'))
             ->when($this->hotelId, fn ($query) => $query->whereKey($this->hotelId))
             ->get()
             ->filter(fn (Hotel $hotel) => $hotel->proactiveSettings()->enabled);

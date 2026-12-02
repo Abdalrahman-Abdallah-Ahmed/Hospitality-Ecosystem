@@ -33,7 +33,8 @@ function accountNamed(string $slug, array $attributes = []): HotelGroup
 
 const ACCOUNT_FIELDS = [
     'id', 'name', 'slug', 'country_code', 'default_currency', 'default_timezone',
-    'hotels_count', 'users_count', 'created_at', 'updated_at', 'suspended_at', 'suspended_by', 'suspended_reason'];
+    'hotels_count', 'users_count', 'created_at', 'updated_at', 'suspended_at', 'suspended_by', 'suspended_reason',
+    'subscription'];
 
 it('creates an account with only its public fields in the response', function () {
     $body = accountAdmin($this)->postJson('/api/superadmin/accounts', [
@@ -125,7 +126,7 @@ it('refuses filtering or sorting accounts on a contract field', function (string
 ]);
 
 it('edits an account, ignores contract fields, and returns its counts', function () {
-    $account = accountNamed('acme', ['contract_value_monthly' => 500]);
+    $account = accountNamed('acme');
 
     accountAdmin($this)->putJson("/api/superadmin/accounts/{$account->id}", [
         'name' => 'Renamed',
@@ -135,7 +136,8 @@ it('edits an account, ignores contract fields, and returns its counts', function
         ->assertJsonPath('body.hotels_count', 0)
         ->assertJsonPath('body.users_count', 0);
 
-    expect((float) $account->fresh()->contract_value_monthly)->toBe(500.0);
+    // The hand-filled contract value is gone (spec 034): margin reads orders.
+    expect($account->fresh()->getAttributes())->not->toHaveKey('contract_value_monthly');
 
     $event = EventLog::where('event_type', 'platform.account.updated')->where('subject_id', $account->id)->sole();
     expect($event->changes['name'])->toBe(['from' => 'Acme', 'to' => 'Renamed']);
@@ -179,4 +181,24 @@ it('soft-deletes an account with no hotels or only deleted ones', function () {
         ->and(EventLog::where('event_type', 'platform.account.deleted')->count())->toBe(2);
 
     accountAdmin($this)->getJson("/api/superadmin/accounts/{$empty->id}")->assertNotFound();
+});
+
+it('filters accounts by subscription state and plan, with a subscription summary (spec 034, FR-031)', function () {
+    $trial = accountNamed('trialling');
+    $paying = accountNamed('paying');
+    Hotel::create(['hotel_group_id' => $paying->id, 'name' => 'P', 'slug' => 'p']);
+    $version = blPlan('starter');
+    blActivate($paying, $version);
+
+    $rows = accountAdmin($this)->getJson('/api/superadmin/accounts?filter[subscription_state]=active')->assertOk()->json('body.data');
+    expect(array_column($rows, 'id'))->toBe([$paying->id])
+        ->and($rows[0]['subscription'])->toMatchArray(['state' => 'active', 'plan_code' => 'starter', 'has_custom_terms' => false]);
+
+    $rows = accountAdmin($this)->getJson("/api/superadmin/accounts?filter[plan_id]={$version->plan_id}")->assertOk()->json('body.data');
+    expect(array_column($rows, 'id'))->toBe([$paying->id]);
+
+    $rows = accountAdmin($this)->getJson('/api/superadmin/accounts?filter[subscription_state]=trial')->assertOk()->json('body.data');
+    expect(array_column($rows, 'id'))->toBe([$trial->id]);
+
+    accountAdmin($this)->getJson('/api/superadmin/accounts?filter[subscription_state]=nonsense')->assertStatus(422);
 });

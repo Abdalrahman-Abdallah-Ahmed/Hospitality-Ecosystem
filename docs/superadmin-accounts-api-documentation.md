@@ -38,6 +38,8 @@ List endpoints take the usual `search`, `sort` (`-field` for descending), `page`
 
 ## Onboarding a Customer
 
+*Since 2026-12-01 (spec 034):* every new account starts a 14-day trial holding one hotel. Adding a second hotel to a trial account answers `422` with `body.reason = "trial_hotel_limit"` until you raise the limit or the account pays for a plan. See [Super Admin Billing](superadmin-billing-api-documentation.md).
+
 1. `POST /accounts` creates the account.
 2. `POST /accounts/{account}/hotels` creates each hotel.
 3. `POST /users` with `hotel_id` and `role=admin` creates the first admin. Send `group_role=owner` to make them the account's owner, who reaches every hotel in it. Without it they reach only their hotel: nobody is made an owner automatically.
@@ -71,7 +73,7 @@ An account is the paying customer (a hotel group). Contract fields are neither r
 
 | Method and path | Purpose | Notes |
 | --- | --- | --- |
-| `GET /accounts` | List | Filter and sort on the fields above except the counts and the suspension fields. `search` reads `name` and `slug`. `filter[suspended]` is described in [Suspending a customer](#suspending-a-customer) |
+| `GET /accounts` | List | Filter and sort on the fields above except the counts and the suspension fields. `search` reads `name` and `slug`. `filter[suspended]` is described in [Suspending a customer](#suspending-a-customer). `filter[subscription_state]` and `filter[plan_id]`, and each account's `subscription` summary, are in [Super Admin Billing](superadmin-billing-api-documentation.md#account-list) |
 | `POST /accounts` | Create | `201` |
 | `GET /accounts/{account}` | View | |
 | `PUT /accounts/{account}` | Edit | Partial |

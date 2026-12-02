@@ -87,7 +87,8 @@ function cvSeed(): array
     [$hotel, $type, [$room]] = fdHotel(1);
     $admin = adminOfHotel($hotel);
 
-    $hotel->hotelGroup->update(['contract_value_monthly' => 4242.42]);
+    // Revenue for margin now comes from orders (spec 034).
+    $order = blActivate($hotel->hotelGroup, blPlan('cv-seed', [424_242, 1, 1]))->currentPeriod->order_id;
 
     priceAiModels(['sentinel-provider:sentinel-model-x9' => [
         'input_tokens' => '987.654321',
@@ -223,6 +224,7 @@ function cvSeed(): array
             'guest' => $guest->id,
             'hotel' => $hotel->id,
             'knowledge_base_article' => $article->id,
+            'order' => $order,
             'proactiveMessage' => $proactive->id,
             'recommendation' => $recommendation->id,
             'reservation' => $reservation->id,

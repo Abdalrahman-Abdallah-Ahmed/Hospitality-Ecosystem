@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
+use App\Services\Billing\Subscriptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,13 +31,11 @@ class HotelGroup extends Model
         'default_timezone',
         'settings',
         'is_active',
-        'contract_value_monthly',
     ];
 
     protected $casts = [
         'settings' => 'array',
         'is_active' => 'boolean',
-        'contract_value_monthly' => 'decimal:2',
         'suspended_at' => 'datetime',
     ];
 
@@ -130,6 +130,21 @@ class HotelGroup extends Model
         }
 
         return $slug;
+    }
+
+    /**
+     * Every account starts on a trial the moment it exists (spec 034, R1). The
+     * unique index on subscriptions.hotel_group_id is the guarantee; this is the
+     * convenience. Seeders running WithoutModelEvents call startTrial() themselves.
+     */
+    protected static function booted(): void
+    {
+        static::created(fn (self $account) => app(Subscriptions::class)->startTrial($account));
+    }
+
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class);
     }
 
     public function hotels(): HasMany

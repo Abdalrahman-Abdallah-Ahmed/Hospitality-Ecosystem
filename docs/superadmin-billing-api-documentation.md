@@ -1,0 +1,71 @@
+# Super Admin Billing API Documentation
+
+For the frontend's super admin area: the plan catalogue, each account's subscription and orders, and recording payments (spec 034).
+
+All endpoints sit under `/api/superadmin` and only a super admin can call them. Every write records one `billing.*` platform event with the super admin as actor. Hotels never see these events.
+
+Amounts are integers in the currency's minor unit (piastres for EGP), net of VAT unless named `total_minor`.
+
+The catalogue lists (`/credit-rate-sets`, `/topup-packs`, `/exchange-rates`) are paginated resource collections (`body.data`, `links`, `meta`) and take the usual `page`, `per_page`, `sort` and `filter[column]`. Their single-item responses (create, update, publish) return the same row shape in `body`.
+
+## Catalogue
+
+A **plan** is a product. Its prices live on **versions**: a draft version can be edited, a published one cannot. Editing a published plan means creating a new version and publishing it. Existing subscribers keep the version they bought until you migrate them.
+
+A **credit-rate set** says how many AI credits each action costs. It must be published before a plan version can use it, and is frozen once published.
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| GET | `/credit-rate-sets` | | Paginated, newest first: `body.data` of `{ id, version, rates, published_at, created_at }`, with `links` and `meta` |
+| POST | `/credit-rate-sets` | `{ rates: { "<code>": credits } }` | New draft set. Codes: the cost-driver meters (`ai_messages`, `ai_insights_generated`, `recommendations_generated`, `embeddings_generated`, `knowledge_pages_read`, `guest_memory_extractions`) and `whatsapp_outbound`. Credits are whole numbers, zero or more |
+| PUT | `/credit-rate-sets/{set}` | `{ rates }` | Edit a draft (`422` once published) |
+| POST | `/credit-rate-sets/{set}/publish` | | Freeze it |
+| GET | `/plans` | | Plans with their current version. A plain Laravel paginator, not a resource collection: `body.data` holds the plan rows (`id`, `code`, `name`, `description`, `status`, `current_version_id`, timestamps, and `current_version` as the version row or `null`), with `current_page`, `last_page`, `per_page`, `total` and the page links beside `data` in `body`; there is no `meta` |
+| POST | `/plans` | `{ code, name, description?, currency, included_credits, credit_rate_set_id, bands }` | New plan with draft version 1 |
+| GET | `/plans/{plan}` | | Plan with every version and its subscriber count |
+| PUT | `/plans/{plan}` | `{ name?, description? }` | Rename |
+| POST | `/plans/{plan}/versions` | any of `{ currency, included_credits, credit_rate_set_id, bands }` | New draft version; fields left out are copied from the latest version |
+| PUT | `/plans/{plan}/versions/{version}` | same | Edit a draft (`422` once published) |
+| POST | `/plans/{plan}/versions/{version}/publish` | | Publish; it becomes what new subscribers get |
+| POST | `/plans/{plan}/retire` | | Stop offering it. Subscribers keep it |
+| POST | `/plans/{plan}/versions/{version}/migrate` | `{ to_version_id }` | Every subscriber of this version moves to the other at its next renewal. Returns `{ count }` |
+| GET, POST | `/topup-packs` | `{ name, credits, price_minor, currency, status? }` | Top-up packs (valid 12 months). Buying them arrives with the credit ledger |
+| PUT | `/topup-packs/{pack}` | same, all optional | Edit, publish (`status: published`) or retire |
+| GET, POST | `/exchange-rates` | `{ currency, usd_per_unit, effective_from }` | USD per unit of a plan currency, for margin only. One rate per currency per day; the rate for a day is the latest one effective on or before it |
+
+**Bands** must cover every room count from 0 up, without gaps or overlaps, and only the last may be open-ended:
+
+```json
+[
+  { "min_rooms": 0, "max_rooms": 30, "fee_minor": 150000 },
+  { "min_rooms": 31, "max_rooms": 100, "fee_minor": 300000 },
+  { "min_rooms": 101, "max_rooms": null, "fee_minor": 500000 }
+]
+```
+
+## An account's subscription
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| GET | `/accounts/{account}/subscription` | | Full view: the hotel view plus `terms` with `credit_rates`, `plan_version_id`, `migrate_to_plan_version_id`, `trial_hotel_limit`, `expired_at` |
+| POST | `/accounts/{account}/subscription/plan` | `{ plan_version_id, apply?: "now" \| "renewal", activate_without_payment?: bool }` | Assign a plan. From `trial` or `expired`: a pending choice like the owner's (`201`), or active at once with `activate_without_payment` (a manually invoiced deal). On an active subscription: like an owner's change, except `apply: "now"` also applies a cheaper plan immediately, without refund |
+| PUT | `/accounts/{account}/subscription/custom-terms` | `{ bands?, included_credits?, reason }` | Negotiated terms for this account only. They apply to every order from now on; orders already made keep their amounts. The owner can no longer change plan self-serve (`409`) |
+| DELETE | `/accounts/{account}/subscription/custom-terms` | `{ reason }` | Back to the plan version's terms |
+| POST | `/accounts/{account}/subscription/extend-trial` | `{ ends_at, reason }` | Only in `trial`; later than now and than the current end. Reminders are sent again |
+| PUT | `/accounts/{account}/subscription/trial-hotel-limit` | `{ limit, reason }` | Hotels a trial account may hold (default 1). Adding a hotel past it answers `422` with `body.reason = "trial_hotel_limit"` |
+
+## Orders and payments
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| GET | `/accounts/{account}/orders` | | The account's orders with lines (paginated) |
+| POST | `/orders/{order}/mark-paid` | `{ reference }` | Record a payment by hand until a payment gateway does it. Paying a pending `first_period` order activates the plan. Repeating the same reference changes nothing (`200`); a different reference on a paid order, or a voided order, is `409` |
+| POST | `/accounts/{account}/orders/adjustments` | `{ reason, voids_order_id }` or `{ reason, net_minor }` | Void an order (an adjustment of the opposite amount), or add a correction with VAT on top. A second void of the same order is `409` |
+
+## Account list
+
+`GET /accounts` takes `filter[subscription_state]` (`trial`, `active`, `grace`, `billing_suspended`, `cancelled`, `expired`) and `filter[plan_id]`. Each account carries `subscription: { state, plan_code, trial_ends_at, has_custom_terms }`.
+
+## Margin
+
+`GET /ai-cost` reads revenue from orders. See [ai-cost-attribution-api-documentation.md](ai-cost-attribution-api-documentation.md#margin).

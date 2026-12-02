@@ -15,6 +15,7 @@ return [
         'too_large_for_vision' => 'This file is too large for its scanned pages to be read. Upload a smaller file.',
         'file_missing' => 'The stored file could not be found. Replace the file to index it again.',
         'usage_limit_reached' => 'The AI usage limit was reached. Try indexing again later.',
+        'subscription_inactive' => 'The subscription has ended. Choose a plan, then index again.',
         'extraction_unavailable' => 'The text could not be read right now. Try indexing again later.',
         'embedding_unavailable' => 'The search index could not be updated right now. Try indexing again later.',
     ],

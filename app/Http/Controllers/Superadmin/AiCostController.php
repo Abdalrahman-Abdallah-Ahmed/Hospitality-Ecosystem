@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AiUsageLog;
 use App\Models\HotelGroup;
 use App\Services\AiCost\AiCostReport;
+use App\Services\Billing\SubscriptionRevenue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -167,45 +168,39 @@ class AiCostController extends Controller
     }
 
     /**
-     * Margin, or an explicit null and the reason there is none.
+     * Margin, or an explicit null and the reason there is none (spec 034,
+     * FR-029).
      *
-     * Two things can withhold it. There may be no recorded contract value, in
-     * which case there is no revenue figure to subtract from — zero would be
-     * a lie and a guess would be worse. Or the range may not be a whole
-     * calendar month, in which case a monthly contract value cannot be
-     * compared against it without inventing a proration nobody agreed to.
+     * Revenue is the account's orders, net of VAT, apportioned by time over
+     * the range and converted to USD at the rate in effect when each order's
+     * service began. With no order, or no rate, margin is null: zero would be
+     * a lie and a guess would be worse.
      *
      * @return array<string, mixed>
      */
     private function margin(HotelGroup $account, float $costUsd, Carbon $from, Carbon $to): array
     {
-        $none = fn (string $reason) => [
-            'contract_value' => null,
-            'gross_margin' => null,
-            'gross_margin_pct' => null,
-            'margin_basis' => null,
-            'margin_unavailable_reason' => $reason,
-        ];
-
-        if ($account->contract_value_monthly === null) {
-            return $none('No contract value recorded for this account. Margin is null rather than zero: we do not know what they pay, which is a different fact from them paying nothing.');
-        }
-
-        if (! $this->isWholeCalendarMonth($from, $to)) {
-            return $none('The requested range is not a whole calendar month, and the contract value is monthly. Prorating it would invent a precision nobody agreed to.');
-        }
-
+        $revenue = app(SubscriptionRevenue::class)->forRange($account, $from, $to);
+        $usd = $revenue['usd'];
         $cost = $this->money($costUsd);
-        $value = (float) $account->contract_value_monthly;
 
         return [
-            'contract_value' => round($value, 2),
-            'gross_margin' => round($value - $cost, 2),
-            'gross_margin_pct' => $value <= 0.0 ? null : round((($value - $cost) / $value) * 100, 1),
-            // Said plainly wherever margin appears: the revenue half of this
-            // figure was typed in by a person, not invoiced by a system.
-            'margin_basis' => 'manually recorded contract value; not invoiced',
-            'margin_unavailable_reason' => null,
+            // Null when unknown (no order, no rate) or spread over currencies:
+            // never a zero that reads as "earned nothing".
+            'revenue' => $revenue['amount_minor'] !== null ? [
+                'amount_minor' => $revenue['amount_minor'],
+                'currency' => $revenue['currency'],
+                'net_of_vat' => true,
+            ] : null,
+            'exchange_rate' => $revenue['rate'] ? [
+                'usd_per_unit' => (string) $revenue['rate']->usd_per_unit,
+                'effective_from' => $revenue['rate']->effective_from->toDateString(),
+            ] : null,
+            'revenue_usd' => $usd,
+            'gross_margin' => $usd === null ? null : round($usd - $cost, 2),
+            'gross_margin_pct' => $usd === null || $usd <= 0.0 ? null : round((($usd - $cost) / $usd) * 100, 1),
+            'margin_basis' => $usd === null ? null : 'subscription orders, apportioned by time',
+            'margin_unavailable_reason' => $revenue['reason'],
         ];
     }
 
@@ -278,13 +273,6 @@ class AiCostController extends Controller
     private function sum(Collection $rows): float
     {
         return (float) $rows->sum(fn (AiUsageLog $row) => (float) $row->cost_usd);
-    }
-
-    private function isWholeCalendarMonth(Carbon $from, Carbon $to): bool
-    {
-        return $from->isSameDay($from->copy()->startOfMonth())
-            && $to->isSameDay($to->copy()->endOfMonth())
-            && $from->isSameMonth($to);
     }
 
     private function money(float $amount): float

@@ -14,6 +14,7 @@ use App\Jobs\AiCost\FlagAiCostOverrunsJob;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
 use App\Jobs\SyncKnowledgeChunksJob;
 use App\Models\AiUsageLog;
+use App\Models\ExchangeRate;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\KnowledgeBaseArticle;
@@ -21,6 +22,7 @@ use App\Models\User;
 use App\Models\WhatsAppInboundMessage;
 use App\Notifications\PlatformAlertNotification;
 use App\Services\AiCost\AiCostRecorder;
+use App\Services\Billing\SubscriptionRevenue;
 use App\Services\Metering\MeteringService;
 use App\Services\WhatsAppMessageService;
 use App\Support\Ai\AiCostContext;
@@ -262,41 +264,52 @@ it('separates cost by trigger kind', function () {
         ->and($account['by_trigger']['unattributed'])->toEqual(0.0);
 });
 
-it('returns null margin when no contract value is recorded', function () {
-    $withContract = costHotel('Paying');
-    $withoutContract = costHotel('Unknown');
+it('reads margin from subscription orders, and returns null where there is no revenue (spec 034, US8)', function () {
+    $paying = costHotel('Paying');
+    $unknown = costHotel('Unknown');
     $admin = User::factory()->role(UserRole::SUPER_ADMIN)->create();
 
-    $withContract->hotelGroup->update([
-        'contract_value_monthly' => 1042.00,
-    ]);
+    ExchangeRate::create(['currency' => 'EGP', 'usd_per_unit' => '0.02', 'effective_from' => now()->subYear()->toDateString()]);
+    blActivate($paying->hotelGroup, blPlan('margin', [5_210_000, 1, 1]));
 
-    // 100 USD of cost against a 1042 USD contract.
-    logCall($withContract, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
-    logCall($withoutContract, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
+    // 100 USD of cost each.
+    logCall($paying, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
+    logCall($unknown, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
 
+    // The order's service starts now; ask for a range that covers it.
+    $from = now()->toDateString();
+    $to = now()->addDays(10)->toDateString();
     $response = $this->withHeaders(costHeaders())->actingAs($admin, 'sanctum')
-        ->getJson('/api/superadmin/ai-cost')
+        ->getJson("/api/superadmin/ai-cost?from={$from}&to={$to}")
         ->assertStatus(200);
 
     $accounts = collect($response->json('body.accounts'));
-    $paying = $accounts->firstWhere('hotel_group_id', $withContract->hotel_group_id);
-    $unknown = $accounts->firstWhere('hotel_group_id', $withoutContract->hotel_group_id);
+    $row = $accounts->firstWhere('hotel_group_id', $paying->hotel_group_id);
+    $expected = app(SubscriptionRevenue::class)->forRange($paying->hotelGroup, now()->startOfDay(), now()->addDays(10)->endOfDay());
 
-    expect($paying['gross_margin'])->toEqual(942.0)
-        ->and($paying['gross_margin_pct'])->toEqual(90.4)
-        ->and($paying['margin_basis'])->toBe('manually recorded contract value; not invoiced');
+    expect($row['revenue'])->toMatchArray(['currency' => 'EGP', 'net_of_vat' => true])
+        ->and($row['exchange_rate']['usd_per_unit'])->toBe('0.02000000')
+        ->and($row['revenue_usd'])->toBeGreaterThan(0)
+        ->and($row['gross_margin'])->toEqual(round($row['revenue_usd'] - 100, 2))
+        ->and($row['margin_basis'])->toBe('subscription orders, apportioned by time')
+        ->and($row)->not->toHaveKey('contract_value')
+        ->and($expected['amount_minor'])->toBeGreaterThan(0);
 
     // Null, not zero, and with the reason attached.
-    expect($unknown['gross_margin'])->toBeNull()
-        ->and($unknown['gross_margin_pct'])->toBeNull()
-        ->and($unknown['margin_unavailable_reason'])->toContain('No contract value recorded');
+    $none = $accounts->firstWhere('hotel_group_id', $unknown->hotel_group_id);
+    expect($none['gross_margin'])->toBeNull()
+        ->and($none['margin_unavailable_reason'])->toContain('No order');
 
-    // One currency throughout, stated rather than implied.
-    expect($response->json('body.currency'))->toBe('USD')
-        ->and($response->json('body.notes'))->toContain('All amounts are USD')
-        ->and($paying)->not->toHaveKey('contract_currency')
-        ->and($paying)->not->toHaveKey('ai_cost_eur');
+    expect($response->json('body.currency'))->toBe('USD');
+});
+
+it('returns a null margin when an order currency has no exchange rate', function () {
+    $hotel = costHotel('NoRate');
+    blActivate($hotel->hotelGroup, blPlan('gbp', [100_000, 1, 1], currency: 'GBP'));
+
+    expect(app(SubscriptionRevenue::class)->forRange($hotel->hotelGroup, now()->startOfMonth(), now()->addDay()))
+        ->usd->toBeNull()
+        ->reason->toContain('No exchange rate for GBP');
 });
 
 it('does not lose the AI response when cost logging fails', function () {
@@ -447,23 +460,26 @@ it('stops guest-driven spend at its share of the ceiling while staff work contin
 
 it('alerts on a thin margin without throttling anything', function () {
     $hotel = costHotel();
+    $other = costHotel('NoPlan');
 
     // Deliberately out of the way: this test is about the alert, and the
     // abuse stop is a different mechanism with a different purpose.
     config(['ai_cost.daily_ceiling_usd' => 1000.00]);
-    $hotel->hotelGroup->update([
-        'contract_value_monthly' => 100.00,
-    ]);
+    ExchangeRate::create(['currency' => 'EGP', 'usd_per_unit' => '0.02', 'effective_from' => now()->subYear()->toDateString()]);
+    blActivate($hotel->hotelGroup, blPlan('thin', [100_000, 1, 1]));
 
-    // 60 USD of cost is 60% of a 100 USD contract.
+    // 60 USD of cost against a few dollars of month-to-date revenue.
     logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 60_000_000]);
+    logCall($other, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 60_000_000]);
 
+    $this->travel(1)->hours();
     $flagged = (new FlagAiCostOverrunsJob)->handle();
 
     expect($flagged)->toHaveCount(1)
-        ->and($flagged[0]['share_of_contract_pct'])->toBe(60.0)
+        ->and($flagged[0]['hotel_group_id'])->toBe($hotel->hotel_group_id)
         ->and($flagged[0]['month_to_date_cost_usd'])->toBe(60.0)
-        ->and($flagged[0]['contract_value_usd'])->toBe(100.0)
+        ->and($flagged[0]['month_to_date_revenue_usd'])->toBeGreaterThan(0)
+        ->and($flagged[0]['basis'])->toBe('subscription orders, apportioned by time')
         ->and($flagged[0]['action'])->toContain('Alert only');
 
     // Alerting must not have limited the account: the next call still runs.

@@ -11,7 +11,8 @@ use App\Enums\KnowledgeDocumentFailure;
 use App\Enums\KnowledgeDocumentStatus;
 use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
-use App\Exceptions\AiSpendCeilingExceededException;
+use App\Exceptions\AiRefusedException;
+use App\Exceptions\SubscriptionInactiveException;
 use App\Jobs\Middleware\SkipIfHotelSuspended;
 use App\Models\KnowledgeDocument;
 use App\Models\KnowledgeIndexRebuild;
@@ -199,10 +200,12 @@ class IndexKnowledgeDocumentJob implements HasHotel, ShouldQueue
             $this->failPermanently($document, $e->failure, $e->getMessage(), $fromPending);
 
             return;
-        } catch (AiSpendCeilingExceededException $e) {
+        } catch (AiRefusedException $e) {
             // The stored error is shown to admins: the amounts stay in the log.
             report($e);
-            $this->failPermanently($document, KnowledgeDocumentFailure::USAGE_LIMIT_REACHED, $e->publicMessage(), false);
+            $this->failPermanently($document, $e instanceof SubscriptionInactiveException
+                ? KnowledgeDocumentFailure::SUBSCRIPTION_INACTIVE
+                : KnowledgeDocumentFailure::USAGE_LIMIT_REACHED, $e->publicMessage(), false);
 
             return;
         } catch (UniqueConstraintViolationException $e) {
@@ -277,7 +280,7 @@ class IndexKnowledgeDocumentJob implements HasHotel, ShouldQueue
                 guard: fn (KnowledgeDocument $locked) => ! $locked->trashed() && $locked->inputFingerprint() === $fingerprint,
                 afterSwap: fn (KnowledgeDocument $locked, int $chunks) => $this->recordSwap($locked, $segments, $pageCount, $scannedPages, $chunks, $fromPending, $oldPath),
             );
-        } catch (UniqueConstraintViolationException|AiSpendCeilingExceededException $e) {
+        } catch (UniqueConstraintViolationException|AiRefusedException $e) {
             throw $e;
         } catch (Throwable $e) {
             // Marks the stage for failed(), which runs on a fresh copy of

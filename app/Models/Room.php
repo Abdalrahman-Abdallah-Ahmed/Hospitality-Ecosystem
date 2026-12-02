@@ -7,6 +7,7 @@ use App\Enums\HousekeepingStatusesEnum;
 use App\Enums\RoomStatusesEnum;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -68,6 +69,32 @@ class Room extends Model
     {
         static::creating(function (self $room): void {
             $room->housekeeping_status_changed_at ??= now();
+        });
+
+        // Rooms are a seat (spec 034): recounted, never incremented.
+        static::created(fn (self $room) => $room->recountSeats());
+        static::deleted(fn (self $room) => $room->recountSeats());
+        static::updated(function (self $room): void {
+            if ($room->wasChanged('hotel_id')) {
+                $room->recountSeats();
+                self::recountAccountOf($room->getOriginal('hotel_id'));
+            }
+        });
+    }
+
+    private function recountSeats(): void
+    {
+        self::recountAccountOf($this->hotel_id);
+    }
+
+    private static function recountAccountOf(?string $hotelId): void
+    {
+        app(MeteringService::class)->safely(function (MeteringService $metering) use ($hotelId): void {
+            $account = Hotel::withTrashed()->find($hotelId)?->hotelGroup()->withTrashed()->first();
+
+            if ($account) {
+                $metering->recountRooms($account);
+            }
         });
     }
 

@@ -6,6 +6,8 @@ use App\Exceptions\DomainRuleException;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\User;
+use App\Services\Billing\Subscriptions;
+use App\Services\Billing\TrialLimits;
 use App\Services\Superadmin\Concerns\AppliesAuditedChanges;
 use App\Support\Audit\EventLogger;
 use App\Support\Tenancy\TenantContext;
@@ -20,6 +22,11 @@ class HotelAdministration
 {
     use AppliesAuditedChanges;
 
+    public function __construct(
+        private readonly TrialLimits $trialLimits,
+        private readonly Subscriptions $subscriptions,
+    ) {}
+
     /**
      * A hotel with the slug of a soft-deleted one brings that hotel back, but
      * only inside the same account. Otherwise reusing a slug would hand another
@@ -30,6 +37,8 @@ class HotelAdministration
     public function create(HotelGroup $account, array $attributes): Hotel
     {
         return TenantContext::withoutScope(fn () => DB::transaction(function () use ($account, $attributes) {
+            $this->trialLimits->assertCanAddHotel($account);
+
             $trashed = Hotel::onlyTrashed()->where('slug', $attributes['slug'])->first();
 
             if ($trashed && $trashed->hotel_group_id !== $account->getKey()) {
@@ -41,6 +50,7 @@ class HotelAdministration
                 $trashed->update($attributes);
 
                 EventLogger::recordPlatform('platform.hotel.created', $trashed, context: ['restored' => true]);
+                $this->subscriptions->hotelJoined($trashed);
 
                 return $trashed->refresh();
             }
@@ -53,6 +63,7 @@ class HotelAdministration
             ]);
 
             EventLogger::recordPlatform('platform.hotel.created', $hotel);
+            $this->subscriptions->hotelJoined($hotel);
 
             return $hotel->refresh();
         }));
@@ -68,10 +79,15 @@ class HotelAdministration
 
             if ($destination !== $hotel->hotel_group_id) {
                 $this->refuseMoveLeavingCrossAccountLinks($hotel);
+                $this->trialLimits->assertCanAddHotel(HotelGroup::findOrFail($destination));
             }
 
             if ($changes = $this->applyChanges($hotel, $attributes)) {
                 EventLogger::recordPlatform('platform.hotel.updated', $hotel, $changes);
+            }
+
+            if ($hotel->wasChanged('hotel_group_id')) {
+                $this->subscriptions->hotelJoined($hotel);
             }
 
             return $hotel;

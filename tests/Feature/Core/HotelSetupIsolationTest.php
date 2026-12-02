@@ -7,6 +7,7 @@ use App\Models\HotelSetup;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\StaffRole;
+use App\Models\Subscription;
 use App\Models\TaskCategory;
 use App\Models\Team;
 use App\Models\User;
@@ -109,6 +110,7 @@ it('sets up a second hotel of the account on its own, leaving the first unchange
         ->assertCreated();
     $firstBefore = hsFootprint($first);
 
+    Subscription::query()->where('hotel_group_id', $owner->hotel_group_id)->update(['trial_hotel_limit' => 2]);
     app('auth')->forgetGuards();
     $secondId = $this->withHeaders(apiHeaders())
         ->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum')
@@ -142,6 +144,7 @@ it('refuses the owner working in a hotel outside their account', function () {
 it('shows the setup of another account hotel while working in this one', function () {
     [$owner, $first] = hsOwner('Home Property');
 
+    Subscription::query()->where('hotel_group_id', $owner->hotel_group_id)->update(['trial_hotel_limit' => 2]);
     app('auth')->forgetGuards();
     $secondId = $this->withHeaders(apiHeaders())
         ->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum')

@@ -28,6 +28,12 @@ class DomainRuleException extends RuntimeException
             return null;
         }
 
-        return apiResponse($this->getMessage(), $this->status);
+        return apiResponse($this->getMessage(), $this->status, $this->body());
+    }
+
+    /** The response body; null unless a subclass carries more (BillingRuleException). */
+    protected function body(): mixed
+    {
+        return null;
     }
 }

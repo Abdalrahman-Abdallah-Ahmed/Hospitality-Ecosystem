@@ -80,6 +80,8 @@ Notes:
 
 ## 1. Register
 
+*Since 2026-12-01 (spec 034):* registering starts the new account on a 14-day trial. Read it with `GET /api/subscription` ([Subscriptions](subscriptions-api-documentation.md)). Once a trial ends unpaid, every write answers `402` with `body.reason = "subscription_inactive"`.
+
 Creates a new user account.
 
 ### Endpoint

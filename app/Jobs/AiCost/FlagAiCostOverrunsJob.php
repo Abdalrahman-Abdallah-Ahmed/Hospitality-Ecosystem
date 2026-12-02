@@ -5,6 +5,7 @@ namespace App\Jobs\AiCost;
 use App\Enums\QueueLane;
 use App\Models\AiUsageLog;
 use App\Models\HotelGroup;
+use App\Services\Billing\SubscriptionRevenue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\SerializesModels;
@@ -21,8 +22,8 @@ use Illuminate\Support\Facades\Log;
  * own is AiSpendCeiling, and that exists to stop runaway loops, not to
  * manage margin.
  *
- * Accounts with no recorded contract value are skipped, not defaulted. We do
- * not know what they pay, so there is no ratio to compute — alerting on a
+ * Accounts with no order revenue this month (or no exchange rate) are skipped,
+ * not defaulted. We do not know what they pay, so there is no ratio to compute — alerting on a
  * guessed denominator would train people to ignore the alert.
  */
 class FlagAiCostOverrunsJob implements ShouldQueue
@@ -43,18 +44,23 @@ class FlagAiCostOverrunsJob implements ShouldQueue
         $threshold = (float) config('ai_cost.alert_margin_threshold');
         $flagged = [];
 
-        $accounts = HotelGroup::query()
-            ->whereNotNull('contract_value_monthly')
-            ->where('contract_value_monthly', '>', 0)
-            ->get();
+        $from = now()->startOfMonth();
+        $revenue = app(SubscriptionRevenue::class);
 
-        foreach ($accounts as $account) {
+        foreach (HotelGroup::query()->whereHas('subscription', fn ($query) => $query->whereNotNull('plan_version_id'))->get() as $account) {
+            $value = $revenue->forRange($account, $from, now())['usd'];
+
+            // No order, or no exchange rate: there is no revenue to compare
+            // with, so no ratio. Skipped, never defaulted.
+            if (! $value) {
+                continue;
+            }
+
             $cost = (float) AiUsageLog::query()
                 ->where('hotel_group_id', $account->getKey())
-                ->where('occurred_at', '>=', now()->startOfMonth())
+                ->where('occurred_at', '>=', $from)
                 ->sum('cost_usd');
 
-            $value = (float) $account->contract_value_monthly;
             $share = $cost / $value;
 
             if ($share < $threshold) {
@@ -65,16 +71,14 @@ class FlagAiCostOverrunsJob implements ShouldQueue
                 'hotel_group_id' => $account->getKey(),
                 'account' => $account->name,
                 'month_to_date_cost_usd' => round($cost, 2),
-                'contract_value_usd' => round($value, 2),
-                'share_of_contract_pct' => round($share * 100, 1),
+                'month_to_date_revenue_usd' => round($value, 2),
+                'share_of_revenue_pct' => round($share * 100, 1),
                 'threshold_pct' => round($threshold * 100, 1),
-                // Stated on the alert itself so nobody reads the number as
-                // something an invoice produced.
-                'basis' => 'manually recorded contract value; not invoiced',
+                'basis' => 'subscription orders, apportioned by time',
                 'action' => 'Alert only. Nothing has been throttled or limited.',
             ];
 
-            Log::warning('AI cost has passed the configured share of this account\'s contract value.', $alert);
+            Log::warning('AI cost has passed the configured share of this account\'s revenue.', $alert);
 
             $flagged[] = $alert;
         }

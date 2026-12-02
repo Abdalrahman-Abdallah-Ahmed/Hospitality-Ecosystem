@@ -2,6 +2,7 @@
 
 use App\Contracts\HasHotel;
 use App\Jobs\AiCost\FlagAiCostOverrunsJob;
+use App\Jobs\Billing\AdvanceSubscriptionsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
@@ -40,6 +41,7 @@ function suspensionExemptJobs(): array
         PruneReservationImportPreviewsJob::class => 'Removes expired temporary uploads only',
         SendWhatsAppMessageJob::class => 'Carries no hotel: prepared text to a phone number',
         ProcessInboundWhatsAppMessageJob::class => 'Answers a suspended hotel with the fixed reply itself, before any AI run',
+        AdvanceSubscriptionsJob::class => 'Account-level billing lifecycle; a suspension does not stop the subscription clock (spec 034)',
     ];
 }
 

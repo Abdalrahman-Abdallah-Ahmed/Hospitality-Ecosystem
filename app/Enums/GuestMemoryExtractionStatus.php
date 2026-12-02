@@ -13,6 +13,7 @@ enum GuestMemoryExtractionStatus: string
     case SKIPPED_NO_MESSAGES = 'skipped_no_messages';
     case SKIPPED_DISABLED = 'skipped_disabled';
     case SKIPPED_SPEND_CEILING = 'skipped_spend_ceiling';
+    case SKIPPED_SUBSCRIPTION_INACTIVE = 'skipped_subscription_inactive';
     case FAILED = 'failed';
 
     /**
@@ -20,6 +21,6 @@ enum GuestMemoryExtractionStatus: string
      */
     public function isRerunnable(): bool
     {
-        return in_array($this, [self::FAILED, self::SKIPPED_SPEND_CEILING], true);
+        return in_array($this, [self::FAILED, self::SKIPPED_SPEND_CEILING, self::SKIPPED_SUBSCRIPTION_INACTIVE], true);
     }
 }

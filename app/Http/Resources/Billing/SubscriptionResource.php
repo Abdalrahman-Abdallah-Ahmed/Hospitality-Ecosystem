@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Http\Resources\Billing;
+
+use App\Enums\SubscriptionState;
+use App\Models\PlanVersion;
+use App\Models\Subscription;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * An account's subscription as its owner and admins see it (spec 034).
+ * No credit rates, provider cost or exchange rate, ever (FR-029a).
+ *
+ * @mixin Subscription
+ */
+class SubscriptionResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        $user = $request->user();
+
+        return [
+            'id' => $this->id,
+            'state' => $this->state->value,
+            'trial' => $this->state === SubscriptionState::TRIAL ? [
+                'ends_at' => $this->trial_ends_at?->toIso8601String(),
+                'days_remaining' => $this->daysRemainingInTrial(),
+                'credit_allowance' => $this->trial_credit_allowance,
+                'hotel_limit' => $this->trial_hotel_limit,
+            ] : null,
+            'plan' => self::plan($this->planVersion),
+            'terms' => $this->terms ? self::publicTerms($this->terms) : null,
+            'current_period' => $this->currentPeriod ? [
+                'id' => $this->currentPeriod->id,
+                'starts_at' => $this->currentPeriod->starts_at->toIso8601String(),
+                'ends_at' => $this->currentPeriod->ends_at->toIso8601String(),
+                'included_credits' => $this->currentPeriod->included_credits,
+            ] : null,
+            'pending_choice' => $this->pending_plan_version_id ? [
+                'plan' => self::plan($this->pendingPlanVersion),
+                'order_id' => $this->pending_order_id,
+                'total_minor' => $this->pendingOrder?->total_minor,
+                'currency' => $this->pendingOrder?->currency,
+            ] : null,
+            'scheduled_change' => $this->scheduled_plan_version_id ? [
+                'plan' => self::plan($this->scheduledPlanVersion),
+                'applies_at' => $this->currentPeriod?->ends_at->toIso8601String(),
+            ] : null,
+            'cancel_at_period_end' => $this->cancel_at_period_end,
+            'has_custom_terms' => $this->has_custom_terms,
+            'can_change_plan' => (bool) $user?->can('change', $this->resource) && ! $this->has_custom_terms,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function plan(?PlanVersion $version): ?array
+    {
+        if (! $version) {
+            return null;
+        }
+
+        return [
+            'id' => $version->plan_id,
+            'code' => $version->plan->code,
+            'name' => $version->plan->name,
+            'version' => $version->version,
+        ];
+    }
+
+    /**
+     * The terms a hotel may see: currency, bands and included credits.
+     *
+     * @param  array<string, mixed>  $terms
+     * @return array<string, mixed>
+     */
+    public static function publicTerms(array $terms): array
+    {
+        return [
+            'currency' => $terms['currency'],
+            'included_credits' => $terms['included_credits'],
+            'bands' => $terms['bands'],
+        ];
+    }
+}

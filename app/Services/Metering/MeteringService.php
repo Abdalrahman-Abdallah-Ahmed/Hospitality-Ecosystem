@@ -8,6 +8,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\MeterEvent;
+use App\Models\Room;
 use App\Models\Stay;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -175,6 +176,19 @@ class MeteringService
      *
      * @return array<string, int> feature code => count
      */
+    /**
+     * Only the rooms seat, for a room write: a reservation import creates rooms
+     * one by one, and a full recount per room would recount every seat each time.
+     */
+    public function recountRooms(HotelGroup $account): void
+    {
+        $count = Room::withoutGlobalScope('hotel')
+            ->whereIn('hotel_id', Hotel::query()->where('hotel_group_id', $account->getKey())->select('id'))
+            ->count();
+
+        $this->setCounter($account->getKey(), MeterFeature::ROOMS->value, self::periodStart(now()), $count);
+    }
+
     public function recountSeats(HotelGroup $account, ?CarbonInterface $at = null): array
     {
         $periodStart = self::periodStart($at ?? now());
@@ -193,6 +207,9 @@ class MeteringService
             MeterFeature::GUESTS->value => Guest::withoutGlobalScope('hotel')
                 ->whereIn('hotel_id', $hotelIds)->count(),
             MeterFeature::STAYS->value => Stay::withoutGlobalScope('hotel')
+                ->whereIn('hotel_id', $hotelIds)->count(),
+            // Any status: the platform fee is priced by room count (spec 034).
+            MeterFeature::ROOMS->value => Room::withoutGlobalScope('hotel')
                 ->whereIn('hotel_id', $hotelIds)->count(),
         ];
 

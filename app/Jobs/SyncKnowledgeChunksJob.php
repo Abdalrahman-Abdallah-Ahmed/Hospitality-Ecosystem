@@ -8,6 +8,7 @@ use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
 use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
+use App\Exceptions\AiRefusedException;
 use App\Jobs\Concerns\SkipsWhenHotelSuspended;
 use App\Models\HotelPolicy;
 use App\Models\KnowledgeBaseArticle;
@@ -76,9 +77,17 @@ class SyncKnowledgeChunksJob implements HasHotel, ShouldQueue
         // no hotel to scope to, so it runs unscoped on purpose (spec 017, R3).
         $sync = fn () => $this->sync($chunkable, $metering);
 
-        $chunkable->hotel_id === null
-            ? TenantContext::withoutScope($sync)
-            : TenantContext::runForHotel($chunkable->hotel_id, $sync);
+        try {
+            $chunkable->hotel_id === null
+                ? TenantContext::withoutScope($sync)
+                : TenantContext::runForHotel($chunkable->hotel_id, $sync);
+        } catch (AiRefusedException $e) {
+            // Refused before any provider call (spend ceiling, read-only
+            // account): a rebuild must still count this item, as failed.
+            $this->reportRebuild(false, $chunkable, $e->publicMessage());
+
+            throw $e;
+        }
 
         $this->reportRebuild(true, $chunkable);
     }

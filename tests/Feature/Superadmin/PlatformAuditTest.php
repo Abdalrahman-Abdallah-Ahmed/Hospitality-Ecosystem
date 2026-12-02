@@ -88,7 +88,8 @@ it('records exactly one named event for each administrative write', function (st
     'account created' => ['platform.account.created', fn ($r) => $r->postJson('/api/superadmin/accounts', ['name' => 'New', 'slug' => 'new'])],
     'account updated' => ['platform.account.updated', fn ($r, $x) => $r->putJson("/api/superadmin/accounts/{$x['account']->id}", ['name' => 'Renamed'])],
     'account deleted' => ['platform.account.deleted', fn ($r, $x) => $r->deleteJson("/api/superadmin/accounts/{$x['empty']->id}")],
-    'hotel created' => ['platform.hotel.created', fn ($r, $x) => $r->postJson("/api/superadmin/accounts/{$x['account']->id}/hotels", ['name' => 'New', 'slug' => 'new'])],
+    // Into the empty account: a trial account holds one hotel (spec 034).
+    'hotel created' => ['platform.hotel.created', fn ($r, $x) => $r->postJson("/api/superadmin/accounts/{$x['empty']->id}/hotels", ['name' => 'New', 'slug' => 'new'])],
     'hotel updated' => ['platform.hotel.updated', fn ($r, $x) => $r->putJson("/api/superadmin/hotels/{$x['hotel']->id}", ['name' => 'Renamed'])],
     'hotel deleted' => ['platform.hotel.deleted', fn ($r, $x) => $r->deleteJson("/api/superadmin/hotels/{$x['hotel']->id}")],
     'user created' => ['platform.user.created', fn ($r, $x) => $r->postJson('/api/superadmin/users', ['name' => 'New', 'email' => 'new@example.com', 'role' => 'employee', 'hotel_id' => $x['hotel']->id])],

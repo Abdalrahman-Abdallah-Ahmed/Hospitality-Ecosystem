@@ -12,6 +12,8 @@ use App\Http\Controllers\AiPlatform\AiInsightsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterUserController;
+use App\Http\Controllers\Billing\OrderController as BillingOrderController;
+use App\Http\Controllers\Billing\SubscriptionController;
 use App\Http\Controllers\Concierge\ConversationController;
 use App\Http\Controllers\Concierge\GuestContactPreferenceController;
 use App\Http\Controllers\Concierge\GuestController;
@@ -72,10 +74,13 @@ Route::middleware('api.key')->group(function () {
     // not_suspended, hotel_choice and no_super_admin are on the whole group, so a
     // new route can't be left out. A super admin's own token is refused here: they
     // use /api/superadmin, or impersonate a hotel user (spec 028).
-    Route::middleware(['auth:sanctum', 'throttle:api', 'tenant', 'not_suspended', 'hotel_choice', 'no_super_admin'])->group(function () {
+    // subscription_active (spec 034) refuses writes for a read-only account; a
+    // route that must keep working then opts out and is listed in
+    // SubscriptionRouteInventoryTest.
+    Route::middleware(['auth:sanctum', 'throttle:api', 'tenant', 'not_suspended', 'hotel_choice', 'no_super_admin', 'subscription_active'])->group(function () {
         // A suspended user, or one with a stale X-Hotel-Id, can still end their
         // session, and so can a super admin.
-        Route::post('/logout', [AuthenticatedSessionController::class, 'apiLogout'])->withoutMiddleware(['not_suspended', 'hotel_choice', 'no_super_admin']);
+        Route::post('/logout', [AuthenticatedSessionController::class, 'apiLogout'])->withoutMiddleware(['not_suspended', 'hotel_choice', 'no_super_admin', 'subscription_active']);
         // loadMissing keeps the current hotel EnsureNotSuspended may have set. A
         // super admin reads it too, so the client can route them to their area.
         Route::get('/user', function (Request $request) {
@@ -94,6 +99,17 @@ Route::middleware('api.key')->group(function () {
         Route::get('/whatsapp-device', [WhatsAppController::class, 'device'])->withoutMiddleware('hotel_choice');
         Route::delete('/whatsapp-device', [WhatsAppController::class, 'unpair'])->withoutMiddleware('hotel_choice')->middleware('not_impersonating');
         Route::get('/dashboard', [DashboardController::class, 'generalData']);
+
+        // The account subscription (spec 034). Only the owner changes it, and
+        // may choose a plan while the account is read-only.
+        Route::get('/subscription', [SubscriptionController::class, 'show']);
+        Route::get('/plans', [SubscriptionController::class, 'plans']);
+        Route::post('/subscription/plan', [SubscriptionController::class, 'choose'])->middleware('not_impersonating')->withoutMiddleware('subscription_active');
+        Route::delete('/subscription/scheduled-change', [SubscriptionController::class, 'cancelScheduledChange'])->middleware('not_impersonating');
+        Route::post('/subscription/cancel', [SubscriptionController::class, 'cancel'])->middleware('not_impersonating');
+        Route::post('/subscription/resume', [SubscriptionController::class, 'resume'])->middleware('not_impersonating');
+        Route::get('/subscription/orders', [BillingOrderController::class, 'index']);
+        Route::get('/subscription/orders/{order}', [BillingOrderController::class, 'show']);
 
         // List exports (spec 021). Each sits above its resource routes so
         // `export` is never bound as a record id.
@@ -125,7 +141,8 @@ Route::middleware('api.key')->group(function () {
         // Reservation voucher (SPEC-013): a PDF rendered on the fly, emailed
         // only on a staff request.
         Route::put('/reservation/{reservation}/rooms', [RoomController::class, 'assign']);
-        Route::post('/reservation/{reservation}/voucher', [ReservationVoucherController::class, 'generate']);
+        // Renders saved data, so it keeps working while the account is read-only.
+        Route::post('/reservation/{reservation}/voucher', [ReservationVoucherController::class, 'generate'])->withoutMiddleware('subscription_active');
         Route::post('/reservation/{reservation}/voucher/email', [ReservationVoucherController::class, 'email']);
         Route::get('/reservation/{reservation}/voucher/emails', [ReservationVoucherController::class, 'emails']);
         Route::resource('/reservation', ReservationController::class)->except(['edit', 'create']);

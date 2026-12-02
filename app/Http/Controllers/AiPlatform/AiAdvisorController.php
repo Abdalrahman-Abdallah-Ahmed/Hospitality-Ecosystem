@@ -6,7 +6,7 @@ use App\Enums\ActorKind;
 use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
 use App\Enums\MeterFeature;
-use App\Exceptions\AiSpendCeilingExceededException;
+use App\Exceptions\AiRefusedException;
 use App\Exceptions\PendingConfirmationChangedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AiAdvisorChatRequest;
@@ -80,7 +80,7 @@ class AiAdvisorController extends Controller
             return apiResponse('The actions waiting for confirmation have changed. Review them again.', 409, [
                 'pending_confirmation' => null,
             ]);
-        } catch (AiSpendCeilingExceededException) {
+        } catch (AiRefusedException) {
             // The exception's own message names the account's spend and
             // ceiling — cost of goods. The admin is told only that the
             // assistant is unavailable, as a guest is on WhatsApp.

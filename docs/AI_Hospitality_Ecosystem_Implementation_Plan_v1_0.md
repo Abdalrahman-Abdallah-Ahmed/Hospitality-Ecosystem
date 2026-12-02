@@ -1,10 +1,11 @@
-# AI Hospitality Ecosystem — Master Implementation Plan v1.0
+# AI Hospitality Ecosystem — Master Implementation Plan v1.1
 
-**Date:** 2026-09-22
+**Date:** 2026-09-22 · **v1.1:** 2026-11-28 (monetization decisions D19–D33, Phase 15)
 **Governed by:** `.specify/memory/constitution.md` (v2.0.0)
 **Supersedes:** `docs/PGRIP_Ecosystem_Phase2_Implementation_Plan_v1_1.md` (unfinished SaaS
-work packages — plans, subscriptions, enforcement — are deferred post-MVP; metering and AI
-cost attribution already shipped and are kept).
+work packages; metering and AI cost attribution already shipped and are kept). Plans,
+subscriptions, credits and enforcement were deferred post-MVP in v1.0 and return in v1.1 as
+Phase 15, on the model settled in D19–D33 rather than the old WP-6/7/9/11 design.
 
 This is the roadmap that sits between the constitution and individual Spec-Kit
 specifications. It defines the target domain, the gap from today's code, the phase order,
@@ -43,6 +44,29 @@ updating this plan first.
 | D16 | Import | Laravel `ReservationsImport` is the only MVP import path; normalization moves into Laravel. The Python ETL repo is reference only. |
 | D17 | Admin AI scope | Admin AI **reads** users, staff roles, permissions and hotel settings but cannot mutate them in MVP. PMS operations are writable, subject to permissions. |
 | D18 | Reservation voucher | A PDF **voucher** (proof of reservation), **not an invoice**. Built from a saved reservation, with optional per-request overrides of the displayed fields that never change the reservation. Rendered **on the fly**, not stored; each generation or email is an audit entry. Prices are hidden by default, and staff can choose to show the total. English or Arabic from the guest's language (RTL for Arabic) with hotel branding. Staff download it and can optionally email it to the guest. Built in Phase 2, after the restructure. *Amended 2026-10-27:* hotels may upload named, single-page **voucher templates** (PNG/JPG/WebP, ≤ 5 MB, short side ≥ 1000 px), each with a language and one default per language. Admins place field boxes on the image (normalized `x, y, width, height`, basic styling, list boxes for guests and room lines); the PDF renders the image as the page background with text in the boxes. A built-in default layout is used when a hotel has no template. Template management is gated by `voucher_templates.*` permissions. No QR code, multi-page templates or custom fonts in MVP. |
+
+### Monetization (v1.1, 2026-11-28)
+
+Settled in a pricing review before the first sales. They replace the open questions in §9
+of the PGRIP Phase 2 plan, except prices, which stay data.
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| D19 | Billing basis | A plan has **two parts**: a **platform fee** and a monthly allowance of **AI credits** included in the plan. |
+| D20 | Credit unit | Credits are a **fixed number per action** (for example guest reply 1, recommendation 2, insight run 5), not a slice of USD cost. Rates are versioned and copied onto each subscription when it starts. Real provider cost keeps being recorded by `AiCostRecorder` for margin; it never decides what a credit is. |
+| D21 | Credits exhausted | At 0 credits **optional AI stops**: insights, admin advisor, recommendation generation and proactive messages. **Guest replies are never silent**: the guest gets a fixed message and the conversation escalates to staff, with no AI call. Non-AI work (reservations, stays, check-in/out, bookings, tasks) is never blocked. Account admins are warned at 80 % and 100 %. A call already running when the balance reaches 0 finishes. The daily spend ceiling (`AiSpendCeiling`) stays a separate abuse stop and is not part of the plan. |
+| D22 | Platform fee | Charged **per hotel, priced by room-count band** (for example ≤ 30, 31–100, > 100 rooms). Never per user. Bands and prices are data, not code. |
+| D23 | WhatsApp fees | Meta conversation and template fees are **paid from credits**, so outbound volume is bounded by the same allowance. No templates are sent today (SPEC-073 answer), so this matters once templates are added. |
+| D24 | Rollover | Plan credits **reset each period**. Purchased **top-up packs last 12 months**. Plan credits are spent before top-ups. |
+| D25 | Credit pool | **One pool per account** (`HotelGroup`), shared by its hotels, matching how metering already works. A per-hotel cap is post-MVP. |
+| D26 | Payments | A payment gateway will be used but is **not chosen**. Build a provider-agnostic gateway contract (checkout, payment-method setup, charge, webhook events, invoices) with no provider bound in MVP. Plans, subscriptions, credits and the ledger work without a provider; a super admin can record a payment by hand. |
+| D27 | Onboarding allowance | Each new hotel gets a **one-time free allowance** for knowledge-document processing (embeddings, page reads) so setup does not spend the plan's credits. |
+| D28 | Trial | New accounts from `/register` start a **14-day trial with no card** and a small credit allowance. At the end the account picks a plan or is restricted to read-only access. Length and allowance are config. |
+| D29 | Non-payment | A failed or unpaid platform charge starts a **14-day grace period** with full service and warnings, then a **billing suspension**: a typed suspension reason, distinct from a manual one, that lifts automatically when payment arrives and never lifts a manual suspension. Length is config. |
+| D30 | Plan changes | The **account owner** picks plans and buys top-ups self-serve. A **super admin** can assign or override a plan and set custom deals. Other admins see the plan and balance but cannot change them. |
+| D31 | Mid-period changes | An **upgrade applies at once** with a prorated platform charge, and the full difference in included credits is added to the account's credit balance (credits are a balance, never a prorated allowance, and last 12 months like top-ups); a **downgrade applies at renewal**. The billing period follows each subscription's own start date, replacing the calendar-month placeholder in `meter_events.period_start`. |
+| D32 | Currency and reporting | Plans and top-ups carry a currency; the **first catalogue is EGP**. Hotels see AI usage as **credits used**, never provider cost. Provider cost stays in USD for super-admin margin, converted with a super-admin-maintained exchange rate. |
+| D33 | Plan contents | Plans differ **only by platform fee bands and included credits**. Every plan includes every feature; no per-plan feature gating in MVP. |
 
 ---
 
@@ -599,6 +623,37 @@ queue lanes stay on PostgreSQL (Redis + Horizon post-MVP), the deploy stays in p
 final health check (atomic releases post-MVP), and backups are post-MVP. The isolation audit
 made route-model binding tenant-scoped: another hotel's record is now `404`, not `403`.
 
+### Phase 15 — Plans, Credits + Billing (D19–D33)
+
+Builds on the metering and AI cost work (§2.14), which stays the source of usage. Meter
+events keep no price and no subscription id; credits and charges live in their own records.
+
+1. **Catalogue:** plans (platform-fee room bands, included credits per period), credit
+   rates per action, top-up packs. Versioned; a subscription stores a copy of what it was
+   sold (the WP-6 snapshot rule).
+2. **Subscriptions:** one per account, with trial, active, grace, billing-suspended,
+   cancelled and expired states; period dates from the subscription, not the calendar;
+   upgrade now with proration, downgrade at renewal.
+3. **Credit ledger:** append-only grants (plan period, top-up, trial, onboarding
+   allowance, manual adjustment) and debits from metered AI actions; plan credits expire at
+   period end, top-ups after 12 months; the balance can be rebuilt from the ledger.
+4. **Enforcement:** an entitlement check separate from `Permission`, at the AI entry
+   points; optional AI refused at 0 credits; the guest concierge falls back to a fixed reply
+   plus escalation; 80 % / 100 % notices; a never-blocked list with a test.
+5. **Gateway contract:** provider-agnostic interface and webhook intake, idempotent events,
+   manual payment recording by a super admin; no provider bound.
+6. **Billing suspension:** typed suspension reason, grace period, automatic lift on
+   payment; `contract_value_monthly` replaced by subscription revenue in margin reports.
+7. **Surfaces:** owner plan, balance and top-up endpoints; super-admin catalogue,
+   overrides and custom deals; hotel admins see credits, never provider cost.
+
+Groundwork for the specs: room count per hotel becomes billable and needs a recount like the
+other seats; meter events, the credit ledger and `ai_usage_logs` need a reconciliation
+check, because `MeteringService::safely()` may drop events.
+
+**Specs:** SPEC-110 Plans, Subscriptions & Trial · SPEC-111 AI Credit Ledger & Enforcement ·
+SPEC-112 Payment Gateway Contract & Billing Suspension.
+
 ---
 
 ## 4. Dependencies
@@ -619,6 +674,7 @@ P0 Baseline
                                                      P12 Insights/Economics (after P10–P11)
  P13 Import (after P2; full mapping after P4 and P6)
  P14 Hardening (last; audits can start any time)
+ P15 Plans, Credits + Billing (after P12; uses metering and AI cost)
 ```
 
 - AI tools are only (re)built after the domain they touch is stable (P2–P6 before P7/P9).
@@ -649,9 +705,10 @@ Candidate specs in order. Each one goes through `/speckit-specify` → `/speckit
 | 12 | SPEC-090 Insights Citations · SPEC-091 Usage Visibility Audit |
 | 13 | SPEC-100 Reservation Import v2 · SPEC-101 Import Reconciliation |
 | 14 | SPEC-102 Tenant Isolation Audit · SPEC-103 AI Authorization Audit · SPEC-104 Performance & Queues · SPEC-105 Production Readiness |
+| 15 | SPEC-110 Plans, Subscriptions & Trial · SPEC-111 AI Credit Ledger & Enforcement · SPEC-112 Payment Gateway Contract & Billing Suspension |
 
 Deferred (post-MVP): conversation search, per-reservation conversation linking, payments /
-folios / settlement, SaaS plans and subscriptions (old PGRIP WP-6/7/9+), per-room date
+folios / settlement (guest side), a bound payment provider, per-hotel credit caps, per-room date
 ranges, Building entity, OTA/channel managers, advanced pricing and forecasting.
 
 ### Questions left to each spec

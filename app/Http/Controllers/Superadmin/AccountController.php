@@ -27,12 +27,22 @@ class AccountController extends Controller
 
     public function index(AccountIndexRequest $request): JsonResponse
     {
-        $query = HotelGroup::query()->withCount('hotels')->withUserCount();
+        $query = HotelGroup::query()->withCount('hotels')->withUserCount()->with('subscription.planVersion.plan');
 
         $suspended = $request->suspendedFilter();
 
         if ($suspended !== null) {
             $suspended ? $query->suspended() : $query->whereNull('hotel_groups.suspended_at');
+        }
+
+        $filter = $request->input('filter', []);
+
+        if ($state = $filter['subscription_state'] ?? null) {
+            $query->whereHas('subscription', fn ($subscription) => $subscription->where('state', $state));
+        }
+
+        if ($planId = $filter['plan_id'] ?? null) {
+            $query->whereHas('subscription.planVersion', fn ($version) => $version->where('plan_id', $planId));
         }
 
         return apiResponse('Accounts fetched successfully.', 200, AccountResource::collection(GenericQuery::apply($query, $request)));
@@ -84,7 +94,7 @@ class AccountController extends Controller
     private function resource(HotelGroup $account): AccountResource
     {
         return AccountResource::make(
-            HotelGroup::query()->withCount('hotels')->withUserCount()->findOrFail($account->getKey()),
+            HotelGroup::query()->withCount('hotels')->withUserCount()->with('subscription.planVersion.plan')->findOrFail($account->getKey()),
         );
     }
 }

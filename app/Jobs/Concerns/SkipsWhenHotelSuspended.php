@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Concerns;
 
+use App\Jobs\Middleware\EndWhenAiRefused;
 use App\Jobs\Middleware\SkipIfHotelSuspended;
 
 /**
@@ -15,6 +16,8 @@ trait SkipsWhenHotelSuspended
      */
     public function middleware(): array
     {
-        return [new SkipIfHotelSuspended];
+        // Every job here works for one hotel; the AI ones also end quietly when
+        // their AI call is refused (spec 034).
+        return [new SkipIfHotelSuspended, new EndWhenAiRefused];
     }
 }

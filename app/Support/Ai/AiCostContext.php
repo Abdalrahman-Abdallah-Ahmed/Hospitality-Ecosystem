@@ -6,9 +6,11 @@ use App\Enums\AiActivityResult;
 use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
 use App\Exceptions\AiSpendCeilingExceededException;
+use App\Exceptions\SubscriptionInactiveException;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AiCost\AiSpendCeiling;
 use App\Support\Tenancy\TenantContext;
@@ -83,6 +85,15 @@ class AiCostContext
         if ($opensRun) {
             $agent = $agent instanceof AiAgentName ? $agent : (AiAgentName::tryFrom((string) $agent) ?? AiAgentName::UNATTRIBUTED);
             $actedFor = $trigger instanceof User || $trigger instanceof Guest ? $trigger : null;
+
+            // A read-only (expired) account runs no AI (spec 034, FR-015). Checked
+            // before, and outside, the ceiling's try so the run is refused once.
+            if ($account && Subscription::query()->where('hotel_group_id', $account->id)->readOnly()->exists()) {
+                $refusal = new SubscriptionInactiveException($account);
+                AiRun::refused($agent, $kind, $hotel, $actedFor, $conversationId, $refusal->reason());
+
+                throw $refusal;
+            }
 
             // Nested contexts are part of a call already admitted — re-checking
             // would stop an in-flight conversation halfway through.

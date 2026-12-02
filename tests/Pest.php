@@ -11,6 +11,7 @@ use App\Ai\Tools\UpdateRecommendationTool;
 use App\Enums\AttributionMethod;
 use App\Enums\BookingOrigin;
 use App\Enums\ChargeModel;
+use App\Enums\GroupRole;
 use App\Enums\ImportStatus;
 use App\Enums\KnowledgeAudience;
 use App\Enums\OutcomeType;
@@ -25,6 +26,7 @@ use App\Models\ActivityCategory;
 use App\Models\AiActivity;
 use App\Models\AiInsights;
 use App\Models\Booking;
+use App\Models\CreditRateSet;
 use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\GuestMemory;
@@ -37,6 +39,7 @@ use App\Models\KnowledgeBaseArticle;
 use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeDocument;
 use App\Models\PitchDecision;
+use App\Models\PlanVersion;
 use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
 use App\Models\RecommendationOutcome;
@@ -52,6 +55,7 @@ use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\StaffRole;
 use App\Models\Stay;
+use App\Models\Subscription;
 use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\Team;
@@ -59,6 +63,9 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppInboundMessage;
+use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\SubscriptionPayments;
+use App\Services\Billing\Subscriptions;
 use App\Services\BookingService;
 use App\Services\Pitching\PitchCoordinator;
 use App\Services\RecommendationOutcomeService;
@@ -2371,4 +2378,81 @@ function hsOwner(string $name = 'Setup Hotel'): array
 function hsCall(User $user, string $method, string $uri, array $payload = [], ?Hotel $hotel = null): TestResponse
 {
     return spRequest(test(), $user, $method, $uri, $payload, $hotel ? ['X-Hotel-Id' => $hotel->id] : []);
+}
+
+/*
+ * Billing fixtures (spec 034), shared by tests/Feature/Billing and the
+ * margin and isolation tests.
+ */
+
+/** A published plan with bands up to 30, 31 to 100 and 101+ rooms at the given fees (minor units). */
+function blPlan(string $code, array $fees = [100_000, 200_000, 300_000], int $credits = 1000, string $currency = 'EGP'): PlanVersion
+{
+    $catalogue = app(PlanCatalogue::class);
+    $rates = CreditRateSet::query()->whereNotNull('published_at')->first()
+        ?? $catalogue->publishRateSet($catalogue->createRateSet(['ai_messages' => 1]));
+
+    $plan = $catalogue->createPlan([
+        'code' => $code,
+        'name' => ucfirst($code),
+        'currency' => $currency,
+        'included_credits' => $credits,
+        'credit_rate_set_id' => $rates->id,
+        'bands' => [
+            ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => $fees[0]],
+            ['min_rooms' => 31, 'max_rooms' => 100, 'fee_minor' => $fees[1]],
+            ['min_rooms' => 101, 'max_rooms' => null, 'fee_minor' => $fees[2]],
+        ],
+    ]);
+
+    return $catalogue->publishVersion($plan->versions()->first())->fresh();
+}
+
+/**
+ * An account with one hotel per entry of $roomCounts, each with that many
+ * rooms, and its owner.
+ *
+ * @return array{0: User, 1: HotelGroup, 2: list<Hotel>}
+ */
+function blAccount(array $roomCounts = [12]): array
+{
+    $hotels = [];
+
+    foreach ($roomCounts as $i => $rooms) {
+        $hotel = Hotel::create([
+            'name' => 'Billing Hotel '.($i + 1),
+            'slug' => 'billing-hotel-'.uniqid(),
+            'currency' => 'EGP',
+            'hotel_group_id' => $hotels[0]->hotel_group_id ?? null,
+        ]);
+
+        if ($rooms > 0) {
+            avRooms($hotel, avType($hotel, 'Std'), $rooms);
+        }
+
+        $hotels[] = $hotel;
+    }
+
+    $owner = User::factory()->role(UserRole::ADMIN)->create([
+        'hotel_id' => $hotels[0]->id,
+        'hotel_group_id' => $hotels[0]->hotel_group_id,
+        'group_role' => GroupRole::OWNER,
+    ]);
+
+    return [$owner, $hotels[0]->hotelGroup, $hotels];
+}
+
+/** Choose $version for the account and mark its first order paid now. */
+function blActivate(HotelGroup $account, PlanVersion $version): Subscription
+{
+    $subscription = app(Subscriptions::class)->choose($account->subscription()->firstOrFail(), $version, null);
+    app(SubscriptionPayments::class)->confirmPaid($subscription->pendingOrder, 'test-payment');
+
+    return $subscription->fresh();
+}
+
+/** A request to the hotel API as $user. */
+function blCall(User $user, string $method, string $uri, array $payload = []): TestResponse
+{
+    return test()->withHeaders(apiHeaders())->actingAs($user, 'sanctum')->json($method, $uri, $payload);
 }

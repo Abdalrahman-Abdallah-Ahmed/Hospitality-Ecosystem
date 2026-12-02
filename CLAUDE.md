@@ -107,7 +107,7 @@ permissions without a separate change.
 ### Request flow
 
 ```
-api.key  →  auth:sanctum  →  throttle:api  →  tenant  →  not_suspended  →  hotel_choice  →  no_super_admin  →  (policy authorize)  →  controller
+api.key  →  auth:sanctum  →  throttle:api  →  tenant  →  not_suspended  →  hotel_choice  →  no_super_admin  →  subscription_active  →  (policy authorize)  →  controller
 ```
 
 Middleware aliases are registered in `bootstrap/app.php`. Cross-account
@@ -119,6 +119,13 @@ in that file, and do not wrap its routes in their own group. The tenant group in
 `routes/api.php` refuses a super admin's own token (`no_super_admin`, before
 route-model binding); only `POST /logout` and `GET /user` opt out, and
 `SuperAdminDeniedOnTenantRoutesTest` fails by name for any other route that does.
+
+`subscription_active` (spec 034) answers `402` to every write of an account whose
+subscription is read-only (an unpaid, expired trial). A write route that must keep
+working then opts out with `withoutMiddleware('subscription_active')` and is listed
+in `SubscriptionRouteInventoryTest`, which fails by name otherwise. AI is stopped for
+the same accounts in `AiCostContext::for()`: every AI caller catches
+`AiRefusedException`, the parent of the spend-ceiling and subscription refusals.
 
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
@@ -138,7 +145,7 @@ or edits a user. A model that is not audited but that a session can write uses
 | `app/Http/Controllers` | Thin: authorize, validate, delegate, return `apiResponse()`. Grouped by module in the same folders as `tests/Feature/` (`Core/`, `Rooms/`, `Reservations/`…), plus `Auth/`, `Superadmin/` and shared `Concerns/` |
 | `app/Http/Requests` | Validation; `Generic/` holds the shared index/store/update rules |
 | `app/Http/Resources` | Every response body goes through a Resource |
-| `app/Services` | Business logic with more than one caller (bookings, transactions, stays, metering, AI cost) |
+| `app/Services` | Business logic with more than one caller (bookings, transactions, stays, metering, AI cost, billing) |
 | `app/Jobs` | Queued/scheduled work; schedule entries live in `routes/console.php` |
 | `app/Policies` | Per-model authorization, called via `$this->authorize(...)`; checks `Permission` cases through `ChecksPermissions` |
 | `app/Support` | Framework-adjacent helpers (tenancy, audit, knowledge, request rules) |
@@ -197,6 +204,7 @@ or edits a user. A model that is not audited but that a session can write uses
   | `Recommendations/` | Recommendations, pitching, proactive messages, outcomes |
   | `Knowledge/` | Knowledge base, documents, retrieval |
   | `AiPlatform/` | AI cost, usage metering, admin advisor and its tools, insights |
+  | `Billing/` | Plans, subscriptions, trial, orders, margin revenue |
   | `Finance/` | Transactions |
   | `ImportExport/` | Reservation import, data export |
   | `Superadmin/` | `/api/superadmin` |

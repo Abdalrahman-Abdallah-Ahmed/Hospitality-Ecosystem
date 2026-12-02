@@ -19,7 +19,6 @@ class HotelGroupFactory extends Factory
             'default_timezone' => 'UTC',
             'settings' => [],
             'is_active' => true,
-            'contract_value_monthly' => 0,
         ];
     }
 }

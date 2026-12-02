@@ -1,6 +1,25 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 3.0.0 → 3.0.1
+Bump rationale: PATCH — wording clarification, no rule changes meaning. Non-Negotiable Rule 19
+and the MVP Boundary ("Payments, folios, and transaction settlement are NOT part of MVP") always
+meant guest-side money inside the PMS: guest payments, folios and their settlement. They now
+say so, and say that platform billing of hotel accounts (plans, subscriptions, AI credits,
+amounts due, and collecting them through a payment gateway) is a separate concern, in scope
+through master plan v1.1 Phase 15 (decisions D19–D33). Raised by the Constitution Check of
+specs/034-plans-subscriptions-trial/plan.md.
+
+Modified principles: none.
+Modified sections: Domain Model and Product Constraints → MVP Boundary and Financial Scope
+(financial scope bullet, post-MVP candidates); Non-Negotiable Architectural Rules → rule 19.
+Added sections: none. Removed sections: none.
+Templates: not modified (they read the constitution at runtime).
+Follow-up (outside this command): specs/034-plans-subscriptions-trial/plan.md Constitution
+Check row "MVP Boundary / rule 19" can cite v3.0.1 and become a plain Pass.
+Deferred TODOs: none.
+
+Previous (3.0.0) report follows.
 Version change: 2.2.1 → 3.0.0
 Bump rationale: MAJOR — redefinition of a NON-NEGOTIABLE principle. IV no longer requires
 "administrative bypass behavior" to be preserved for Super Admin: a Super Admin's own
@@ -466,10 +485,14 @@ Implementation MUST:
   knowledge/RAG, recommendations and approval, proactive WhatsApp, conversations,
   guest memories, AI audit, AI insights, AI usage/cost attribution, reservation import, and
   English/Arabic.
-- Payments, folios, and transaction settlement are NOT part of MVP. Existing
+- Guest-side payments, folios, and transaction settlement are NOT part of MVP. Existing
   transaction/commerce infrastructure SHOULD be preserved but isolated; MVP features MUST NOT
   depend on the transaction ledger being active.
-- Post-MVP candidates: payments, folios, settlement, advanced pricing, revenue management,
+- Platform billing of hotel accounts is a separate concern and is NOT covered by the rule
+  above: plans, subscriptions, AI credits, amounts due, and collecting them through a payment
+  gateway are in scope as planned in the master implementation plan (v1.1, Phase 15). Platform
+  billing MUST NOT write to the guest transaction ledger.
+- Post-MVP candidates: guest payments, folios, settlement, advanced pricing, revenue management,
   OTA/channel managers, advanced reservation modifications, advanced financial reporting,
   more provider integrations, advanced forecasting, conversation search. Post-MVP work MUST NOT compromise the
   MVP domain model.
@@ -541,7 +564,8 @@ These rules MUST NOT be violated without an explicit, recorded architectural dec
 16. Conversation history and AI audit remain separate.
 17. Recommendation pitching requires administrator approval.
 18. Guest activity cancellations go to staff.
-19. Payments and transaction settlement are outside MVP.
+19. Guest-side payments and transaction settlement are outside MVP (platform billing of hotel
+    accounts is not covered by this rule).
 20. Existing functionality is preserved unless explicitly deprecated.
 21. Significant work follows Constitution → Specify → Plan → Tasks.
 22. New architecture must justify why existing architecture cannot be reused.
@@ -564,4 +588,4 @@ These rules MUST NOT be violated without an explicit, recorded architectural dec
   verify adherence to the Core Principles and Non-Negotiable Rules. Complexity or deviation
   MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 3.0.0 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-11-09
+**Version**: 3.0.1 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-12-01

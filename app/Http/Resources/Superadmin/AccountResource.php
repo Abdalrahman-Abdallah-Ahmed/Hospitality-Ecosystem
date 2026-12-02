@@ -28,6 +28,13 @@ class AccountResource extends JsonResource
             'suspended_at' => $this->suspended_at,
             'suspended_by' => $this->suspended_by,
             'suspended_reason' => $this->suspended_reason,
+            // A summary; the full view is GET /accounts/{account}/subscription (spec 034).
+            'subscription' => $this->whenLoaded('subscription', fn () => $this->subscription ? [
+                'state' => $this->subscription->state->value,
+                'plan_code' => $this->subscription->planVersion?->plan->code,
+                'trial_ends_at' => $this->subscription->trial_ends_at,
+                'has_custom_terms' => $this->subscription->has_custom_terms,
+            ] : null),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

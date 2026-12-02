@@ -3,7 +3,6 @@
 namespace App\Exceptions;
 
 use App\Models\HotelGroup;
-use RuntimeException;
 
 /**
  * Thrown when an account has spent past its hard daily AI ceiling.
@@ -12,7 +11,7 @@ use RuntimeException;
  * a guest differently when the account is stopped can catch this without
  * catching genuine provider errors too.
  */
-class AiSpendCeilingExceededException extends RuntimeException
+class AiSpendCeilingExceededException extends AiRefusedException
 {
     public function __construct(
         public readonly HotelGroup $account,
@@ -32,6 +31,11 @@ class AiSpendCeilingExceededException extends RuntimeException
      * account spent and its ceiling — our cost of goods — so it belongs in
      * the log only, never in a response, a stored error or a reply.
      */
+    public function reason(): string
+    {
+        return 'spend_ceiling';
+    }
+
     public function publicMessage(): string
     {
         return 'The daily AI usage limit was reached; try again tomorrow.';
