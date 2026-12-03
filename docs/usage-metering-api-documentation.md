@@ -109,17 +109,18 @@ a count only, with the channel in `metadata` and never a price. See
 
 ## Endpoints
 
-There are two, answering the same question for different readers. They share
-one aggregation (`App\Services\Metering\UsageReport`) so their numbers can
-never disagree — if a hotel's own figure differed from the figure we quote
-them, the argument that follows is not one anybody wins.
+There is one, for super admins. Its aggregation (`App\Services\Metering\UsageReport`)
+is also what the super-admin dashboard reads.
 
 | Route | Reader | Scope | Declared in |
 |---|---|---|---|
 | `GET /api/superadmin/usage` | Super admin | Every account | `routes/superadmin.php` |
-| `GET /api/usage` | Hotel-group admin | Their own account only | `routes/api.php` |
 
-A super admin's own token gets `403` on `GET /api/usage`, like every hotel route (spec 028).
+**`GET /api/usage` was removed (2026-12-03).** Hotel admins read their AI use as
+credits instead (spec 035): `GET /api/credits`, `/api/credits/usage` and
+`/api/credits/entries` (see [credits-api-documentation.md](credits-api-documentation.md)),
+so they no longer see raw meter counts beside credits. The admin advisor's
+`usage` report returns the same credits figures.
 
 Cross-account routes live in their own file, registered in
 `bootstrap/app.php` with the `super_admin` guard applied to the whole file
@@ -190,97 +191,9 @@ report below: AI requests and tokens, with no cost. Cost is only in
 `delivered` is the `recommendations_delivered` meter for the period.
 `delivered_reason` says what it counts.
 
-### `GET /api/usage?from=2026-09-01&to=2026-09-30`
-
-The tenant-facing view: what **this** account used. Same parameters, same
-defaults, same shape for `seats` and `features`, same `not_measured` gaps —
-one account instead of an `accounts[]` array, so `hotel_group_id`, `seats` and
-`features` sit at the top level of the body.
-
-Open to any **admin** of the account, the account owner included. An employee
-gets 403: they work in a hotel, they do not represent the customer, and
-account-level consumption is commercial information about the account. A user
-belonging to no account gets 403 as well, with a message saying so.
-
-Two properties of this route matter more than its shape, and both are tested:
-
-**The account comes from the token, never from the request.** There is no
-`hotel_group_id` parameter, and supplying one changes nothing — a filter that
-can be supplied is a filter that can be changed, and the first person to try a
-different UUID would be reading another hotel's numbers.
-
-**It never returns cost, and never names the model or provider.** Provider
-cost is our cost of goods, and an account that can see what it costs to serve
-can compute our margin on its own contract — that belongs in a commercial
-conversation, not a dashboard field. The model is withheld too: model plus
-token counts is enough to look the price up.
-
-AI requests and tokens come from `App\Services\Metering\AiUsageSummary`, the
-only hotel-facing reader of `ai_usage_logs`. Its query selects counts and token
-sums only, never `cost_usd`, the estimate flag, `model` or `provider`. Three
-automated checks back this up:
-
-- `tests/Feature/Invariants/CostVisibilityTest.php` scans `app/` so that only allowlisted classes can reference cost data at all.
-- The same test calls every hotel-facing `GET` route, and every Admin AI read tool, against seeded sentinel cost, model and provider values.
-- `UsageMeteringTest` asserts this body mentions no cost, margin or contract.
-
-It also returns **no plan and no limit**. There are no plans yet (WP-6 is
-deferred), and showing a limit that nothing enforces teaches people to trust a
-number that is not load-bearing. A usage figure with a quota beside it is a
-WP-9 conversation.
-
-#### Response
-
-```json
-{
-  "message": "Usage fetched successfully.",
-  "code": 200,
-  "body": {
-    "from": "2026-09-01",
-    "to": "2026-09-30",
-    "hotel_group_id": "01a08cc8-9b49-7130-aff8-62eb0342df2a",
-    "account": "Grand Harbor Hotel",
-    "seats": {
-      "hotels": { "code": "properties", "label": "Hotels", "used": 1, "unit": "hotels", "measured": true },
-      "users":  { "code": "users", "label": "Users", "used": 4, "unit": "users", "measured": true },
-      "guests": { "code": "guests", "label": "Guests", "used": 128, "unit": "guests", "measured": true },
-      "stays":  { "code": "stays", "label": "Stays", "used": 61, "unit": "stays", "measured": true }
-    },
-    "features": {
-      "ai_messages": { "code": "ai_messages", "label": "AI messages", "category": "cost_driver", "used": 8241, "unit": "messages", "measured": true },
-      "bookings_created": { "code": "bookings_created", "label": "Bookings created", "category": "value_signal", "used": 96, "unit": "bookings", "measured": true }
-    },
-    "recommendations": {
-      "generated": 142,
-      "delivered": 97,
-      "delivered_basis": "measured",
-      "delivered_reason": "…"
-    },
-    "ai": {
-      "requests": 312,
-      "input_tokens": 401230,
-      "output_tokens": 48770,
-      "total_tokens": 450000,
-      "by_capability": {
-        "concierge":       { "label": "Concierge",          "requests": 190, "input_tokens": 280000, "output_tokens": 31000, "total_tokens": 311000 },
-        "admin_advisor":   { "label": "Admin AI",           "requests": 40,  "input_tokens": 60000,  "output_tokens": 9000,  "total_tokens": 69000 },
-        "recommendation":  { "label": "Recommendations",    "requests": 12,  "input_tokens": 20000,  "output_tokens": 4000,  "total_tokens": 24000 },
-        "insights":        { "label": "Insights",           "requests": 6,   "input_tokens": 15000,  "output_tokens": 2000,  "total_tokens": 17000 },
-        "document_vision": { "label": "Document reading",   "requests": 4,   "input_tokens": 9000,   "output_tokens": 1500,  "total_tokens": 10500 },
-        "guest_memory":    { "label": "Guest memories",     "requests": 14,  "input_tokens": 14000,  "output_tokens": 1270,  "total_tokens": 15270 },
-        "knowledge":       { "label": "Knowledge indexing", "requests": 46,  "input_tokens": 3230,   "output_tokens": 0,     "total_tokens": 3230 }
-      },
-      "by_hotel": {
-        "019f…": { "hotel": "Grand Harbor Hotel", "requests": 312, "input_tokens": 401230, "output_tokens": 48770, "total_tokens": 450000 }
-      },
-      "basis": "Counted from every AI provider call made for this account. Calls made inside a Concierge turn (classification, knowledge search) are counted under Concierge."
-    },
-    "not_measured": { "conversations_handled": "…" }
-  }
-}
-```
-
 ### The `ai` block
+
+Each account row of `GET /api/superadmin/usage` carries it.
 
 | Field | Meaning |
 |---|---|

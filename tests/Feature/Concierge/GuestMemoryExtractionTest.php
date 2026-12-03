@@ -361,10 +361,12 @@ it('reports when guest memory extractions started being measured', function () {
     $hotel = cmaHotel();
     $since = MeterFeature::GUEST_MEMORY_EXTRACTIONS->measuredSince();
 
-    $features = fn (string $from) => $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs(cmaAdmin($hotel), 'sanctum')
-        ->getJson('/api/usage?from='.$from.'&to='.$since->addMonth()->toDateString())
+    // The usage report is super-admin only since spec 035 (hotels read credits).
+    $features = fn (string $from) => collect($this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs(knSuperAdmin(), 'sanctum')
+        ->getJson('/api/superadmin/usage?from='.$from.'&to='.$since->addMonth()->toDateString())
         ->assertOk()
-        ->json('body.features');
+        ->json('body.accounts'))
+        ->firstWhere('hotel_group_id', $hotel->hotel_group_id)['features'];
 
     $before = $features($since->subMonth()->toDateString());
 

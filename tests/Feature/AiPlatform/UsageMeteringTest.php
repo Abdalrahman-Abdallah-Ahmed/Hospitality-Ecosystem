@@ -43,6 +43,23 @@ function meteringHotel(string $name = 'Metering Hotel'): Hotel
     ]);
 }
 
+/**
+ * One account's row of the super-admin usage report, and the report body
+ * (hotels read their AI use as credits since spec 035; the usage report is
+ * super-admin only).
+ *
+ * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+ */
+function meteringReport(Hotel $hotel): array
+{
+    $body = test()->withHeaders(meteringHeaders())->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum')
+        ->getJson('/api/superadmin/usage')
+        ->assertOk()
+        ->json('body');
+
+    return [collect($body['accounts'])->firstWhere('hotel_group_id', $hotel->hotel_group_id), $body];
+}
+
 function metering(): MeteringService
 {
     return app(MeteringService::class);
@@ -320,111 +337,42 @@ function seatCount(HotelGroup $account, MeterFeature $feature): int
         ->value('used');
 }
 
-it('returns the calling account its own consumption', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
+it('reports an account its own consumption, with the gaps it cannot measure', function () {
     $hotel = meteringHotel('Own Hotel');
-    $admin->update(['hotel_id' => $hotel->id]);
 
     metering()->recordForHotel($hotel, MeterFeature::AI_MESSAGES, quantity: 9);
     metering()->recordForHotel($hotel, MeterFeature::BOOKINGS_CREATED, quantity: 2);
     metering()->recountSeats($hotel->hotelGroup);
 
-    $response = $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk();
+    [$account, $body] = meteringReport($hotel);
 
-    expect($response->json('body.hotel_group_id'))->toBe($hotel->hotel_group_id)
-        ->and($response->json('body.features.ai_messages.used'))->toBe(9)
-        ->and($response->json('body.features.ai_messages.unit'))->toBe('messages')
-        ->and($response->json('body.features.bookings_created.used'))->toBe(2)
-        ->and($response->json('body.seats.hotels.used'))->toBe(1)
-        ->and($response->json('body.seats.hotels.label'))->toBe('Hotels')
-        // The same explicit gaps the super-admin report names, so a hotel is
-        // never shown a zero that actually means "not measured".
-        ->and($response->json('body.not_measured.conversations_handled'))->toContain('conversation ends');
+    expect($account['features']['ai_messages']['used'])->toBe(9)
+        ->and($account['features']['ai_messages']['unit'])->toBe('messages')
+        ->and($account['features']['bookings_created']['used'])->toBe(2)
+        ->and($account['seats']['hotels']['used'])->toBe(1)
+        ->and($account['seats']['hotels']['label'])->toBe('Hotels')
+        // An explicit gap, so a zero never stands for "not measured".
+        ->and($body['not_measured']['conversations_handled'])->toContain('conversation ends');
 });
 
-it('never shows one account another account\'s consumption', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
+it('counts each account\'s consumption on its own row', function () {
     $ours = meteringHotel('Ours');
-    $admin->update(['hotel_id' => $ours->id]);
-
     $theirs = meteringHotel('Theirs');
 
     metering()->recordForHotel($ours, MeterFeature::AI_MESSAGES, quantity: 3);
     metering()->recordForHotel($theirs, MeterFeature::AI_MESSAGES, quantity: 500);
 
-    $response = $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        // A supplied account id must not be honoured. The endpoint takes the
-        // account from the token precisely so that this cannot work.
-        ->getJson('/api/usage?hotel_group_id='.$theirs->hotel_group_id)
-        ->assertOk();
-
-    expect($response->json('body.hotel_group_id'))->toBe($ours->hotel_group_id)
-        ->and($response->json('body.features.ai_messages.used'))->toBe(3);
-});
-
-it('does not expose what the account cost us to serve', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
-    $hotel = meteringHotel();
-    $admin->update(['hotel_id' => $hotel->id]);
-
-    metering()->recordForHotel($hotel, MeterFeature::AI_MESSAGES, quantity: 4);
-
-    $body = $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body');
-
-    // Provider cost is our cost of goods. An account that can see what it
-    // costs to serve can compute our margin on its own contract.
-    //
-    // Matched against money-specific tokens rather than the bare word "cost",
-    // because the feature taxonomy legitimately calls a meter a `cost_driver`
-    // — that is a category name, not a figure. Scanning for "cost" alone
-    // would fail on a word that carries no monetary information at all.
-    $encoded = strtolower(json_encode($body));
-
-    foreach (['cost_usd', 'cost_eur', 'ai_cost', 'cost_per', 'margin', 'contract', '_price', 'usd', 'eur'] as $forbidden) {
-        expect(str_contains($encoded, $forbidden))->toBeFalse(
-            "the tenant usage response must not mention [{$forbidden}]"
-        );
-    }
-});
-
-it('blocks an employee from reading account consumption', function () {
-    $employee = User::factory()->role(UserRole::EMPLOYEE)->create();
-    $hotel = meteringHotel();
-    $employee->update(['hotel_id' => $hotel->id]);
-
-    // An employee works in a hotel; they do not represent the customer, and
-    // account-level consumption is commercial information about the account.
-    $this->withHeaders(meteringHeaders())->actingAs($employee->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertStatus(403);
-});
-
-it('tells an admin with no account that they belong to none', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
-
-    $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertStatus(403)
-        ->assertJsonPath('message', 'You do not belong to any account.');
+    expect(meteringReport($ours)[0]['features']['ai_messages']['used'])->toBe(3)
+        ->and(meteringReport($theirs)[0]['features']['ai_messages']['used'])->toBe(500);
 });
 
 it('lists every AI resource, including the ones with no activity', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
     $hotel = meteringHotel();
-    $admin->update(['hotel_id' => $hotel->id]);
 
     // Only one kind of usage happened this period.
     metering()->recordForHotel($hotel, MeterFeature::AI_MESSAGES, quantity: 5);
 
-    $features = $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body.features');
+    $features = meteringReport($hotel)[0]['features'];
 
     // A feature with no events reads an explicit 0 rather than being absent.
     // Omitting it would make "used nothing" indistinguishable from "we do not
@@ -506,14 +454,10 @@ it('corrects both accounts when a hotel is reassigned to another group', functio
 });
 
 it('publishes the properties seat as hotels, without renaming the permanent code', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
     $hotel = meteringHotel();
-    $admin->update(['hotel_id' => $hotel->id]);
+    metering()->recountSeats($hotel->hotelGroup);
 
-    $seats = $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body.seats');
+    $seats = meteringReport($hotel)[0]['seats'];
 
     // Published as `hotels`, because "properties" reads as real estate to
     // anyone outside hospitality. The STORED code stays `properties` — it is

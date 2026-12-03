@@ -31,6 +31,10 @@ AI now spends credits. Each account has one balance, shared by its hotels, fille
 
 Nothing else is refused for credits: reservations, stays, bookings, tasks, rooms, housekeeping, imports and exports keep working at any balance.
 
+### Removed: `GET /api/usage` (2026-12-03)
+
+The hotel-facing usage report is gone. Hotel admins read their AI use as credits on the credits screens (`GET /api/credits`, `/api/credits/usage`, `/api/credits/entries`), so they no longer see two sets of numbers for the same activity. The admin advisor's `usage` report now returns credits too (balance, grants, credits used per AI action and per hotel; credits only). `GET /api/superadmin/usage` is unchanged.
+
 ### New endpoints
 
 - Hotel: `GET /api/credits`, `GET /api/credits/entries`, `GET /api/credits/usage`, `GET /api/topup-packs`, `POST /api/subscription/topups` (owner).

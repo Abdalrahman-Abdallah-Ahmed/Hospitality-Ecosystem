@@ -93,7 +93,7 @@ ones.** When adding one:
 3. Decide whether employees without a role should get any of them. Normally they
    don't: only add a case to `employeeDefaults()` on purpose, and explain why there.
 4. Leave a resource out of the enum only if it must stay admin-only whatever a
-   role grants (users, staff roles, hotel settings, AI advisor, usage). Anything
+   role grants (users, staff roles, hotel settings, AI advisor, credits). Anything
    that could let an employee raise their own access belongs in that group. The
    one exception is `hotels.view`, which lists an employee's hotels as a short
    record with no settings.

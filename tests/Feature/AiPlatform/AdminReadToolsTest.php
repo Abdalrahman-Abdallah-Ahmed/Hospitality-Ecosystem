@@ -212,16 +212,17 @@ it('reports dashboard, occupancy per night, conversion without the ledger, insig
         ->and($conversion)->not->toHaveKeys(['settlement_rate', 'settled_value', 'settled_value_by_currency'])
         ->and(aatCall($tool, ['report' => 'insights']))->toHaveKey('insights');
 
-    // No field carries a cost or a margin. ("cost_driver" is a feature's
-    // category label, the same one GET /api/usage shows hotel admins.)
+    // Credits, as the credits screens show them (spec 035); no field carries a
+    // cost, a margin, a price or a rate.
     $keys = [];
     array_walk_recursive($usage, function ($value, $key) use (&$keys) {
         $keys[] = (string) $key;
     });
-    $fieldNames = collect($usage)->keys()->merge(collect($usage['features'] ?? [])->flatMap(fn ($feature) => array_keys((array) $feature)))->merge($keys);
+    $fieldNames = collect($usage)->keys()->merge($keys);
 
-    expect($usage)->toHaveKeys(['features', 'seats'])
-        ->and($fieldNames->filter(fn (string $key) => preg_match('/cost|margin|price|usd/i', $key))->all())->toBe([]);
+    expect($usage)->toHaveKeys(['balance', 'state', 'plan_credits', 'onboarding', 'used'])
+        ->and($usage['used'])->toHaveKeys(['total', 'by_action', 'by_hotel', 'complete'])
+        ->and($fieldNames->filter(fn (string $key) => preg_match('/cost|margin|price|usd|rate/i', $key))->all())->toBe([]);
 
     expect(aatCall($tool, ['report' => 'occupancy', 'from' => '2026-01-01', 'to' => '2026-03-01']))->toContain('at most 31 nights');
 });

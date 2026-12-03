@@ -50,6 +50,16 @@ function aiBlockCall(Hotel $hotel, AiAgentName $capability, int $input, int $out
     ]);
 }
 
+/** One account's AI block, as the super-admin usage report shows it (the hotel route is gone). */
+function aiBlockReport(Hotel $hotel): array
+{
+    return collect(test()->withHeaders(aiBlockHeaders())->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum')
+        ->getJson('/api/superadmin/usage')
+        ->assertOk()
+        ->json('body.accounts'))
+        ->firstWhere('hotel_group_id', $hotel->hotel_group_id)['ai'];
+}
+
 function aiBlockAdmin(Hotel $hotel): User
 {
     $admin = User::factory()->role(UserRole::ADMIN)->create();
@@ -69,10 +79,7 @@ it('reports requests and tokens per capability and per hotel, adding up to the t
     aiBlockCall($annex, AiAgentName::GUEST_MEMORY, 400, 40);
     aiBlockCall($other, AiAgentName::CONCIERGE, 99999, 9999);
 
-    $ai = $this->withHeaders(aiBlockHeaders())->actingAs(aiBlockAdmin($main), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body.ai');
+    $ai = aiBlockReport($main);
 
     // Cached input is input to the hotel; it only differs in price.
     expect($ai['requests'])->toBe(4)
@@ -102,58 +109,10 @@ it('shows unattributed calls only when there are some, so the breakdown still ad
     aiBlockCall($hotel, AiAgentName::CONCIERGE, 100, 10);
     aiBlockCall($hotel, AiAgentName::UNATTRIBUTED, 50, 5);
 
-    $ai = $this->withHeaders(aiBlockHeaders())->actingAs(aiBlockAdmin($hotel), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body.ai');
+    $ai = aiBlockReport($hotel);
 
     expect($ai['by_capability']['unattributed'])->toMatchArray(['label' => 'Unattributed', 'requests' => 1])
         ->and(array_sum(array_column($ai['by_capability'], 'requests')))->toBe($ai['requests']);
-});
-
-it('never shows one account another account\'s AI usage', function () {
-    $ours = aiBlockHotel('Ours');
-    $theirs = aiBlockHotel('Theirs');
-
-    aiBlockCall($ours, AiAgentName::CONCIERGE, 10, 1);
-    aiBlockCall($theirs, AiAgentName::CONCIERGE, 5000, 500);
-
-    $ai = $this->withHeaders(aiBlockHeaders())->actingAs(aiBlockAdmin($ours), 'sanctum')
-        ->getJson('/api/usage?hotel_group_id='.$theirs->hotel_group_id)
-        ->assertOk()
-        ->json('body.ai');
-
-    expect($ai['requests'])->toBe(1)
-        ->and($ai['by_hotel'])->toHaveKey($ours->id)
-        ->and($ai['by_hotel'])->not->toHaveKey($theirs->id);
-});
-
-it('names no model or provider in the hotel-facing AI usage', function () {
-    $hotel = aiBlockHotel('Quiet Hotel');
-
-    aiBlockCall($hotel, AiAgentName::CONCIERGE, 100, 10);
-
-    $encoded = strtolower(json_encode(
-        $this->withHeaders(aiBlockHeaders())->actingAs(aiBlockAdmin($hotel), 'sanctum')
-            ->getJson('/api/usage')
-            ->assertOk()
-            ->json('body')
-    ));
-
-    expect($encoded)->not->toContain('gemini')
-        ->and($encoded)->not->toContain('"model"')
-        ->and($encoded)->not->toContain('"provider"')
-        ->and($encoded)->not->toContain('1.25');
-});
-
-it('keeps account AI usage away from employees', function () {
-    $hotel = aiBlockHotel('Staffed');
-    $employee = User::factory()->role(UserRole::EMPLOYEE)->create();
-    $employee->update(['hotel_id' => $hotel->id]);
-
-    $this->withHeaders(aiBlockHeaders())->actingAs($employee->fresh(), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertForbidden();
 });
 
 it('gives super admins the same AI block per account, and nobody else the cross-account report', function () {
@@ -205,13 +164,9 @@ it('keeps every call in a hotel row: deleted hotels keep theirs, calls with no h
         'occurred_at' => now(),
     ]);
 
-    $admin = aiBlockAdmin($main);
     $closed->delete();
 
-    $ai = $this->withHeaders(aiBlockHeaders())->actingAs($admin, 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body.ai');
+    $ai = aiBlockReport($main);
 
     expect($ai['by_hotel'][$closed->id])->toMatchArray(['hotel' => 'Closed annex', 'requests' => 1])
         ->and($ai['by_hotel']['unassigned'])->toMatchArray(['hotel' => null, 'requests' => 1, 'input_tokens' => 30])
@@ -246,10 +201,7 @@ it('adds calls with an unknown capability to the unattributed bucket rather than
         'updated_at' => now(),
     ]);
 
-    $ai = $this->withHeaders(aiBlockHeaders())->actingAs(aiBlockAdmin($hotel), 'sanctum')
-        ->getJson('/api/usage')
-        ->assertOk()
-        ->json('body.ai');
+    $ai = aiBlockReport($hotel);
 
     expect($ai['by_capability']['unattributed']['requests'])->toBe(3)
         ->and($ai['requests'])->toBe(3);

@@ -5,7 +5,6 @@ use App\Http\Controllers\Activities\ActivityCategoryController;
 use App\Http\Controllers\Activities\ActivityController;
 use App\Http\Controllers\Activities\BookingCancellationRequestController;
 use App\Http\Controllers\Activities\BookingController;
-use App\Http\Controllers\AiPlatform\AccountUsageController;
 use App\Http\Controllers\AiPlatform\AiActivityController;
 use App\Http\Controllers\AiPlatform\AiAdvisorController;
 use App\Http\Controllers\AiPlatform\AiInsightsController;
@@ -278,10 +277,5 @@ Route::middleware('api.key')->group(function () {
         Route::post('/ai-advisor/chat', [AiAdvisorController::class, 'chat'])->middleware('not_impersonating');
         Route::get('/history/{type}/{id}', [HistoryController::class, 'show']);
         Route::get('/ai-activity', [AiActivityController::class, 'index']);
-
-        // This account's own consumption. The account is resolved from the
-        // token, so there is deliberately no id in the path — see
-        // AccountUsageController. Cross-account reporting is elsewhere.
-        Route::get('/usage', [AccountUsageController::class, 'index']);
     });
 });

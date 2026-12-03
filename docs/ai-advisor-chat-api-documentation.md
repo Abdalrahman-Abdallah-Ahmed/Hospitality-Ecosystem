@@ -145,7 +145,7 @@ Each tool checks, every time it runs, the permission the matching staff endpoint
 | `GetActivitiesTool` | `activities.view` | Activities and their availability |
 | `GetBookingsTool` | `bookings.view` | Activity bookings, incl. pending cancellation requests |
 | `GetRecommendationsForReviewTool` | `recommendations.view` | Recommendations awaiting approval (or another status) by guest, room, reservation, activity or arrival dates (*2026-10-10*) |
-| `GetReportTool` | per report: `dashboard`/`occupancy` → `dashboard.view`; `conversion` → `recommendations.view`; `insights` → `ai_insights.view`; `usage` → admins only | Dashboard figures, occupancy per night (≤ 31 nights), recommendation conversion (no ledger values), AI insights, AI usage: requests and tokens per AI capability and per hotel (no cost, model or provider) |
+| `GetReportTool` | per report: `dashboard`/`occupancy` → `dashboard.view`; `conversion` → `recommendations.view`; `insights` → `ai_insights.view`; `usage` → admins only | Dashboard figures, occupancy per night (≤ 31 nights), recommendation conversion (no ledger values), AI insights, AI credits: the balance, plan and other credits with their expiry, each hotel's knowledge allowance, and credits used per AI action and per hotel (credits only: no cost, rate, model or provider; per-hotel figures only for the hotels the admin reaches) |
 | `GetStaffTool` | admins only | Users (name, email, role, staff role, team, effective permissions) and staff roles. No passwords or tokens. |
 | `GetHotelSettingsTool` | admins only | Allow-listed settings; AI preferences that look like secrets are dropped |
 

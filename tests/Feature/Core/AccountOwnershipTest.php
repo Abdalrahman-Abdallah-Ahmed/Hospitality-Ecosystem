@@ -419,7 +419,7 @@ it('keeps an account with no owner working', function () {
 
     spRequest($this, $admin, 'GET', "/api/hotel/{$a->id}")->assertOk();
     spRequest($this, $admin, 'GET', '/api/guest')->assertOk();
-    spRequest($this, $admin, 'GET', '/api/usage')->assertOk();
+    spRequest($this, $admin, 'GET', '/api/credits')->assertOk();
 });
 
 it('replaces an owner by clearing one and then assigning the other', function () {

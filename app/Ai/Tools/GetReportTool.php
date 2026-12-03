@@ -10,7 +10,7 @@ use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\Reservation;
 use App\Models\User;
-use App\Services\Metering\UsageReport;
+use App\Services\Billing\CreditStatement;
 use App\Services\Reports\ConversionReport;
 use App\Services\Reports\DashboardSummary;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -42,7 +42,8 @@ class GetReportTool implements ReadsData, Tool
         return 'Hotel reports. "dashboard": today\'s arrivals, departures, VIPs in house, open tasks, occupancy and '
             .'booking value. "occupancy": occupied rooms per night from "from" to "to" (YYYY-MM-DD, at most 31 nights). '
             .'"conversion": how recommendations turned into bookings for a period. "insights": the latest AI insights. '
-            .'"usage": AI usage counts for the account: requests and tokens per AI capability and per hotel (no costs). Figures come only from here; never estimate them.';
+            .'"usage": the account\'s AI credits: the balance, plan and other credits with their expiry, each hotel\'s knowledge allowance, '
+            .'and credits used per AI action and per hotel (default the current period). Credits only, no costs. Figures come only from here; never estimate them.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -179,8 +180,10 @@ class GetReportTool implements ReadsData, Tool
     }
 
     /**
-     * The account's usage exactly as GET /api/usage reports it to a hotel
-     * admin: counts only, never cost.
+     * The account's AI credits exactly as the credits screens show them to a
+     * hotel admin (spec 035): the balance and credits used per AI action and
+     * per hotel. Credits only, never rates or cost; per-hotel figures only for
+     * the hotels the caller reaches (the owner reaches all of them).
      *
      * @return array<string, mixed>
      */
@@ -189,28 +192,24 @@ class GetReportTool implements ReadsData, Tool
         $account = $this->user->account();
 
         if (! $account instanceof HotelGroup) {
-            throw new DomainRuleException('This hotel does not belong to an account, so there is no usage to report.');
+            throw new DomainRuleException('This hotel does not belong to an account, so there are no credits to report.');
         }
 
-        $from = $request->filled('from') ? Carbon::parse($request->string('from')->toString())->startOfDay() : now()->startOfMonth();
-        $to = $request->filled('to') ? Carbon::parse($request->string('to')->toString())->endOfDay() : now()->endOfDay();
-        $report = app(UsageReport::class);
+        $statement = app(CreditStatement::class);
+        $reach = $this->user->isOwner() ? null : ($this->user->accessibleHotelIds() ?? []);
 
-        $described = $report->describe(
-            $account,
-            $report->totals($from, $to, $account->getKey())->get($account->getKey()) ?? collect(),
-            $report->seats($to, $account->getKey())->get($account->getKey()) ?? collect(),
-            $report->aiTotals($from, $to, $account->getKey())->get($account->getKey()) ?? collect(),
-            $from,
-        );
+        $from = $request->filled('from') ? Carbon::parse($request->string('from')->toString())->startOfDay() : $statement->periodStart($account->getKey());
+        $to = $request->filled('to') ? Carbon::parse($request->string('to')->toString())->endOfDay() : now();
+        $balance = $statement->balance($account->getKey(), $reach);
 
         return [
-            'from' => $from->toDateString(),
-            'to' => $to->toDateString(),
-            'seats' => $described['seats'],
-            'features' => $described['features'],
-            'recommendations' => $described['recommendations'],
-            'ai' => $described['ai'],
+            'balance' => $balance['balance'],
+            'state' => $balance['state'],
+            'period' => $balance['period'],
+            'plan_credits' => $balance['plan_credits'],
+            'other_grants' => $balance['other_grants'],
+            'onboarding' => $balance['onboarding'],
+            'used' => $statement->usage($account->getKey(), $from, $to, $reach),
         ];
     }
 }

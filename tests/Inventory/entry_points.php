@@ -158,7 +158,6 @@ return [
         'bounded_list' => [
             'GET api/dashboard' => 'Fixed-shape daily figures; its lists are one day of the hotel\'s arrivals, departures and VIPs',
             'GET api/analytics/conversion' => 'Fixed-shape report',
-            'GET api/usage' => 'Fixed-shape usage report',
             'GET api/permissions' => 'The permission enum, a fixed list',
             'GET api/hotel-setup' => 'One hotel\'s setup state (spec 033)',
             'GET api/hotel-setup/catalog' => 'The five fixed setup presets and their questions (spec 033)',
