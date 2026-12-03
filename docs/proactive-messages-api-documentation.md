@@ -52,7 +52,7 @@ In this order. The first one that applies decides.
 
 A message that would only be allowed after its last useful moment is skipped with the reason
 that held it back. A failed send is retried once after 5 minutes, then recorded as `failed`
-(`send_failed`).
+(`send_failed`). With no AI credits left on the account, a message is skipped with `credits_exhausted` (spec 035).
 
 ### Opting out
 

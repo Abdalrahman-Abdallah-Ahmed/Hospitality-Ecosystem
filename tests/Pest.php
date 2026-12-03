@@ -14,6 +14,7 @@ use App\Enums\ChargeModel;
 use App\Enums\GroupRole;
 use App\Enums\ImportStatus;
 use App\Enums\KnowledgeAudience;
+use App\Enums\MeterFeature;
 use App\Enums\OutcomeType;
 use App\Enums\Permission;
 use App\Enums\UserRole;
@@ -38,6 +39,7 @@ use App\Models\HousekeepingDayRun;
 use App\Models\KnowledgeBaseArticle;
 use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeDocument;
+use App\Models\MeterEvent;
 use App\Models\PitchDecision;
 use App\Models\PlanVersion;
 use App\Models\ProactiveMessage;
@@ -63,10 +65,13 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppInboundMessage;
+use App\Services\Billing\CreditBalances;
+use App\Services\Billing\CreditLedger;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\SubscriptionPayments;
 use App\Services\Billing\Subscriptions;
 use App\Services\BookingService;
+use App\Services\Metering\MeteringService;
 use App\Services\Pitching\PitchCoordinator;
 use App\Services\RecommendationOutcomeService;
 use App\Services\StayLifecycleService;
@@ -2455,4 +2460,40 @@ function blActivate(HotelGroup $account, PlanVersion $version): Subscription
 function blCall(User $user, string $method, string $uri, array $payload = []): TestResponse
 {
     return test()->withHeaders(apiHeaders())->actingAs($user, 'sanctum')->json($method, $uri, $payload);
+}
+
+/*
+|--------------------------------------------------------------------------
+| AI credit ledger fixtures (spec 035)
+|--------------------------------------------------------------------------
+*/
+
+/** Publish a credit-rate set: what a trial account is debited at. */
+function crRates(array $rates = ['ai_messages' => 1, 'recommendations_generated' => 2]): CreditRateSet
+{
+    $catalogue = app(PlanCatalogue::class);
+
+    return $catalogue->publishRateSet($catalogue->createRateSet($rates));
+}
+
+/** Record one meter event for a hotel, as an AI call site does. */
+function crMeter(Hotel $hotel, MeterFeature $feature, int $quantity = 1, ?string $key = null): ?MeterEvent
+{
+    return app(MeteringService::class)->recordForHotel($hotel, $feature, $quantity, idempotencyKey: $key);
+}
+
+/** The account's spendable credits. */
+function crAvailable(HotelGroup $account): int
+{
+    return app(CreditBalances::class)->available($account->id);
+}
+
+/** Take every credit the account has, leaving it at exactly 0. */
+function crDrain(HotelGroup $account): void
+{
+    $available = crAvailable($account);
+
+    if ($available > 0) {
+        app(CreditLedger::class)->adjust($account->id, -$available, 'test drain', knSuperAdmin());
+    }
 }

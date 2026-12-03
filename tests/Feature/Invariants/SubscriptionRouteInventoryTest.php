@@ -17,6 +17,9 @@ it('has the subscription check on every hotel write route, apart from those name
         'POST api/logout',
         'POST api/subscription/plan',
         'POST api/reservation/{reservation}/voucher',
+        // Marking one's own notifications read changes no hotel data (spec 035).
+        'POST api/notifications/read-all',
+        'POST api/notifications/{notification}/read',
     ];
     $missing = [];
     $stale = [];

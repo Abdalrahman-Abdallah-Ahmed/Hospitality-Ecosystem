@@ -35,6 +35,15 @@ enum AiAgentName: string
     }
 
     /**
+     * Knowledge processing, which a hotel's onboarding allowance pays for
+     * (spec 035, D27). MeterFeature::isKnowledgeWork() names the meters it records.
+     */
+    public function isKnowledgeWork(): bool
+    {
+        return $this === self::DOCUMENT_VISION || $this === self::KNOWLEDGE;
+    }
+
+    /**
      * The capabilities a usage report lists, always, even at zero.
      *
      * Turn classification is left out: it always runs inside a Concierge

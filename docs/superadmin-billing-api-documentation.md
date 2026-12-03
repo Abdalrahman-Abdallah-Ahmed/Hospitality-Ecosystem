@@ -62,6 +62,18 @@ A **credit-rate set** says how many AI credits each action costs. It must be pub
 | POST | `/orders/{order}/mark-paid` | `{ reference }` | Record a payment by hand until a payment gateway does it. Paying a pending `first_period` order activates the plan. Repeating the same reference changes nothing (`200`); a different reference on a paid order, or a voided order, is `409` |
 | POST | `/accounts/{account}/orders/adjustments` | `{ reason, voids_order_id }` or `{ reason, net_minor }` | Void an order (an adjustment of the opposite amount), or add a correction with VAT on top. A second void of the same order is `409` |
 
+## AI credits (spec 035)
+
+| Method | Path | Body / query | Purpose |
+| --- | --- | --- | --- |
+| GET | `/credits/accounts` | `max_balance`, `per_page` | Accounts by credit balance, lowest first: `{ account_id, name, subscription_state, balance, overdraft }` |
+| GET | `/accounts/{account}/credits` | | The account's balance, as the hotel `GET /api/credits` shows it, for every hotel |
+| GET | `/accounts/{account}/credits/entries` | `kind`, `per_page` (max 100) | The full ledger, newest first, adding `rate`, `credit_rate_set_id`, `meter_event_id`, `actor_id` to each line |
+| POST | `/accounts/{account}/credits/adjustments` | `{ credits, reason, expires_at? }` | Add (`credits > 0`, a manual grant, 12 months by default) or remove (`credits < 0`) credits. `reason` is required; removing below zero is `422`. Recorded as `billing.credits_adjusted` with the super admin as actor |
+| GET | `/accounts/{account}/credits/reconciliation` | `from`, `to` (at most 92 days) | Meter events against ledger debits per AI action: `metered_quantity`, `expected_credits`, `debited_credits`, `mismatches`; a `mismatches` list (`meter_without_debit`, `amount_mismatch`, `unpriced`, capped at 500 with `truncated`); provider calls per capability from the AI usage logs (counts only); `balance.matches`, the cached balance against a rebuild from the ledger |
+
+A paid `topup` order (see `mark-paid` above) adds its pack's credits once, valid `validity_months` from payment. Voiding a paid top-up takes back the credits it added that are still unspent. A paid top-up counts as revenue in full in the range it was paid in (`GET /ai-cost` margin).
+
 ## Account list
 
 `GET /accounts` takes `filter[subscription_state]` (`trial`, `active`, `grace`, `billing_suspended`, `cancelled`, `expired`) and `filter[plan_id]`. Each account carries `subscription: { state, plan_code, trial_ends_at, has_custom_terms }`.

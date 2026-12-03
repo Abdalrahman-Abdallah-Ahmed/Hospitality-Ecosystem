@@ -7,6 +7,7 @@ use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
 use App\Enums\MeterFeature;
 use App\Exceptions\AiRefusedException;
+use App\Exceptions\CreditsExhaustedException;
 use App\Exceptions\PendingConfirmationChangedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AiAdvisorChatRequest;
@@ -80,6 +81,10 @@ class AiAdvisorController extends Controller
             return apiResponse('The actions waiting for confirmation have changed. Review them again.', 409, [
                 'pending_confirmation' => null,
             ]);
+        } catch (CreditsExhaustedException $e) {
+            // Out of credits says so, so the owner can buy more (spec 035).
+            // 402 is shared with a read-only account; clients read body.reason.
+            return apiResponse($e->publicMessage(), 402, ['reason' => $e->reason()]);
         } catch (AiRefusedException) {
             // The exception's own message names the account's spend and
             // ceiling — cost of goods. The admin is told only that the

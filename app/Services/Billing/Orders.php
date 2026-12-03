@@ -4,12 +4,14 @@ namespace App\Services\Billing;
 
 use App\Enums\OrderKind;
 use App\Exceptions\DomainRuleException;
+use App\Models\CreditGrant;
 use App\Models\Hotel;
 use App\Models\Order;
 use App\Models\PlanVersion;
 use App\Models\Room;
 use App\Models\Subscription;
 use App\Models\SubscriptionPeriod;
+use App\Models\TopupPack;
 use App\Models\User;
 use App\Support\Billing\Money;
 use Carbon\CarbonInterface;
@@ -26,6 +28,8 @@ use Illuminate\Support\Str;
  */
 class Orders
 {
+    public function __construct(private readonly CreditLedger $ledger) {}
+
     /** A full period at the subscription's terms. */
     public function forPeriod(Subscription $subscription, SubscriptionPeriod $period): Order
     {
@@ -93,6 +97,34 @@ class Orders
         );
     }
 
+    /**
+     * A top-up pack (spec 035): the pack's price, no lines, and a copy of what
+     * was sold, so a later pack edit changes neither the order nor its credits.
+     */
+    public function forTopup(Subscription $subscription, TopupPack $pack, User $by): Order
+    {
+        // A double click or a client retry returns the order already waiting
+        // for payment, rather than a second one.
+        $open = Order::query()
+            ->where('subscription_id', $subscription->id)
+            ->where('kind', OrderKind::TOPUP)
+            ->where('topup_pack_id', $pack->id)
+            ->whereNull('paid_at')
+            ->notVoided()
+            ->where('created_at', '>=', now()->subMinutes(10))
+            ->latest()
+            ->first();
+
+        return $open ?? $this->build(
+            $subscription, OrderKind::TOPUP, now(), now(), [],
+            'topup:'.Str::uuid7(), by: $by, currency: $pack->currency, net: $pack->price_minor,
+            attributes: [
+                'topup_pack_id' => $pack->id,
+                'topup_terms' => ['name' => $pack->name, 'credits' => $pack->credits, 'validity_months' => $pack->validity_months],
+            ],
+        );
+    }
+
     /** Cancel an order with an adjustment of the opposite amount. */
     public function void(Order $order, string $reason, ?User $by): Order
     {
@@ -100,6 +132,19 @@ class Orders
             throw new DomainRuleException(__('billing.voided'), 409);
         }
 
+        return DB::transaction(function () use ($order, $reason, $by) {
+            // A voided top-up takes back what is left of the credits it added
+            // (spec 035); what was already spent stays spent.
+            if ($order->kind === OrderKind::TOPUP && $grant = CreditGrant::query()->where('idempotency_key', 'topup:'.$order->id)->first()) {
+                $this->ledger->expire($grant, reason: 'order_voided');
+            }
+
+            return $this->voidingAdjustment($order, $reason, $by);
+        });
+    }
+
+    private function voidingAdjustment(Order $order, string $reason, ?User $by): Order
+    {
         return Order::create([
             'hotel_group_id' => $order->hotel_group_id,
             'subscription_id' => $order->subscription_id,
@@ -238,14 +283,16 @@ class Orders
         ?string $periodId = null,
         ?User $by = null,
         ?string $currency = null,
+        ?int $net = null,
+        array $attributes = [],
     ): Order {
         if ($existing = Order::query()->where('idempotency_key', $idempotencyKey)->first()) {
             return $existing;
         }
 
-        return DB::transaction(function () use ($subscription, $kind, $from, $to, $lines, $idempotencyKey, $periodId, $by, $currency) {
+        return DB::transaction(function () use ($subscription, $kind, $from, $to, $lines, $idempotencyKey, $periodId, $by, $currency, $net, $attributes) {
             $rate = (string) config('billing.vat_rate');
-            $net = array_sum(array_column($lines, 'net_minor'));
+            $net ??= array_sum(array_column($lines, 'net_minor'));
             $vat = Money::vat($net, $rate);
 
             $order = Order::create([
@@ -262,6 +309,7 @@ class Orders
                 'total_minor' => $net + $vat,
                 'idempotency_key' => $idempotencyKey,
                 'created_by' => $by?->id,
+                ...$attributes,
             ]);
 
             $order->lines()->createMany($lines);

@@ -11,6 +11,7 @@ use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
 use App\Enums\SenderType;
 use App\Exceptions\AiRefusedException;
+use App\Exceptions\CreditsExhaustedException;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -19,6 +20,7 @@ use App\Models\WhatsAppInboundMessage;
 use App\Services\Ai\AdvisorTurn;
 use App\Services\GuestContactPreferenceService;
 use App\Services\GuestContactService;
+use App\Services\GuestRequestService;
 use App\Services\Metering\MeteringService;
 use App\Services\Pitching\PitchCoordinator;
 use App\Services\WhatsAppMessageService;
@@ -148,8 +150,9 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         if ($inbound->reply_text === null) {
             $reply = $this->replyFor($inbound, $whatsApp, $metering);
 
-            // A suspended hotel's sender was told in the last 24 hours. The
-            // message stays stored, with no reply.
+            // A suspended hotel's sender, or a guest of an account with no
+            // credits, was told in the last 24 hours. The message stays
+            // stored, with no reply.
             if ($reply === null) {
                 $inbound->update(['status' => InboundMessageStatus::THROTTLED]);
 
@@ -162,6 +165,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         $whatsApp->send($this->phoneNumber, $inbound->reply_text);
 
         $this->rememberSuspendedReply($inbound->reply_text);
+        $this->rememberCreditsReply($inbound->reply_text);
 
         $inbound->update(['status' => InboundMessageStatus::REPLIED, 'replied_at' => now()]);
 
@@ -285,6 +289,47 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         return 'suspended-reply:'.$subjectId.':'.$this->phoneNumber;
     }
 
+    /**
+     * The account has no AI credits (spec 035, FR-019). A guest is never left
+     * silent: every message is escalated to staff (one open escalation per
+     * guest, later messages added to it), and the guest gets a fixed reply at
+     * most once per 24 hours, with no AI call. Staff on the WhatsApp advisor
+     * are told why it stopped.
+     */
+    private function creditsExhaustedReply(): ?string
+    {
+        if (! $this->sender instanceof Guest) {
+            return __('billing.credits_exhausted');
+        }
+
+        if ($this->hotel) {
+            app(GuestRequestService::class)->escalate(
+                $this->sender,
+                $this->hotel,
+                $this->reservation,
+                'The account is out of AI credits, so the concierge could not answer. The guest wrote: '.$this->messageText,
+            );
+        }
+
+        if (Cache::has($this->creditsReplyKey())) {
+            return null;
+        }
+
+        return __('billing.credits_exhausted_guest_reply', [], $this->sender->preferred_language === 'ar' ? 'ar' : 'en');
+    }
+
+    private function rememberCreditsReply(string $reply): void
+    {
+        if (in_array($reply, [__('billing.credits_exhausted_guest_reply', [], 'en'), __('billing.credits_exhausted_guest_reply', [], 'ar')], true)) {
+            Cache::put($this->creditsReplyKey(), 1, (int) config('billing.credits_guest_reply_seconds'));
+        }
+    }
+
+    private function creditsReplyKey(): string
+    {
+        return 'credits-reply:'.($this->hotel?->id ?? 'none').':'.$this->phoneNumber;
+    }
+
     private function replyFor(WhatsAppInboundMessage $inbound, WhatsAppMessageService $whatsApp, MeteringService $metering): ?string
     {
         if ($this->senderType === SenderType::ADMIN && ! $this->devicePaired) {
@@ -316,6 +361,8 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
 
         try {
             [$reply, $pitchTurn] = $this->generate($whatsApp);
+        } catch (CreditsExhaustedException) {
+            return $this->creditsExhaustedReply();
         } catch (AiRefusedException) {
             return self::UNAVAILABLE_REPLY;
         } catch (Throwable $e) {

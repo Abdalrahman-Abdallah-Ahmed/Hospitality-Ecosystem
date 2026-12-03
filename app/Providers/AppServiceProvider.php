@@ -3,12 +3,14 @@
 namespace App\Providers;
 
 use App\Listeners\RecordAiUsage;
+use App\Models\Hotel;
 use App\Models\HotelPolicy;
 use App\Models\KnowledgeBaseArticle;
 use App\Models\PitchDecision;
 use App\Models\ProactiveMessage;
 use App\Models\RecommendationOutcome;
 use App\Models\WhatsAppDevice;
+use App\Observers\HotelCreditObserver;
 use App\Observers\HotelPolicyObserver;
 use App\Observers\KnowledgeBaseArticleObserver;
 use App\Observers\PitchDecisionObserver;
@@ -69,6 +71,9 @@ class AppServiceProvider extends ServiceProvider
         PitchDecision::observe(PitchDecisionObserver::class);
         RecommendationOutcome::observe(RecommendationOutcomeObserver::class);
         ProactiveMessage::observe(ProactiveMessageObserver::class);
+
+        // Each hotel's onboarding credit allowance (spec 035).
+        Hotel::observe(HotelCreditObserver::class);
 
         // The conversation model is the laravel/ai package's, so policy
         // discovery cannot find ours by name (SPEC-082).

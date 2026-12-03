@@ -12,7 +12,6 @@ use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
 use App\Enums\StayStatus;
 use App\Exceptions\AiRefusedException;
-use App\Exceptions\SubscriptionInactiveException;
 use App\Jobs\Concerns\SkipsWhenHotelSuspended;
 use App\Models\Guest;
 use App\Models\GuestMemory;
@@ -136,9 +135,7 @@ class ExtractGuestMemoriesJob implements HasHotel, ShouldQueue
                 },
             );
         } catch (AiRefusedException $e) {
-            $this->stopped($extraction, $e instanceof SubscriptionInactiveException
-                ? GuestMemoryExtractionStatus::SKIPPED_SUBSCRIPTION_INACTIVE
-                : GuestMemoryExtractionStatus::SKIPPED_SPEND_CEILING, $e->reason(), $runId);
+            $this->stopped($extraction, GuestMemoryExtractionStatus::skippedFor($e), $e->reason(), $runId);
 
             return;
         } catch (Throwable $e) {

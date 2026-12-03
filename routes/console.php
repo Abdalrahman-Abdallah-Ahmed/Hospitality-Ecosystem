@@ -2,6 +2,7 @@
 
 use App\Jobs\AiCost\FlagAiCostOverrunsJob;
 use App\Jobs\Billing\AdvanceSubscriptionsJob;
+use App\Jobs\Billing\ExpireCreditGrantsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
@@ -60,6 +61,10 @@ Schedule::job(new EvaluateProactiveTriggersJob)->everyFifteenMinutes()->withoutO
 // Subscriptions (spec 034): trial reminders, expiry and renewal, catching up on
 // missed runs. Every step is idempotent, so a double run changes nothing.
 Schedule::job(new AdvanceSubscriptionsJob)->everyFifteenMinutes()->withoutOverlapping();
+
+// AI credits (spec 035): what is left of a grant past its expiry expires. Each
+// grant expires once, so a double run changes nothing.
+Schedule::job(new ExpireCreditGrantsJob)->everyFifteenMinutes()->withoutOverlapping();
 
 // Alerts when a lane's oldest job has waited past its limit (spec 017 FR-028).
 // A scheduler command, not a queued job, so a stuck lane cannot hide itself.

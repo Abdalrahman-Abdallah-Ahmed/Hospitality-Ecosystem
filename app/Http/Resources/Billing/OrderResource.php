@@ -37,6 +37,7 @@ class OrderResource extends JsonResource
             'total_minor' => $this->total_minor,
             'paid_at' => $this->paid_at?->toIso8601String(),
             'voids_order_id' => $this->voids_order_id,
+            'topup' => $this->topup_terms,
             'reason' => $this->reason,
             'created_at' => $this->created_at->toIso8601String(),
         ];

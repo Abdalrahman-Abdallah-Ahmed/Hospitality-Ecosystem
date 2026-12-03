@@ -19,4 +19,17 @@ trait ResolvesSubscription
 
         return $subscription;
     }
+
+    /**
+     * The hotels whose per-hotel figures the caller may see (spec 035): null
+     * for the owner, who reaches every hotel of the account.
+     *
+     * @return array<int, string>|null
+     */
+    protected function hotelReachOf(Request $request): ?array
+    {
+        $user = $request->user();
+
+        return $user->isOwner() ? null : ($user->accessibleHotelIds() ?? []);
+    }
 }

@@ -12,7 +12,6 @@ use App\Enums\KnowledgeDocumentStatus;
 use App\Enums\MeterFeature;
 use App\Enums\QueueLane;
 use App\Exceptions\AiRefusedException;
-use App\Exceptions\SubscriptionInactiveException;
 use App\Jobs\Middleware\SkipIfHotelSuspended;
 use App\Models\KnowledgeDocument;
 use App\Models\KnowledgeIndexRebuild;
@@ -203,9 +202,7 @@ class IndexKnowledgeDocumentJob implements HasHotel, ShouldQueue
         } catch (AiRefusedException $e) {
             // The stored error is shown to admins: the amounts stay in the log.
             report($e);
-            $this->failPermanently($document, $e instanceof SubscriptionInactiveException
-                ? KnowledgeDocumentFailure::SUBSCRIPTION_INACTIVE
-                : KnowledgeDocumentFailure::USAGE_LIMIT_REACHED, $e->publicMessage(), false);
+            $this->failPermanently($document, KnowledgeDocumentFailure::forRefusal($e), $e->publicMessage(), false);
 
             return;
         } catch (UniqueConstraintViolationException $e) {

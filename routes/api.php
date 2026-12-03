@@ -12,8 +12,11 @@ use App\Http\Controllers\AiPlatform\AiInsightsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterUserController;
+use App\Http\Controllers\Billing\CreditController;
+use App\Http\Controllers\Billing\CreditEntryController;
 use App\Http\Controllers\Billing\OrderController as BillingOrderController;
 use App\Http\Controllers\Billing\SubscriptionController;
+use App\Http\Controllers\Billing\TopupController;
 use App\Http\Controllers\Concierge\ConversationController;
 use App\Http\Controllers\Concierge\GuestContactPreferenceController;
 use App\Http\Controllers\Concierge\GuestController;
@@ -25,6 +28,7 @@ use App\Http\Controllers\Core\HistoryController;
 use App\Http\Controllers\Core\HotelController;
 use App\Http\Controllers\Core\HotelPolicyController;
 use App\Http\Controllers\Core\HotelSetupController;
+use App\Http\Controllers\Core\NotificationController;
 use App\Http\Controllers\Core\PermissionController;
 use App\Http\Controllers\Core\StaffRoleController;
 use App\Http\Controllers\Core\UserController;
@@ -110,6 +114,20 @@ Route::middleware('api.key')->group(function () {
         Route::post('/subscription/resume', [SubscriptionController::class, 'resume'])->middleware('not_impersonating');
         Route::get('/subscription/orders', [BillingOrderController::class, 'index']);
         Route::get('/subscription/orders/{order}', [BillingOrderController::class, 'show']);
+
+        // AI credits (spec 035). Admins see the balance; only the owner buys top-ups.
+        Route::get('/credits', [CreditController::class, 'show']);
+        Route::get('/credits/entries', [CreditEntryController::class, 'index']);
+        Route::get('/credits/usage', [CreditController::class, 'usage']);
+        Route::get('/topup-packs', [TopupController::class, 'packs']);
+        Route::post('/subscription/topups', [TopupController::class, 'store'])->middleware('not_impersonating');
+
+        // The signed-in user's own in-app notifications (spec 035). Marking read
+        // works for a read-only account and is refused to a support session,
+        // which must not clear them.
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
+        Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
 
         // List exports (spec 021). Each sits above its resource routes so
         // `export` is never bound as a record id.

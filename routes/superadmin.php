@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Superadmin\AccountController;
+use App\Http\Controllers\Superadmin\AccountCreditController;
 use App\Http\Controllers\Superadmin\AccountSubscriptionController;
 use App\Http\Controllers\Superadmin\AiCostController;
 use App\Http\Controllers\Superadmin\BillingCatalogueController;
@@ -149,3 +150,11 @@ Route::put('/accounts/{account}/subscription/trial-hotel-limit', [AccountSubscri
 Route::get('/accounts/{account}/orders', [SuperadminOrderController::class, 'index']);
 Route::post('/accounts/{account}/orders/adjustments', [SuperadminOrderController::class, 'adjust']);
 Route::post('/orders/{order}/mark-paid', [SuperadminOrderController::class, 'markPaid']);
+
+// AI credits (spec 035): any account's ledger, manual adjustments, and the
+// check of the ledger against what was metered.
+Route::get('/credits/accounts', [AccountCreditController::class, 'accounts']);
+Route::get('/accounts/{account}/credits', [AccountCreditController::class, 'show']);
+Route::get('/accounts/{account}/credits/entries', [AccountCreditController::class, 'entries']);
+Route::post('/accounts/{account}/credits/adjustments', [AccountCreditController::class, 'adjust']);
+Route::get('/accounts/{account}/credits/reconciliation', [AccountCreditController::class, 'reconciliation']);

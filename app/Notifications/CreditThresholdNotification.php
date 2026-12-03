@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Enums\QueueLane;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+/**
+ * An account has used 80 % of its period's AI credits, or has none left
+ * (spec 035, FR-024). Sent by mail and kept in the user's in-app list; each
+ * channel is its own queued job, so a mail failure never loses the in-app one.
+ * English only (plan, Complexity Tracking).
+ */
+class CreditThresholdNotification extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(
+        public int $threshold,
+        public int $balance,
+        public string $accountId,
+    ) {
+        $this->onQueue(QueueLane::DEFAULT->value);
+        $this->afterCommit();
+    }
+
+    /** @return array<int, string> */
+    public function via(object $notifiable): array
+    {
+        return ['mail', 'database'];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject($this->title())
+            ->greeting("Hello, {$notifiable->name}.")
+            ->line($this->body());
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(object $notifiable): array
+    {
+        return [
+            'title' => $this->title(),
+            'body' => $this->body(),
+            'threshold' => $this->threshold,
+            'balance' => $this->balance,
+            'account_id' => $this->accountId,
+        ];
+    }
+
+    public function databaseType(object $notifiable): string
+    {
+        return 'credits.threshold';
+    }
+
+    private function title(): string
+    {
+        return __("billing.credits_threshold_{$this->threshold}_title");
+    }
+
+    private function body(): string
+    {
+        return __("billing.credits_threshold_{$this->threshold}_body");
+    }
+}

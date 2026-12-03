@@ -15,6 +15,7 @@ use App\Models\Hotel;
 use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
 use App\Models\Stay;
+use App\Services\Billing\CreditBalances;
 use App\Services\Pitching\PitchEligibilityService;
 use App\Support\PhoneNumber;
 use App\Support\Pitching\GateReport;
@@ -35,6 +36,7 @@ class ProactiveGuardrails
 {
     public function __construct(
         private readonly PitchEligibilityService $eligibility,
+        private readonly CreditBalances $credits,
     ) {}
 
     public function check(ProactiveMessage $message, CarbonInterface $now): GuardrailResult
@@ -57,6 +59,13 @@ class ProactiveGuardrails
 
         if ($guest->isProactiveOptedOut()) {
             return GuardrailResult::skip(ProactiveSkipReason::OPTED_OUT);
+        }
+
+        // A hotel-started message is paid from credits (D23); with none left it
+        // is not sent (spec 035). It makes no AI call, so the AI entry point
+        // never sees it.
+        if ($hotel->hotel_group_id && $this->credits->available($hotel->hotel_group_id) <= 0) {
+            return GuardrailResult::skip(ProactiveSkipReason::CREDITS_EXHAUSTED);
         }
 
         $phone = PhoneNumber::digits($guest->phone_number);

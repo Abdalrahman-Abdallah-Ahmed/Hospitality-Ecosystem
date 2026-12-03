@@ -17,7 +17,8 @@ use Carbon\CarbonInterface;
  * time, then converted to USD with the rate in effect when its service began.
  *
  * A first-period order counts only once paid: until then it is a choice, and
- * its service dates are provisional. Adjustments and voided orders count for
+ * its service dates are provisional. A top-up (spec 035) counts in full, once
+ * paid, in the range its payment falls in. Adjustments and voided orders count for
  * nothing. Amounts are kept per currency, never added across currencies.
  *
  * Revenue only. Cost stays in AiCostReport, and the two meet in the super
@@ -36,14 +37,24 @@ class SubscriptionRevenue
     {
         $orders = Order::query()
             ->where('hotel_group_id', $account->id)
-            ->where('kind', '!=', OrderKind::ADJUSTMENT)
+            ->whereNotIn('kind', [OrderKind::ADJUSTMENT, OrderKind::TOPUP])
             ->where(fn ($paid) => $paid->where('kind', '!=', OrderKind::FIRST_PERIOD)->orWhereNotNull('paid_at'))
             ->notVoided()
             ->where('service_from', '<', $to)
             ->where('service_to', '>', $from)
             ->get();
 
-        if ($orders->isEmpty()) {
+        // A top-up is a one-off purchase with no service period (spec 035): it
+        // counts in full, once paid, in the range it was paid in.
+        $topups = Order::query()
+            ->where('hotel_group_id', $account->id)
+            ->where('kind', OrderKind::TOPUP)
+            ->notVoided()
+            ->where('paid_at', '>=', $from)
+            ->where('paid_at', '<', $to)
+            ->get();
+
+        if ($orders->isEmpty() && $topups->isEmpty()) {
             return $this->none('No order covers this range, so there is no revenue to compare cost with.');
         }
 
@@ -52,13 +63,19 @@ class SubscriptionRevenue
         $rates = [];
         $rate = null;
 
-        foreach ($orders as $order) {
-            $overlap = max(0, $order->service_from->max($from)->diffInSeconds($order->service_to->min($to), false));
-            $length = max(1, $order->service_from->diffInSeconds($order->service_to, true));
-            $share = BigRational::of($order->net_minor)->multipliedBy((int) $overlap)->dividedBy((int) $length);
+        foreach ($orders->concat($topups) as $order) {
+            if ($order->kind === OrderKind::TOPUP) {
+                $share = BigRational::of($order->net_minor);
+                $rateDate = $order->paid_at;
+            } else {
+                $overlap = max(0, $order->service_from->max($from)->diffInSeconds($order->service_to->min($to), false));
+                $length = max(1, $order->service_from->diffInSeconds($order->service_to, true));
+                $share = BigRational::of($order->net_minor)->multipliedBy((int) $overlap)->dividedBy((int) $length);
+                $rateDate = $order->service_from;
+            }
 
-            $key = $order->currency.$order->service_from->toDateString();
-            $rate = $rates[$key] ??= ExchangeRate::forDate($order->currency, $order->service_from);
+            $key = $order->currency.$rateDate->toDateString();
+            $rate = $rates[$key] ??= ExchangeRate::forDate($order->currency, $rateDate);
 
             if (! $rate) {
                 return $this->none("No exchange rate for {$order->currency}.");

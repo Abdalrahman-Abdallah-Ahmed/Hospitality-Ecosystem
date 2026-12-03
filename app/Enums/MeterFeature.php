@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+use App\Models\CreditRateSet;
 use Carbon\CarbonImmutable;
 
 /**
@@ -168,6 +169,28 @@ enum MeterFeature: string
             // The day this feature started being measured; events before it
             // were never recorded.
             self::GUEST_MEMORY_EXTRACTIONS => CarbonImmutable::parse('2026-10-11'),
+            default => null,
+        };
+    }
+
+    /**
+     * Knowledge processing: what a hotel's onboarding allowance pays for (D27).
+     */
+    public function isKnowledgeWork(): bool
+    {
+        return $this === self::EMBEDDINGS_GENERATED || $this === self::KNOWLEDGE_PAGES_READ;
+    }
+
+    /**
+     * The credit-rate key an event of this feature is debited at (spec 035),
+     * or null when it costs no credits. Every cost driver is priced under its
+     * own code; a proactive message is a hotel-started WhatsApp send (D23).
+     */
+    public function creditRateKey(): ?string
+    {
+        return match (true) {
+            $this->category() === 'cost_driver' => $this->value,
+            $this === self::PROACTIVE_MESSAGES_SENT => CreditRateSet::WHATSAPP_OUTBOUND,
             default => null,
         };
     }

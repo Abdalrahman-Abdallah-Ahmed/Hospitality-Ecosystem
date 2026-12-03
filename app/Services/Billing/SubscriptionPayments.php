@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\CreditGrantSource;
 use App\Enums\OrderKind;
 use App\Exceptions\DomainRuleException;
 use App\Models\Order;
@@ -19,7 +20,10 @@ use Illuminate\Support\Facades\DB;
  */
 class SubscriptionPayments
 {
-    public function __construct(private readonly Subscriptions $subscriptions) {}
+    public function __construct(
+        private readonly Subscriptions $subscriptions,
+        private readonly CreditLedger $ledger,
+    ) {}
 
     public function confirmPaid(Order $order, string $reference): Order
     {
@@ -45,6 +49,19 @@ class SubscriptionPayments
 
             if ($order->kind === OrderKind::FIRST_PERIOD && $subscription->pending_order_id === $order->id) {
                 $this->subscriptions->activate($subscription, $order->paid_at);
+            }
+
+            // A paid top-up adds its credits, once (spec 035, FR-026).
+            if ($order->kind === OrderKind::TOPUP) {
+                $this->ledger->grant(
+                    $order->hotel_group_id,
+                    CreditGrantSource::TOPUP,
+                    (int) $order->topup_terms['credits'],
+                    $order->paid_at->copy()->addMonths((int) $order->topup_terms['validity_months']),
+                    'topup:'.$order->id,
+                    origin: $order,
+                    at: $order->paid_at,
+                );
             }
 
             return $order;

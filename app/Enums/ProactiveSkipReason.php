@@ -29,6 +29,7 @@ enum ProactiveSkipReason: string
     case MISSING_DATA = 'missing_data';
     case EXPIRED = 'expired';                                       // past valid_until
     case SEND_FAILED = 'send_failed';
+    case CREDITS_EXHAUSTED = 'credits_exhausted';                   // the account has no AI credits (spec 035)
 
     case QUIET_HOURS = 'quiet_hours';
     case DAILY_CAP = 'daily_cap';

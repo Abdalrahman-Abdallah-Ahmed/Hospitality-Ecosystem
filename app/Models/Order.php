@@ -30,7 +30,7 @@ class Order extends Model
     protected $fillable = [
         'hotel_group_id', 'subscription_id', 'subscription_period_id', 'kind', 'service_from', 'service_to',
         'currency', 'net_minor', 'vat_rate', 'vat_minor', 'total_minor', 'idempotency_key', 'voids_order_id',
-        'reason', 'created_by',
+        'reason', 'created_by', 'topup_pack_id', 'topup_terms',
     ];
 
     protected $casts = [
@@ -41,6 +41,7 @@ class Order extends Model
         'vat_minor' => 'integer',
         'total_minor' => 'integer',
         'paid_at' => 'datetime',
+        'topup_terms' => 'array',
     ];
 
     protected function writableWhenFrozen(): array
@@ -56,6 +57,11 @@ class Order extends Model
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);
+    }
+
+    public function topupPack(): BelongsTo
+    {
+        return $this->belongsTo(TopupPack::class);
     }
 
     /** Whether an adjustment voided this order. */

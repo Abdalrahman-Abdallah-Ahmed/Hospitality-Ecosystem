@@ -3,9 +3,13 @@
 namespace Database\Seeders;
 
 use App\Enums\MeterFeature;
+use App\Enums\PlanStatus;
 use App\Models\CreditRateSet;
+use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\Plan;
+use App\Models\TopupPack;
+use App\Services\Billing\CreditLedger;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Subscriptions;
 use Illuminate\Database\Seeder;
@@ -19,11 +23,17 @@ use Illuminate\Database\Seeder;
  */
 class BillingSeeder extends Seeder
 {
-    public function run(Subscriptions $subscriptions, PlanCatalogue $catalogue): void
+    public function run(Subscriptions $subscriptions, PlanCatalogue $catalogue, CreditLedger $ledger): void
     {
+        // startTrial() fires TrialStarted, an event rather than a model event, so
+        // the credit ledger grants the trial even here (spec 035).
         HotelGroup::query()->whereDoesntHave('subscription')->each(
             fn (HotelGroup $account) => $subscriptions->startTrial($account),
         );
+
+        // The hotel hook that grants each hotel's onboarding allowance is a model
+        // event, so seeded hotels get theirs here (spec 035, D27).
+        Hotel::query()->each(fn (Hotel $hotel) => $ledger->grantOnboarding($hotel));
 
         if (! app()->environment('local', 'testing') && ! config('seeding.demo')) {
             return;
@@ -63,5 +73,14 @@ class BillingSeeder extends Seeder
 
             $catalogue->publishVersion($plan->versions()->first());
         }
+
+        TopupPack::create([
+            'name' => '1,000 credits',
+            'credits' => 1000,
+            'price_minor' => 50_000,
+            'currency' => 'EGP',
+            'validity_months' => 12,
+            'status' => PlanStatus::PUBLISHED,
+        ]);
     }
 }

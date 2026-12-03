@@ -2,6 +2,10 @@
 
 namespace App\Enums;
 
+use App\Exceptions\AiRefusedException;
+use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\SubscriptionInactiveException;
+
 /**
  * Why a knowledge document could not be indexed. Stored as a code rather than
  * as text so the reason staff see can be translated and reworded freely.
@@ -19,6 +23,7 @@ enum KnowledgeDocumentFailure: string
     case FILE_MISSING = 'file_missing';
     case USAGE_LIMIT_REACHED = 'usage_limit_reached';
     case SUBSCRIPTION_INACTIVE = 'subscription_inactive';
+    case CREDITS_EXHAUSTED = 'credits_exhausted';
     case EXTRACTION_UNAVAILABLE = 'extraction_unavailable';
     case EMBEDDING_UNAVAILABLE = 'embedding_unavailable';
 
@@ -30,6 +35,16 @@ enum KnowledgeDocumentFailure: string
     public function isPermanent(): bool
     {
         return ! in_array($this, [self::EXTRACTION_UNAVAILABLE, self::EMBEDDING_UNAVAILABLE], true);
+    }
+
+    /** Why an AI refusal stopped indexing; the spend ceiling shows as the usage limit. */
+    public static function forRefusal(AiRefusedException $refusal): self
+    {
+        return match (true) {
+            $refusal instanceof SubscriptionInactiveException => self::SUBSCRIPTION_INACTIVE,
+            $refusal instanceof CreditsExhaustedException => self::CREDITS_EXHAUSTED,
+            default => self::USAGE_LIMIT_REACHED,
+        };
     }
 
     public function message(?string $locale = null): string

@@ -11,6 +11,7 @@ use App\Models\MeterEvent;
 use App\Models\Room;
 use App\Models\Stay;
 use App\Models\User;
+use App\Services\Billing\CreditLedger;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -113,6 +114,7 @@ class MeteringService
                 ]);
 
                 $this->bumpCounter($account->getKey(), $feature->value, $periodStart, $quantity);
+                $this->debit($event);
 
                 return $event;
             });
@@ -126,6 +128,18 @@ class MeteringService
 
             throw $e;
         }
+    }
+
+    /**
+     * Debit the event's credits (spec 035, R1), in a savepoint inside the
+     * event's transaction. Every cost-driver meter is debited here, so a new
+     * one costs credits with no change at its call site. A failed debit is
+     * reported and never loses the event; reconciliation shows the gap.
+     */
+    private function debit(MeterEvent $event): void
+    {
+        $ledger = app(CreditLedger::class);
+        $ledger->safely(fn () => $ledger->debitFor($event));
     }
 
     /**

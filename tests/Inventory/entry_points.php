@@ -97,12 +97,17 @@ return [
         'POST api/subscription/cancel' => ['covered_by' => 'cancels to the period end and clears a scheduled change (US6-1)'],
         'POST api/subscription/resume' => ['covered_by' => 'resumes before the period ends (US6-2)'],
         'DELETE api/subscription/scheduled-change' => ['covered_by' => 'cancels a scheduled change (US4-3)'],
+        // AI credits (spec 035): account-level, or the caller's own notifications.
+        'POST api/subscription/topups' => ['covered_by' => 'orders a top-up for the owner and grants it once paid (US6-1, US6-2)'],
+        'POST api/notifications/read-all' => ['covered_by' => 'marks only the caller\'s own notifications read'],
+        'POST api/notifications/{notification}/read' => ['covered_by' => 'never finds another user\'s notification'],
     ],
     // 'hotel': runs inside TenantContext::runForHotel (checked by JobTenantIsolationTest).
     // 'cross_hotel': deliberately crosses hotels; the reason says why.
     // 'none': reads and writes no tenant records.
     'jobs' => [
         'App\\Jobs\\Billing\\AdvanceSubscriptionsJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level subscription lifecycle: reminders, expiry and renewal (spec 034)'],
+        'App\\Jobs\\Billing\\ExpireCreditGrantsJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level AI credit ledger: expires grants past their expiry (spec 035)'],
         'App\\Jobs\\CreateAiInsightsJob' => ['scope' => 'hotel'],
         'App\\Jobs\\EvaluateProactiveTriggersJob' => ['scope' => 'hotel'],
         'App\\Jobs\\ExpireRecommendationsJob' => ['scope' => 'hotel'],
@@ -129,6 +134,7 @@ return [
     // or a command that reads no tenant data.
     'scheduled' => [
         'App\\Jobs\\Billing\\AdvanceSubscriptionsJob',
+        'App\\Jobs\\Billing\\ExpireCreditGrantsJob',
         'App\\Jobs\\AiCost\\FlagAiCostOverrunsJob',
         'App\\Jobs\\EvaluateProactiveTriggersJob',
         'App\\Jobs\\ExpireRecommendationsJob',
@@ -160,6 +166,9 @@ return [
             'GET api/voucher-templates/fields' => 'The voucher field enum, a fixed list',
             'GET api/user' => 'The caller\'s own user record',
             'GET api/subscription' => 'The caller\'s account subscription: one record (spec 034)',
+            'GET api/credits' => 'The account\'s credit balance: one record and its spendable grants (spec 035)',
+            'GET api/credits/usage' => 'Fixed-shape credit usage report: one row per AI action and per hotel (spec 035)',
+            'GET api/topup-packs' => 'The published top-up packs: a short catalogue a super admin keeps (spec 035)',
             'GET api/whatsapp-device' => 'The caller\'s own device: one record at most',
             'GET api/housekeeping/board' => 'One row per room of the hotel: bounded by its room count',
             'GET api/stays/arrivals' => 'One day\'s front-desk list: bounded by the hotel\'s rooms; overdue arrivals are cleared by no-show',

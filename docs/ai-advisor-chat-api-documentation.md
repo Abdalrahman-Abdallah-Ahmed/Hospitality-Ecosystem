@@ -211,6 +211,7 @@ Every AI write is in the audit trail as `actor_kind: ai_agent` with the admin as
 | `409` | `pending_ids` do not match what waits | `"The actions waiting for confirmation have changed. Review them again."`, `body.pending_confirmation` |
 | `422` | `decision` with nothing waiting | `"There is nothing waiting for confirmation."` |
 | `422` | Validation (missing `message` and `decision`, etc.) | Laravel's default shape: `{"message": "...", "errors": {...}}` |
+| `402` | **New (spec 035).** The account has no AI credits left, so the assistant was not called | `{"message": "Your account is out of AI credits. The owner can buy a top-up or change plan.", "code": 402, "body": {"reason": "credits_exhausted"}}`. `402` also means a read-only account (`subscription_inactive`): branch on `body.reason`. Send the owner to the credits screen |
 | `503` | **New.** The account has reached its daily AI usage limit, so the assistant was not called | `{"message": "The AI assistant is temporarily unavailable. Try again later.", "code": 503, "body": null}`. The amounts never appear. Show `message` inline, keep the conversation open and allow a retry; nothing was metered |
 
 ## Example cURL Requests

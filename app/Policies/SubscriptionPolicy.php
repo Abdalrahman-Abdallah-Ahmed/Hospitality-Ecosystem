@@ -37,6 +37,16 @@ class SubscriptionPolicy
             ->exists();
     }
 
+    /**
+     * Credits (spec 035): any admin of the account sees the balance; what
+     * they see per hotel is limited to the hotels they reach (clarification
+     * 2026-12-02), so partial reach is enough here.
+     */
+    public function viewCredits(User $user, Subscription $subscription): bool
+    {
+        return $this->inAccount($user, $subscription) && ($user->isOwner() || $user->isAdmin());
+    }
+
     public function change(User $user, Subscription $subscription): bool
     {
         return $user->isOwner() && $this->inAccount($user, $subscription);

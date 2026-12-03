@@ -125,7 +125,16 @@ subscription is read-only (an unpaid, expired trial). A write route that must ke
 working then opts out with `withoutMiddleware('subscription_active')` and is listed
 in `SubscriptionRouteInventoryTest`, which fails by name otherwise. AI is stopped for
 the same accounts in `AiCostContext::for()`: every AI caller catches
-`AiRefusedException`, the parent of the spend-ceiling and subscription refusals.
+`AiRefusedException`, the parent of the spend-ceiling, subscription and
+credits refusals.
+
+AI credits (spec 035): every cost-driver meter event is debited inside
+`MeteringService::record()`, at the rate `MeterFeature::creditRateKey()` names, so a
+new metered AI feature costs credits with no change at its call site. The 0-credit
+check is in `AiCostContext::for()` (outermost context only) and, for hotel-started
+WhatsApp sends, in `ProactiveGuardrails`; `CreditsNeverBlockTest` fails by name if
+anything else reads the balance. Only `App\Services\Billing\CreditLedger` writes the
+credit tables, under the account's balance row lock.
 
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
@@ -160,7 +169,8 @@ or edits a user. A model that is not audited but that a session can write uses
   token, and so does `Core\HotelSetupController` for its wizard bodies (catalog,
   recommendation, preview, apply summary), which are not models; its setup state
   goes through `HotelSetupResource`. Cross-account report endpoints with no model to wrap (`Superadmin\UsageController`,
-  `AiCostController`, `DashboardController`) pass plain arrays and use no Resource,
+  `AiCostController`, `DashboardController`, and `AccountCreditController`'s reconciliation and
+  accounts-by-balance reports) pass plain arrays and use no Resource,
   and `Superadmin\DashboardController` adds cost to the usage section itself, because
   `CostVisibilityTest` keeps cost out of `app/Services/Reports/`.
 - **Other helpers**: `resolveHotel()` (the hotel the request works in; a submitted
@@ -204,7 +214,7 @@ or edits a user. A model that is not audited but that a session can write uses
   | `Recommendations/` | Recommendations, pitching, proactive messages, outcomes |
   | `Knowledge/` | Knowledge base, documents, retrieval |
   | `AiPlatform/` | AI cost, usage metering, admin advisor and its tools, insights |
-  | `Billing/` | Plans, subscriptions, trial, orders, margin revenue |
+  | `Billing/` | Plans, subscriptions, trial, orders, margin revenue, AI credits, top-ups, credit notices |
   | `Finance/` | Transactions |
   | `ImportExport/` | Reservation import, data export |
   | `Superadmin/` | `/api/superadmin` |

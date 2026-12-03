@@ -211,6 +211,7 @@ The text is kept as **segments**, one per page, sheet row range or section, whic
 | `too_many_rows` | More than 20,000 spreadsheet rows | Split the file |
 | `too_large_for_vision` | Too large to send for scanned-page reading (over 14 MB) | Upload a smaller scan |
 | `file_missing` | The stored file is gone | Replace the file |
+| `credits_exhausted` | The account is out of AI credits and the hotel's onboarding allowance is used up (spec 035) | Re-index once credits are added |
 | `usage_limit_reached` | The account's AI usage limit was reached. `error` (admins only) reads "The daily AI usage limit was reached; try again tomorrow." It never states what was spent or the limit; errors stored before 2026-10-11 were rewritten to this text | Re-index later |
 | `extraction_unavailable` / `embedding_unavailable` | Still failing after 3 automatic retries | Re-index later |
 

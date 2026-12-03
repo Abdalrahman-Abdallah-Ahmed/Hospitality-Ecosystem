@@ -121,7 +121,7 @@ Cancel works only on `active`; the account keeps full service until the period e
 }
 ```
 
-`kind` is `first_period`, `period`, `upgrade`, `hotel_added` or `adjustment`. An adjustment with `voids_order_id` cancels that order (its amounts are negative). Room counts and bands are copied when the order is made.
+`kind` is `first_period`, `period`, `upgrade`, `hotel_added`, `adjustment` or `topup` (a top-up pack, spec 035: no lines, and a `topup: { name, credits, validity_months }` object; see [credits-api-documentation.md](credits-api-documentation.md)). An adjustment with `voids_order_id` cancels that order (its amounts are negative). Room counts and bands are copied when the order is made.
 
 ## Read-only accounts
 
