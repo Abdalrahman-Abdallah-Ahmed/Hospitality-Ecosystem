@@ -136,6 +136,18 @@ WhatsApp sends, in `ProactiveGuardrails`; `CreditsNeverBlockTest` fails by name 
 anything else reads the balance. Only `App\Services\Billing\CreditLedger` writes the
 credit tables, under the account's balance row lock.
 
+Payments (spec 036): every payment, whether from the gateway webhook (the owner's checkout)
+or a super admin, goes through `SubscriptionPayments::confirmPaid()`, which writes
+the `payments` row and lifts grace or billing suspension in the same transaction. Only
+`App\Services\Billing\BillingStanding` moves a subscription into or out of `grace` and
+`billing_suspended`; `billing_suspended` is a read-only state like `expired`, and never
+touches the manual `suspended_*` columns. Provider-specific code lives only in a driver
+behind `App\Contracts\Billing\PaymentGateway` (`none` by default, `fake` for tests).
+The owner pays every order by hand on the provider's checkout page: the platform never
+charges on its own and stores no card or provider token.
+`POST /api/billing/webhooks/{provider}` sits outside `api.key` on purpose: the provider's
+signature is its only proof.
+
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
 a token of that user with an `impersonator_id`, so the stack above applies unchanged.
@@ -170,7 +182,7 @@ or edits a user. A model that is not audited but that a session can write uses
   recommendation, preview, apply summary), which are not models; its setup state
   goes through `HotelSetupResource`. Cross-account report endpoints with no model to wrap (`Superadmin\UsageController`,
   `AiCostController`, `DashboardController`, and `AccountCreditController`'s reconciliation and
-  accounts-by-balance reports) pass plain arrays and use no Resource,
+  accounts-by-balance reports, and `BillingOverdueController`) pass plain arrays and use no Resource,
   and `Superadmin\DashboardController` adds cost to the usage section itself, because
   `CostVisibilityTest` keeps cost out of `app/Services/Reports/`.
 - **Other helpers**: `resolveHotel()` (the hotel the request works in; a submitted
@@ -178,7 +190,11 @@ or edits a user. A model that is not audited but that a session can write uses
   `unsetAttributes()` (strip client-supplied `hotel_id` before writing).
 - **Models**: UUID primary keys (`HasUuids`, `$keyType = 'string'`,
   `$incrementing = false`), `SoftDeletes`, explicit `$fillable` and `$casts`,
-  plus `Filterable` where the model is listed by an index endpoint.
+  plus `Filterable` where the model is listed by an index endpoint. Billing
+  records are the exception to `SoftDeletes`: orders, subscriptions, the credit
+  ledger and payments (`Payment`, `PaymentAttempt`, `GatewayEvent`) are
+  evidence and are never deleted, soft or otherwise; a correction is a new row
+  (an adjustment order).
 - **Index endpoints**: `GenericIndexRequest` + `GenericQuery::apply()` give
   filtering, search, sort (`-field` for desc) and pagination. Reuse it.
 - **Queued jobs**: every job picks its lane in its constructor with

@@ -2,21 +2,26 @@
 
 namespace App\Http\Controllers\Superadmin;
 
+use App\Enums\PaymentMethodKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Generic\GenericIndexRequest;
+use App\Http\Requests\Superadmin\Billing\RecordPaymentRequest;
 use App\Http\Resources\Billing\OrderResource;
 use App\Models\HotelGroup;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Services\Billing\Gateway\PaymentDetails;
 use App\Services\Billing\Orders;
 use App\Services\Billing\SubscriptionPayments;
 use App\Support\Audit\EventLogger;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /**
  * Orders across accounts (spec 034): listing an account's, recording a payment
- * by hand until the gateway (SPEC-112) does it, and corrections.
+ * by hand (spec 036: with method, reference and received date), and corrections.
  */
 class OrderController extends Controller
 {
@@ -27,7 +32,7 @@ class OrderController extends Controller
 
     public function index(GenericIndexRequest $request, HotelGroup $account): JsonResponse
     {
-        $query = Order::query()->where('hotel_group_id', $account->id)->with('lines')->latest();
+        $query = Order::query()->where('hotel_group_id', $account->id)->with('lines')->withPaymentState()->latest();
 
         return apiResponse('Orders fetched successfully.', 200, OrderResource::collection(GenericQuery::apply($query, $request)));
     }
@@ -36,9 +41,26 @@ class OrderController extends Controller
     {
         $data = $request->validate(['reference' => ['required', 'string', 'max:255']]);
 
-        $order = $this->payments->confirmPaid($order, $data['reference']);
+        // Kept from spec 034: now a manual payment with method `other` (spec 036).
+        $order = $this->payments->confirmPaid($order, $data['reference'], PaymentDetails::manual(PaymentMethodKind::OTHER, now(), $request->user()));
 
-        return apiResponse('Order marked paid.', 200, OrderResource::make($order->load('lines')));
+        return apiResponse('Order marked paid.', 200, OrderResource::make($order->load(['lines', 'payment'])));
+    }
+
+    /** Record a payment received outside the gateway (spec 036, FR-026). */
+    public function recordPayment(RecordPaymentRequest $request, Order $order): JsonResponse
+    {
+        $data = $request->validated();
+        $existed = Payment::query()->where('order_id', $order->id)->exists();
+
+        $order = $this->payments->confirmPaid($order, $data['reference'], PaymentDetails::manual(
+            PaymentMethodKind::from($data['method']),
+            Carbon::parse($data['received_at']),
+            $request->user(),
+            $data['note'] ?? null,
+        ));
+
+        return apiResponse($existed ? 'Payment already recorded.' : 'Payment recorded.', $existed ? 200 : 201, OrderResource::make($order->load(['lines', 'payment'])));
     }
 
     /** Void an order, or add a correction of a given net amount (FR-024). */

@@ -9,7 +9,6 @@ use App\Models\Order;
 use App\Models\PlanVersion;
 use App\Models\User;
 use App\Services\Billing\PlanCatalogue;
-use App\Services\Billing\SubscriptionPayments;
 use App\Services\Billing\Subscriptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -99,7 +98,7 @@ it('keeps an unpaid choice payable after the trial expires (US2-1c)', function (
     (new AdvanceSubscriptionsJob)->handle(app(Subscriptions::class));
     expect($account->subscription->fresh()->state)->toBe(SubscriptionState::EXPIRED);
 
-    app(SubscriptionPayments::class)->confirmPaid($account->subscription->fresh()->pendingOrder, 'late');
+    blPay($account->subscription->fresh()->pendingOrder, 'late');
 
     expect($account->subscription->fresh()->state)->toBe(SubscriptionState::ACTIVE);
 });

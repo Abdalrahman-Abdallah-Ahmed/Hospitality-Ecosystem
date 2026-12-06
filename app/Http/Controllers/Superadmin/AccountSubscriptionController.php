@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Superadmin\Billing\AssignPlanRequest;
+use App\Http\Requests\Superadmin\Billing\ExtendGraceRequest;
 use App\Http\Requests\Superadmin\Billing\SubscriptionChangeRequest;
 use App\Http\Resources\Superadmin\Billing\SubscriptionResource;
 use App\Models\HotelGroup;
 use App\Models\PlanVersion;
 use App\Models\Subscription;
+use App\Services\Billing\BillingStanding;
 use App\Services\Billing\PlanChanges;
 use App\Services\Billing\Subscriptions;
 use Illuminate\Http\JsonResponse;
@@ -97,6 +99,18 @@ class AccountSubscriptionController extends Controller
         );
 
         return $this->respond('Trial hotel limit updated.', $subscription);
+    }
+
+    /** Give an account in grace more time (spec 036, FR-022). Later only, with a reason. */
+    public function extendGrace(ExtendGraceRequest $request, HotelGroup $account, BillingStanding $standing): JsonResponse
+    {
+        $subscription = $standing->extendGrace(
+            $this->subscriptionOf($account),
+            Carbon::parse($request->validated('ends_at')),
+            $request->validated('reason'),
+        );
+
+        return $this->respond('Grace period extended.', $subscription);
     }
 
     private function subscriptionOf(HotelGroup $account): Subscription

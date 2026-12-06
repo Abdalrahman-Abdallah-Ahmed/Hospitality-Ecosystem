@@ -2,14 +2,10 @@
 
 namespace App\Services\Billing;
 
-use App\Enums\UserRole;
 use App\Models\CreditAlert;
 use App\Models\CreditBalance;
-use App\Models\Hotel;
-use App\Models\User;
 use App\Notifications\CreditThresholdNotification;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
+use App\Support\Billing\AccountRecipients;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -112,26 +108,8 @@ class CreditAlerts
         }
 
         $notification = new CreditThresholdNotification($threshold, $left, $balance->hotel_group_id);
-        $recipients = $this->recipients($balance->hotel_group_id);
+        $recipients = AccountRecipients::for($balance->hotel_group_id);
 
         DB::afterCommit(fn () => Notification::send($recipients, $notification));
-    }
-
-    /**
-     * The account owner and every admin of its hotels (clarification 2026-12-02).
-     *
-     * @return Collection<int, User>
-     */
-    private function recipients(string $accountId): Collection
-    {
-        $hotelIds = Hotel::query()->where('hotel_group_id', $accountId)->pluck('id')->all();
-
-        return User::query()
-            ->where('role', UserRole::ADMIN)
-            ->where(fn (Builder $q) => $q
-                ->attachedToHotel($hotelIds)
-                // The owner of an account with no hotel yet.
-                ->orWhere(fn (Builder $owner) => $owner->where('hotel_group_id', $accountId)->whereNotNull('group_role')))
-            ->get();
     }
 }

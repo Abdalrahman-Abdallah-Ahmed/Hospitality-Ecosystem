@@ -5,7 +5,9 @@ namespace App\Services\Billing;
 use App\Enums\SubscriptionState;
 use App\Events\Billing\SubscriptionExpired;
 use App\Events\Billing\SubscriptionPeriodStarted;
+use App\Events\Billing\SubscriptionResumed;
 use App\Events\Billing\TrialStarted;
+use App\Exceptions\BillingRuleException;
 use App\Exceptions\DomainRuleException;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
@@ -146,7 +148,8 @@ class Subscriptions
         return $this->locked($subscription, function (Subscription $subscription) use ($now) {
             $started = [];
 
-            while ($subscription->state === SubscriptionState::ACTIVE && $subscription->currentPeriod->ends_at->lte($now)) {
+            // Periods keep renewing in grace; a billing suspension pauses them (spec 036).
+            while ($subscription->state->renews() && $subscription->currentPeriod->ends_at->lte($now)) {
                 $this->applyPendingVersion($subscription);
 
                 $start = $subscription->currentPeriod->ends_at;
@@ -162,9 +165,33 @@ class Subscriptions
         });
     }
 
+    /**
+     * Start a new period at $at, anchoring the billing schedule there (spec
+     * 036, FR-019): a billing suspension paused renewal, so the account picks
+     * up from the moment it was restored. The caller holds the row lock.
+     */
+    public function restartPeriod(Subscription $subscription, CarbonInterface $at): SubscriptionPeriod
+    {
+        $this->applyPendingVersion($subscription);
+
+        $subscription->forceFill(['period_anchor_at' => $at])->save();
+        $period = $this->startPeriod($subscription, $at, BillingPeriods::endOf($at, 0));
+
+        $this->audit($subscription, 'renewed', ['period_id' => $period->id, 'restarted' => true]);
+        SubscriptionPeriodStarted::dispatch($subscription, $period);
+
+        return $period;
+    }
+
     public function cancel(Subscription $subscription): Subscription
     {
         return $this->locked($subscription, function (Subscription $subscription) {
+            // In grace the overdue orders come first: a cancelled account's
+            // orders start no grace, so cancelling would escape the debt (spec 036).
+            if ($subscription->state === SubscriptionState::GRACE) {
+                throw new BillingRuleException(__('billing.overdue_orders'), 409, 'overdue_orders', ['overdue' => $subscription->overdueTotals()]);
+            }
+
             if ($subscription->state !== SubscriptionState::ACTIVE) {
                 throw new DomainRuleException(__('billing.not_active'), 422);
             }
@@ -196,6 +223,9 @@ class Subscriptions
             ])->save();
 
             $this->audit($subscription, 'resumed');
+
+            // Spec 036: an order that fell overdue while cancelled starts grace now.
+            SubscriptionResumed::dispatch($subscription);
 
             return $subscription;
         });

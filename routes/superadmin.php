@@ -5,7 +5,9 @@ use App\Http\Controllers\Superadmin\AccountCreditController;
 use App\Http\Controllers\Superadmin\AccountSubscriptionController;
 use App\Http\Controllers\Superadmin\AiCostController;
 use App\Http\Controllers\Superadmin\BillingCatalogueController;
+use App\Http\Controllers\Superadmin\BillingOverdueController;
 use App\Http\Controllers\Superadmin\DashboardController;
+use App\Http\Controllers\Superadmin\GatewayEventController;
 use App\Http\Controllers\Superadmin\GuestMemoryExtractionController;
 use App\Http\Controllers\Superadmin\HotelController;
 use App\Http\Controllers\Superadmin\ImpersonationController;
@@ -13,6 +15,7 @@ use App\Http\Controllers\Superadmin\KnowledgeBaseArticleController;
 use App\Http\Controllers\Superadmin\KnowledgeDocumentController;
 use App\Http\Controllers\Superadmin\KnowledgeRebuildController;
 use App\Http\Controllers\Superadmin\OrderController as SuperadminOrderController;
+use App\Http\Controllers\Superadmin\PaymentController as SuperadminPaymentController;
 use App\Http\Controllers\Superadmin\PlanController;
 use App\Http\Controllers\Superadmin\StaffRoleController;
 use App\Http\Controllers\Superadmin\TeamController;
@@ -122,7 +125,7 @@ Route::get('/dashboard/usage', [DashboardController::class, 'usage']);
 Route::get('/dashboard/activity', [DashboardController::class, 'activity']);
 
 // Platform billing (spec 034): the catalogue, each account subscription and
-// orders, and recording a payment by hand until a gateway does it (SPEC-112).
+// orders, and recording a payment by hand.
 Route::get('/credit-rate-sets', [BillingCatalogueController::class, 'rateSets']);
 Route::post('/credit-rate-sets', [BillingCatalogueController::class, 'storeRateSet']);
 Route::put('/credit-rate-sets/{set}', [BillingCatalogueController::class, 'updateRateSet']);
@@ -150,6 +153,18 @@ Route::put('/accounts/{account}/subscription/trial-hotel-limit', [AccountSubscri
 Route::get('/accounts/{account}/orders', [SuperadminOrderController::class, 'index']);
 Route::post('/accounts/{account}/orders/adjustments', [SuperadminOrderController::class, 'adjust']);
 Route::post('/orders/{order}/mark-paid', [SuperadminOrderController::class, 'markPaid']);
+
+// Payments (spec 036): manual payments, each account's payments, attempts and
+// provider events, the platform list of events and of overdue accounts, and
+// more grace for one account.
+Route::post('/orders/{order}/payments', [SuperadminOrderController::class, 'recordPayment']);
+Route::get('/accounts/{account}/payments', [SuperadminPaymentController::class, 'payments']);
+Route::get('/accounts/{account}/payment-attempts', [SuperadminPaymentController::class, 'attempts']);
+Route::get('/accounts/{account}/gateway-events', [SuperadminPaymentController::class, 'events']);
+Route::post('/accounts/{account}/subscription/extend-grace', [AccountSubscriptionController::class, 'extendGrace']);
+Route::get('/gateway-events', [GatewayEventController::class, 'index']);
+Route::get('/gateway-events/{event}', [GatewayEventController::class, 'show']);
+Route::get('/billing/overdue', BillingOverdueController::class);
 
 // AI credits (spec 035): any account's ledger, manual adjustments, and the
 // check of the ledger against what was metered.

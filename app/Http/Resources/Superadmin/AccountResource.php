@@ -34,6 +34,9 @@ class AccountResource extends JsonResource
                 'plan_code' => $this->subscription->planVersion?->plan->code,
                 'trial_ends_at' => $this->subscription->trial_ends_at,
                 'has_custom_terms' => $this->subscription->has_custom_terms,
+                // Billing standing (spec 036), separate from the manual suspended_* fields above.
+                'grace_ends_at' => $this->subscription->grace_ends_at,
+                'billing_suspended_at' => $this->subscription->billing_suspended_at,
             ] : null),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

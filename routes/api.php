@@ -13,7 +13,10 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterUserController;
 use App\Http\Controllers\Billing\CreditController;
 use App\Http\Controllers\Billing\CreditEntryController;
+use App\Http\Controllers\Billing\GatewayWebhookController;
 use App\Http\Controllers\Billing\OrderController as BillingOrderController;
+use App\Http\Controllers\Billing\OrderPaymentController;
+use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\SubscriptionController;
 use App\Http\Controllers\Billing\TopupController;
 use App\Http\Controllers\Concierge\ConversationController;
@@ -64,6 +67,11 @@ Route::get('/whatsapp', [WhatsAppController::class, 'whatsappVerify']);
 Route::post('/whatsapp', [WhatsAppController::class, 'whatsappWebhook'])
     ->middleware('whatsapp.signature');
 
+// Payment provider webhooks (spec 036). Outside the API key and login on
+// purpose: a provider cannot send our key, so its signature, checked before
+// anything is read, is the only proof. 404 while no provider is configured.
+Route::post('/billing/webhooks/{provider}', GatewayWebhookController::class)->middleware('throttle:120,1');
+
 // Full health check for the deploy and the uptime monitor: its own secret
 // token, outside the API key and login (spec 017 FR-026).
 Route::get('/health', HealthController::class)->middleware('throttle:30,1');
@@ -113,6 +121,11 @@ Route::middleware('api.key')->group(function () {
         Route::post('/subscription/resume', [SubscriptionController::class, 'resume'])->middleware('not_impersonating');
         Route::get('/subscription/orders', [BillingOrderController::class, 'index']);
         Route::get('/subscription/orders/{order}', [BillingOrderController::class, 'show']);
+
+        // Payments (spec 036). The owner pays on the provider's page, also while the
+        // account is read-only, so an unpaid account can always pay its way back.
+        Route::post('/subscription/orders/{order}/pay', [OrderPaymentController::class, 'store'])->middleware('not_impersonating')->withoutMiddleware('subscription_active');
+        Route::get('/subscription/payments', [PaymentController::class, 'index']);
 
         // AI credits (spec 035). Admins see the balance; only the owner buys top-ups.
         Route::get('/credits', [CreditController::class, 'show']);

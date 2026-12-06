@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\SubscriptionState;
 use App\Models\Hotel;
 use App\Models\Subscription;
 use App\Support\Tenancy\TenantContext;
@@ -10,7 +11,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A read-only (expired) account can read but not write (spec 034, R2). Runs
+ * A read-only account (expired, or billing-suspended by spec 036) can read but
+ * not write (spec 034, R2). Runs
  * on the tenant group after not_suspended and before route-model binding, so a
  * refused write learns nothing about whether its record exists.
  *
@@ -32,9 +34,12 @@ class EnsureSubscriptionActive
             ->value('state');
 
         if ($state !== null) {
-            return apiResponse(__('billing.subscription_inactive'), 402, [
-                'reason' => 'subscription_inactive',
-                'state' => $state instanceof \BackedEnum ? $state->value : $state,
+            $state = $state instanceof SubscriptionState ? $state : SubscriptionState::from($state);
+            $reason = $state->readOnlyReason();
+
+            return apiResponse(__("billing.{$reason}"), 402, [
+                'reason' => $reason,
+                'state' => $state->value,
             ]);
         }
 

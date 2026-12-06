@@ -119,13 +119,13 @@ Request: `{ "topup_pack_id": "uuid" }`.
 
 | Case | Result |
 | --- | --- |
-| Owner, subscription `active`, pack published | `201`, body = the order: `kind: "topup"`, `net_minor`, `vat_minor`, `total_minor`, `currency`, `topup: { name, credits, validity_months }`. **No credits yet** |
-| Trial, expired or cancelled subscription | `409`, `body.reason = "subscription_not_active"`: choose a plan first |
+| Owner, subscription `active` or `grace` (spec 036), pack published | `201`, body = the order: `kind: "topup"`, `net_minor`, `vat_minor`, `total_minor`, `currency`, `topup: { name, credits, validity_months }`. **No credits yet** |
+| Trial, expired, cancelled or billing-suspended subscription | `409`, `body.reason = "subscription_not_active"`: choose a plan first |
 | Pack unknown or not published | `422` |
 | The same pack already has an unpaid order from the last 10 minutes (a double click or a retry) | `200`, body = that order; no second order |
 | Not the owner, or impersonating | `403` |
 
-The order appears in `GET /subscription/orders`. Once it is paid (recorded by a super admin until online payment exists), the pack's credits are added, valid `validity_months` from payment.
+The order appears in `GET /subscription/orders`. Once it is paid (online, see [payments-api-documentation.md](payments-api-documentation.md), or recorded by a super admin), the pack's credits are added, valid `validity_months` from payment.
 
 ## What changes on other endpoints at 0 credits
 

@@ -2,6 +2,7 @@
 
 use App\Jobs\AiCost\FlagAiCostOverrunsJob;
 use App\Jobs\Billing\AdvanceSubscriptionsJob;
+use App\Jobs\Billing\EnforceBillingStandingJob;
 use App\Jobs\Billing\ExpireCreditGrantsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
@@ -61,6 +62,10 @@ Schedule::job(new EvaluateProactiveTriggersJob)->everyFifteenMinutes()->withoutO
 // Subscriptions (spec 034): trial reminders, expiry and renewal, catching up on
 // missed runs. Every step is idempotent, so a double run changes nothing.
 Schedule::job(new AdvanceSubscriptionsJob)->everyFifteenMinutes()->withoutOverlapping();
+
+// Billing standing (spec 036): overdue orders start grace, unpaid grace ends
+// in a billing suspension, and a long suspension ends the subscription.
+Schedule::job(new EnforceBillingStandingJob)->everyFifteenMinutes()->withoutOverlapping();
 
 // AI credits (spec 035): what is left of a grant past its expiry expires. Each
 // grant expires once, so a double run changes nothing.

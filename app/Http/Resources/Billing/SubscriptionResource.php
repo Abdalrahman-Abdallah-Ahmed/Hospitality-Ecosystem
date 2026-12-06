@@ -2,11 +2,13 @@
 
 namespace App\Http\Resources\Billing;
 
+use App\Contracts\Billing\PaymentGateway;
 use App\Enums\SubscriptionState;
 use App\Models\PlanVersion;
 use App\Models\Subscription;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 
 /**
  * An account's subscription as its owner and admins see it (spec 034).
@@ -50,6 +52,27 @@ class SubscriptionResource extends JsonResource
             'cancel_at_period_end' => $this->cancel_at_period_end,
             'has_custom_terms' => $this->has_custom_terms,
             'can_change_plan' => (bool) $user?->can('change', $this->resource) && ! $this->has_custom_terms,
+            'billing' => self::billing($this->resource),
+            'online_payment_available' => app(PaymentGateway::class)->available(),
+        ];
+    }
+
+    /**
+     * Billing standing (spec 036): what is overdue and the grace and
+     * suspension dates, null outside grace and billing suspension.
+     *
+     * @return array<string, mixed>
+     */
+    public static function billing(Subscription $subscription): array
+    {
+        ['overdue' => $overdue, 'oldest_due_at' => $oldest] = $subscription->overdueSummary();
+
+        return [
+            'overdue' => $overdue,
+            'oldest_due_at' => $oldest ? Carbon::parse($oldest)->toIso8601String() : null,
+            'grace_ends_at' => $subscription->grace_ends_at?->toIso8601String(),
+            'billing_suspended_at' => $subscription->billing_suspended_at?->toIso8601String(),
+            'billing_suspension_ends_at' => $subscription->billing_suspension_ends_at?->toIso8601String(),
         ];
     }
 

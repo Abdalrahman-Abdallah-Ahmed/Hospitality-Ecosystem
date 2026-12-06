@@ -59,8 +59,27 @@ A **credit-rate set** says how many AI credits each action costs. It must be pub
 | Method | Path | Body | Purpose |
 | --- | --- | --- | --- |
 | GET | `/accounts/{account}/orders` | | The account's orders with lines (paginated) |
-| POST | `/orders/{order}/mark-paid` | `{ reference }` | Record a payment by hand until a payment gateway does it. Paying a pending `first_period` order activates the plan. Repeating the same reference changes nothing (`200`); a different reference on a paid order, or a voided order, is `409` |
+| POST | `/orders/{order}/mark-paid` | `{ reference }` | Record a payment by hand, as method `other` received now. Paying a pending `first_period` order activates the plan. Repeating the same reference changes nothing (`200`); a different reference on a paid order, or a voided order, is `409` |
+| POST | `/orders/{order}/payments` | `{ method, reference, received_at, note? }` | Record a payment received outside the gateway (spec 036). `method`: `bank_transfer`, `cash`, `cheque` or `other` (`gateway` is refused); `reference` ≤ 255; `received_at` a date, not in the future; `note` ≤ 1000. `201` with the order and its `payment`; the same reference again `200`, no change; otherwise as `mark-paid`. `received_at` is kept on the payment; the order is paid as of now |
 | POST | `/accounts/{account}/orders/adjustments` | `{ reason, voids_order_id }` or `{ reason, net_minor }` | Void an order (an adjustment of the opposite amount), or add a correction with VAT on top. A second void of the same order is `409` |
+
+## Payments and billing standing (spec 036)
+
+Every payment, whoever recorded it, has the same effects: a first order activates the plan, a top-up adds its credits, and paying (or voiding) the last overdue order lifts grace or billing suspension at once. Grace and billing suspension: see [payments-api-documentation.md](payments-api-documentation.md#when-an-order-stays-unpaid).
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| GET | `/accounts/{account}/payments` | | Payments, newest first, with `provider`, `payment_attempt_id`, `recorded_by` and `note` (paginated) |
+| GET | `/accounts/{account}/payment-attempts` | | Gateway attempts: `trigger` (always `checkout`: only the owner starts a payment), `status` (`pending`, `succeeded`, `failed`, `abandoned`), `failure_reason` (paginated) |
+| GET | `/accounts/{account}/gateway-events` | | Provider events matched to the account (paginated) |
+| GET | `/gateway-events` | | Every provider event; `filter[status]` = `received`, `processed`, `unmatched`, `mismatch`, `ignored` or `failed`; `filter[type]` = `refunded`, `disputed`, … (paginated) |
+| GET | `/gateway-events/{event}` | | One event, with the provider's raw `payload` |
+| POST | `/accounts/{account}/subscription/extend-grace` | `{ ends_at, reason }` | A later grace end, for an account in grace (only when a grace period is configured; there is none by default). `422` with `body.reason = "grace_not_active"` unless the account is in grace, or `"grace_end_too_early"` unless `ends_at` is later than now and the current end. Recorded in the event log |
+| GET | `/billing/overdue` | | Accounts in `grace` or `billing_suspended`: `account_id`, `account_name`, `state`, `overdue` per currency, `oldest_due_at`, `grace_ends_at`, `billing_suspended_at`, `billing_suspension_ends_at`, `manually_suspended`. `filter[state]`, `filter[currency]` (only accounts owing in it), `sort=oldest_due_at` (default) or `-total` (needs `filter[currency]`: amounts in different currencies are never compared; `422 currency_required` otherwise), `per_page` (≤ 100, default 25). Body `{ data, meta: { current_page, per_page, total } }` |
+
+`GET /accounts/{account}/subscription` adds `online_payment_provider`.
+
+**Alerts**: a second payment of an order already paid (the attempt is kept as `succeeded` with `failure_reason: "duplicate_payment"`: refund it at the provider), a payment whose amount differs from its order (`mismatch`), an event that names no order (`unmatched`), a refund, a dispute and an event that could not be processed are mailed to the platform alert address. A refund or dispute changes nothing by itself: the order stays paid. Record an adjustment or suspend the account by hand if needed.
 
 ## AI credits (spec 035)
 

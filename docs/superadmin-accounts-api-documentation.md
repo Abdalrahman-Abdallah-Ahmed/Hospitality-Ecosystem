@@ -247,6 +247,8 @@ While suspended:
 
 Not stopped: notifications queued before the suspension, and a pairing code issued before it (it pairs a device that only gets the fixed reply). A suspended customer can still register a new, empty account.
 
+**Billing suspension is separate** (spec 036). An account that leaves an order unpaid past its due date (and past its grace period, if one is configured; none by default) becomes `billing_suspended` on its subscription: read-only, with login still working, and lifted automatically by payment. It never sets or clears the fields above, and suspending or reactivating here never changes it. `GET /accounts` shows it under `subscription.billing_suspended_at` (and grace under `subscription.grace_ends_at`). See [superadmin-billing-api-documentation.md](superadmin-billing-api-documentation.md#payments-and-billing-standing-spec-036).
+
 `filter[suspended]` takes `true`, `false`, `1` or `0` on `GET /accounts` and `GET /hotels`. For hotels, it includes hotels of a suspended account. Anything else returns `422`.
 
 ## Audit

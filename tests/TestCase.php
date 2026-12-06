@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Services\Billing\Gateway\Drivers\FakeGateway;
 use App\Support\Ai\AiRun;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
@@ -22,6 +23,10 @@ abstract class TestCase extends BaseTestCase
         // So is the AI run in progress (SPEC-083): a test that throws inside
         // one must not leave the next test's writes attributed to it.
         AiRun::reset();
+
+        // The fake payment gateway's queued outcomes are process-static too
+        // (spec 036).
+        FakeGateway::reset();
 
         // No test may reach a real service. With real keys in a local .env an
         // unfaked call succeeds (and costs money); on CI it fails with a 403.

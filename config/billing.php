@@ -40,4 +40,26 @@ return [
 
     // A guest of an account with no credits is told at most once per this window.
     'credits_guest_reply_seconds' => 86400,
+
+    // Payments and billing standing (spec 036). An unpaid platform order is
+    // overdue this many days after it is created. With no grace (0, the
+    // default) the account is then billing-suspended (read-only) at once;
+    // with grace it keeps full service for grace_days first. A suspended
+    // account expires after the suspension length.
+    'payment_window_days' => (int) env('BILLING_PAYMENT_WINDOW_DAYS', 7),
+    'grace_days' => (int) env('BILLING_GRACE_DAYS', 0),
+    'grace_reminder_days' => [7, 1],
+    'billing_suspension_days' => (int) env('BILLING_SUSPENSION_DAYS', 60),
+    'suspension_expiry_reminder_days' => [7],
+
+    // The payment provider (D26). `none` until a provider is chosen: online
+    // payment answers "not available" and payments are recorded by hand.
+    // `fake` is for tests and local walkthroughs, and is refused in production.
+    'gateway' => [
+        'driver' => env('BILLING_GATEWAY_DRIVER', 'none'),
+        'return_url' => env('BILLING_GATEWAY_RETURN_URL'),
+        'fake' => [
+            'secret' => env('BILLING_GATEWAY_FAKE_SECRET', 'fake-secret'),
+        ],
+    ],
 ];

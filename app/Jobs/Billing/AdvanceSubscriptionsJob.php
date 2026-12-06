@@ -2,13 +2,13 @@
 
 namespace App\Jobs\Billing;
 
-use App\Enums\GroupRole;
 use App\Enums\QueueLane;
 use App\Enums\SubscriptionState;
 use App\Models\Subscription;
-use App\Models\User;
 use App\Notifications\TrialEndingNotification;
 use App\Services\Billing\Subscriptions;
+use App\Support\Billing\AccountRecipients;
+use App\Support\Billing\Reminders;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -56,8 +56,9 @@ class AdvanceSubscriptionsJob implements ShouldQueue
             ->lazyById()
             ->each(fn (Subscription $subscription) => $subscriptions->expire($subscription));
 
+        // Grace keeps renewing; a billing suspension pauses it (spec 036).
         Subscription::query()
-            ->where('state', SubscriptionState::ACTIVE)
+            ->whereIn('state', SubscriptionState::renewing())
             ->whereHas('currentPeriod', fn ($period) => $period->where('ends_at', '<=', $now))
             ->lazyById()
             ->each(fn (Subscription $subscription) => $subscriptions->renew($subscription, $now));
@@ -70,18 +71,12 @@ class AdvanceSubscriptionsJob implements ShouldQueue
     private function remindTrials(Subscriptions $subscriptions, CarbonInterface $now): void
     {
         $days = config('billing.trial_reminder_days');
-        sort($days);
 
-        Subscription::query()
-            ->where('state', SubscriptionState::TRIAL)
-            ->where('trial_ends_at', '>', $now)
-            ->where('trial_ends_at', '<=', $now->copy()->addDays(max($days)))
+        Reminders::within(Subscription::query()->where('state', SubscriptionState::TRIAL), 'trial_ends_at', $days, $now)
             ->each(function (Subscription $subscription) use ($subscriptions, $now, $days) {
-                $left = $now->diffInSeconds($subscription->trial_ends_at) / 86400;
-                $due = collect($days)->first(fn (int $day) => $left <= $day);
-                $passed = array_values(array_map(fn (int $day) => "{$day}d", array_filter($days, fn (int $day) => $day >= $due)));
+                [$due, $keys] = Reminders::due($days, $subscription->trial_ends_at, $now);
 
-                $this->remind($subscriptions, $subscription, $passed, $due);
+                $this->remind($subscriptions, $subscription, $keys, $due);
             });
     }
 
@@ -109,10 +104,6 @@ class AdvanceSubscriptionsJob implements ShouldQueue
             return;
         }
 
-        User::query()
-            ->where('hotel_group_id', $subscription->hotel_group_id)
-            ->where('group_role', GroupRole::OWNER)
-            ->first()
-            ?->notify(new TrialEndingNotification($daysLeft));
+        AccountRecipients::owner($subscription->hotel_group_id)?->notify(new TrialEndingNotification($daysLeft));
     }
 }

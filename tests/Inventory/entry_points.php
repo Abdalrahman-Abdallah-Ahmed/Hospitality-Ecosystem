@@ -98,6 +98,8 @@ return [
         'POST api/subscription/resume' => ['covered_by' => 'resumes before the period ends (US6-2)'],
         'DELETE api/subscription/scheduled-change' => ['covered_by' => 'cancels a scheduled change (US4-3)'],
         // AI credits (spec 035): account-level, or the caller's own notifications.
+        // Payments (spec 036): the caller's own account only.
+        'POST api/subscription/orders/{order}/pay' => ['covered_by' => 'refuses paid and voided orders and hides other accounts orders'],
         'POST api/subscription/topups' => ['covered_by' => 'orders a top-up for the owner and grants it once paid (US6-1, US6-2)'],
         'POST api/notifications/read-all' => ['covered_by' => 'marks only the caller\'s own notifications read'],
         'POST api/notifications/{notification}/read' => ['covered_by' => 'never finds another user\'s notification'],
@@ -108,6 +110,8 @@ return [
     'jobs' => [
         'App\\Jobs\\Billing\\AdvanceSubscriptionsJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level subscription lifecycle: reminders, expiry and renewal (spec 034)'],
         'App\\Jobs\\Billing\\ExpireCreditGrantsJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level AI credit ledger: expires grants past their expiry (spec 035)'],
+        'App\\Jobs\\Billing\\EnforceBillingStandingJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level billing standing: grace, billing suspension and its end (spec 036)'],
+        'App\\Jobs\\Billing\\ProcessGatewayEventJob' => ['scope' => 'cross_hotel', 'reason' => 'Account-level payments: applies one provider event to an order (spec 036)'],
         'App\\Jobs\\CreateAiInsightsJob' => ['scope' => 'hotel'],
         'App\\Jobs\\EvaluateProactiveTriggersJob' => ['scope' => 'hotel'],
         'App\\Jobs\\ExpireRecommendationsJob' => ['scope' => 'hotel'],
@@ -135,6 +139,7 @@ return [
     'scheduled' => [
         'App\\Jobs\\Billing\\AdvanceSubscriptionsJob',
         'App\\Jobs\\Billing\\ExpireCreditGrantsJob',
+        'App\\Jobs\\Billing\\EnforceBillingStandingJob',
         'App\\Jobs\\AiCost\\FlagAiCostOverrunsJob',
         'App\\Jobs\\EvaluateProactiveTriggersJob',
         'App\\Jobs\\ExpireRecommendationsJob',

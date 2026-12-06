@@ -92,8 +92,8 @@ class AiCostContext
 
             // A read-only (expired) account runs no AI (spec 034, FR-015). Checked
             // before, and outside, the ceiling's try so the run is refused once.
-            if ($account && Subscription::query()->where('hotel_group_id', $account->id)->readOnly()->exists()) {
-                $refusal = new SubscriptionInactiveException($account);
+            if ($account && $readOnly = Subscription::query()->where('hotel_group_id', $account->id)->readOnly()->first(['state'])) {
+                $refusal = new SubscriptionInactiveException($account, $readOnly->state);
                 AiRun::refused($agent, $kind, $hotel, $actedFor, $conversationId, $refusal->reason());
 
                 throw $refusal;

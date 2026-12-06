@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\Billing\PaymentGateway;
 use App\Listeners\RecordAiUsage;
 use App\Models\Hotel;
 use App\Models\HotelPolicy;
@@ -17,6 +18,7 @@ use App\Observers\PitchDecisionObserver;
 use App\Observers\ProactiveMessageObserver;
 use App\Observers\RecommendationOutcomeObserver;
 use App\Policies\ConversationPolicy;
+use App\Services\Billing\Gateway\PaymentGateways;
 use App\Support\Audit\EventLogger;
 use App\Support\Observability\TagsSentryScope;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -56,6 +58,12 @@ class AppServiceProvider extends ServiceProvider
         if (! $this->app->bound(ResendClient::class)) {
             $this->app->singleton(ResendClient::class, fn () => Resend::client((string) config('services.resend.key')));
         }
+
+        // The payment provider (spec 036). bind(), not singleton(): the manager
+        // reads billing.gateway.driver on every resolve, so a test that switches
+        // to the fake driver after boot gets it.
+        $this->app->singleton(PaymentGateways::class, fn ($app) => new PaymentGateways($app));
+        $this->app->bind(PaymentGateway::class, fn ($app) => $app->make(PaymentGateways::class)->driver());
     }
 
     /**

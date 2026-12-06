@@ -36,6 +36,11 @@ class OrderResource extends JsonResource
             'vat_minor' => $this->vat_minor,
             'total_minor' => $this->total_minor,
             'paid_at' => $this->paid_at?->toIso8601String(),
+            // Spec 036: when it falls overdue, and how it was paid.
+            'due_at' => $this->due_at?->toIso8601String(),
+            'overdue' => $this->isOverdue(),
+            'payment' => $this->whenLoaded('payment', fn () => $this->payment ? PaymentResource::make($this->payment)->resolve($request) : null),
+            'payment_in_progress' => (bool) ($this->payment_in_progress ?? false),
             'voids_order_id' => $this->voids_order_id,
             'topup' => $this->topup_terms,
             'reason' => $this->reason,

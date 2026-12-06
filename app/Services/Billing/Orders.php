@@ -3,7 +3,8 @@
 namespace App\Services\Billing;
 
 use App\Enums\OrderKind;
-use App\Exceptions\DomainRuleException;
+use App\Events\Billing\OrderVoided;
+use App\Exceptions\Billing\OrderNotPayable;
 use App\Models\CreditGrant;
 use App\Models\Hotel;
 use App\Models\Order;
@@ -128,8 +129,8 @@ class Orders
     /** Cancel an order with an adjustment of the opposite amount. */
     public function void(Order $order, string $reason, ?User $by): Order
     {
-        if ($order->kind === OrderKind::ADJUSTMENT || $order->isVoided()) {
-            throw new DomainRuleException(__('billing.voided'), 409);
+        if (! $order->kind->isPayable() || $order->isVoided()) {
+            throw OrderNotPayable::voided();
         }
 
         return DB::transaction(function () use ($order, $reason, $by) {
@@ -139,7 +140,11 @@ class Orders
                 $this->ledger->expire($grant, reason: 'order_voided');
             }
 
-            return $this->voidingAdjustment($order, $reason, $by);
+            $adjustment = $this->voidingAdjustment($order, $reason, $by);
+
+            OrderVoided::dispatch($order);
+
+            return $adjustment;
         });
     }
 
@@ -272,6 +277,20 @@ class Orders
         return [(int) min($left, $length), (int) $length];
     }
 
+    /**
+     * When a platform order of a paying account falls overdue (spec 036, R4):
+     * after the payment window. First-period orders only delay activation and
+     * top-ups never make an account overdue. Adjustments are left out too:
+     * confirmPaid() and void() both refuse the adjustment kind, so an overdue
+     * adjustment could never be settled (plan, As built).
+     */
+    private function dueAt(Subscription $subscription, OrderKind $kind): ?CarbonInterface
+    {
+        return $kind->fallsDue() && $subscription->state->isPaying()
+            ? now()->addDays((int) config('billing.payment_window_days'))
+            : null;
+    }
+
     /** @param  list<array<string, mixed>>  $lines */
     private function build(
         Subscription $subscription,
@@ -309,6 +328,7 @@ class Orders
                 'total_minor' => $net + $vat,
                 'idempotency_key' => $idempotencyKey,
                 'created_by' => $by?->id,
+                'due_at' => $this->dueAt($subscription, $kind),
                 ...$attributes,
             ]);
 

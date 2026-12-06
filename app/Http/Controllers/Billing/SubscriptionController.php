@@ -60,6 +60,11 @@ class SubscriptionController extends Controller
         $this->catalogue->assertOffered($version);
 
         if ($subscription->state->awaitsFirstPayment()) {
+            // An account that ended unpaid settles first (spec 036, FR-019a).
+            if ($overdue = $subscription->overdueTotals()) {
+                throw new BillingRuleException(__('billing.overdue_orders'), 409, 'overdue_orders', ['overdue' => $overdue]);
+            }
+
             $subscription = $this->subscriptions->choose($subscription, $version, $request->user());
 
             return apiResponse('Plan chosen. It starts once the first order is paid.', 201, $this->resource($subscription));

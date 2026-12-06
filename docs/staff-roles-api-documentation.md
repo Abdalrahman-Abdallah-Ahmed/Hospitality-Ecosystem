@@ -22,6 +22,7 @@ Rules that apply whatever a role grants:
   - Hotel settings (`/api/hotel`). The exception is `hotels.view`, which lists the employee's own hotels as a short record with no settings
   - AI advisor chat (`/api/ai-advisor/chat`)
   - AI credits (`/api/credits`, its history and usage) and buying top-ups (owner only)
+  - Payments (`/api/subscription/payments`, paying an order): admins who reach every hotel of the account see them; only the owner pays (spec 036)
 - **Hard limits.** Nobody can delete a booking or edit or delete a transaction; they are cancelled or reversed instead. A live booking's date, time, party and notes can be corrected (`bookings.update`). Only a super admin can create or delete a hotel.
 
 - **Setup presets (spec 033).** The setup wizard can create ready-made staff roles (Front Desk, Housekeeper, Maintenance Technician, Supervisor, Guest Experience) from the existing permissions above. It adds no permission: applying a preset is for the account owner only, because it creates roles. The roles are ordinary staff roles afterwards. See [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md).
@@ -363,7 +364,7 @@ PUT /api/users/{id}
 
 Decide what to show from that array (e.g. `permissions.includes('rooms.create')`) instead of checking `role === 'admin'`. The server still enforces every rule, so a hidden button is a convenience, not the protection.
 
-`permissions` never includes the admin-only areas. Keep using `role` for the users, staff roles, hotel settings, AI advisor, usage and billing screens. AI credits and top-ups (spec 035) are not grantable either: admins see the credit screens, and only the owner buys top-ups. Billing (spec 034) is not a grantable permission: the account owner changes the plan, and admins who reach every hotel of the account can view it. `hotels.view` only covers the list of hotels.
+`permissions` never includes the admin-only areas. Keep using `role` for the users, staff roles, hotel settings, AI advisor, usage and billing screens. AI credits and top-ups (spec 035) are not grantable either: admins see the credit screens, and only the owner buys top-ups. Billing (spec 034) and payments (spec 036) are not grantable permissions: the account owner changes the plan and pays, and admins who reach every hotel of the account can view both. `hotels.view` only covers the list of hotels.
 
 ## Audit Trail
 

@@ -12,7 +12,6 @@ use App\Jobs\ProcessInboundWhatsAppMessageJob;
 use App\Models\AiActivity;
 use App\Models\HotelGroup;
 use App\Models\WhatsAppInboundMessage;
-use App\Services\Billing\SubscriptionPayments;
 use App\Services\Billing\Subscriptions;
 use App\Services\Metering\MeteringService;
 use App\Services\Proactive\ProactiveTriggerFinder;
@@ -73,7 +72,7 @@ it('lets the owner choose a plan while read-only, and paying restores writes (US
     blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('starter')->plan_id])->assertCreated();
     blCall($owner, 'POST', '/api/activity-category', ['name' => 'Tours', 'hotel_id' => $owner->hotel_id])->assertStatus(402);
 
-    app(SubscriptionPayments::class)->confirmPaid($account->subscription->fresh()->pendingOrder, 'paid');
+    blPay($account->subscription->fresh()->pendingOrder, 'paid');
 
     blCall($owner, 'POST', '/api/activity-category', ['name' => 'Tours', 'hotel_id' => $owner->hotel_id])->assertCreated();
 });

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Enums\PlanStatus;
-use App\Enums\SubscriptionState;
 use App\Exceptions\BillingRuleException;
 use App\Exceptions\DomainRuleException;
 use App\Http\Controllers\Concerns\ResolvesSubscription;
@@ -39,7 +38,8 @@ class TopupController extends Controller
         $subscription = $this->subscriptionOf($request, 'change');
 
         // Top-ups add to a plan; they do not replace one (clarification 2026-12-02).
-        if ($subscription->state !== SubscriptionState::ACTIVE) {
+        // Allowed in grace too, so the hotels keep AI while a debt is open (spec 036).
+        if (! $subscription->state->renews()) {
             throw new BillingRuleException(__('billing.subscription_not_active'), 409, 'subscription_not_active');
         }
 

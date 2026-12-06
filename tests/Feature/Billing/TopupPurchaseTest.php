@@ -4,6 +4,7 @@ use App\Enums\CreditGrantSource;
 use App\Enums\MeterFeature;
 use App\Enums\OrderKind;
 use App\Enums\PlanStatus;
+use App\Enums\SubscriptionState;
 use App\Enums\UserRole;
 use App\Models\CreditGrant;
 use App\Models\ExchangeRate;
@@ -12,9 +13,9 @@ use App\Models\TopupPack;
 use App\Models\User;
 use App\Services\Billing\CreditLedger;
 use App\Services\Billing\Orders;
-use App\Services\Billing\SubscriptionPayments;
 use App\Services\Billing\SubscriptionRevenue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 
 /*
 | Spec 035, US6: the owner of an active account buys a top-up pack; its
@@ -68,8 +69,8 @@ it('orders a top-up for the owner and grants it once paid (US6-1, US6-2)', funct
     expect(crAvailable($account))->toBe($before);
 
     $order = Order::findOrFail($orderId);
-    app(SubscriptionPayments::class)->confirmPaid($order, 'bank-1');
-    app(SubscriptionPayments::class)->confirmPaid($order->fresh(), 'bank-1');
+    blPay($order, 'bank-1');
+    blPay($order->fresh(), 'bank-1');
 
     $grant = CreditGrant::query()->where('source', CreditGrantSource::TOPUP)->sole();
 
@@ -85,7 +86,7 @@ it('keeps what was sold when the pack changes later', function () {
     $order = app(Orders::class)->forTopup($account->subscription, $pack, $owner);
 
     $pack->update(['credits' => 9999]);
-    app(SubscriptionPayments::class)->confirmPaid($order, 'bank-2');
+    blPay($order, 'bank-2');
 
     expect(CreditGrant::query()->where('source', CreditGrantSource::TOPUP)->sole()->credits)->toBe(500)
         ->and($order->fresh()->kind)->toBe(OrderKind::TOPUP);
@@ -99,7 +100,7 @@ it('repays an overdraft from a top-up first', function () {
     app(CreditLedger::class)->grant($account->id, CreditGrantSource::TOPUP, 1, now()->addYear(), 'topup:tiny');
     crMeter($hotel, MeterFeature::AI_MESSAGES, 4);   // -3
 
-    app(SubscriptionPayments::class)->confirmPaid(app(Orders::class)->forTopup($account->subscription, tpPack(), $owner), 'bank-3');
+    blPay(app(Orders::class)->forTopup($account->subscription, tpPack(), $owner), 'bank-3');
 
     expect(crAvailable($account))->toBe(497);
 });
@@ -125,7 +126,7 @@ it('grants nothing for a voided top-up order', function () {
 
     app(Orders::class)->void($order, 'mistake', $owner);
 
-    expect(fn () => app(SubscriptionPayments::class)->confirmPaid($order->fresh(), 'bank-4'))->toThrow(Exception::class)
+    expect(fn () => blPay($order->fresh(), 'bank-4'))->toThrow(Exception::class)
         ->and(CreditGrant::query()->where('source', CreditGrantSource::TOPUP)->count())->toBe(0);
 });
 
@@ -138,7 +139,7 @@ it('counts a paid top-up as revenue in the range it was paid in, and an unpaid o
     $order = app(Orders::class)->forTopup($account->subscription, tpPack(), $owner);
     expect($revenue())->toBe($before);
 
-    app(SubscriptionPayments::class)->confirmPaid($order, 'bank-5');
+    blPay($order, 'bank-5');
     expect($revenue())->toBe($before + 25_000);
 
     expect(app(SubscriptionRevenue::class)->forRange($account->fresh(), now()->addDays(2), now()->addDays(3))['amount_minor'] ?? 0)
@@ -149,7 +150,7 @@ it('takes back the unspent credits of a voided paid top-up', function () {
     crRates(['ai_messages' => 1]);
     [$owner, $account, [$hotel]] = tpActiveOwner();
     $order = app(Orders::class)->forTopup($account->subscription, tpPack(), $owner);
-    app(SubscriptionPayments::class)->confirmPaid($order, 'bank-6');
+    blPay($order, 'bank-6');
     $before = crAvailable($account);
     crMeter($hotel, MeterFeature::AI_MESSAGES, 120);   // spends the 100 plan credits, then 20 of the top-up
 
@@ -171,4 +172,15 @@ it('returns the order already waiting for payment when the owner buys the same p
 
     expect($second)->toBe($first)
         ->and(Order::query()->where('kind', OrderKind::TOPUP)->count())->toBe(1);
+});
+
+it('sells a top-up while the account is in grace (spec 036, clarification)', function () {
+    Notification::fake();
+    [$owner, $account] = pyActive();
+    $renewal = pyGrace($account);
+    expect($account->subscription()->first()->state)->toBe(SubscriptionState::GRACE);
+
+    blCall($owner, 'POST', '/api/subscription/topups', ['topup_pack_id' => tpPack()->id])
+        ->assertCreated()
+        ->assertJsonPath('body.due_at', null);
 });

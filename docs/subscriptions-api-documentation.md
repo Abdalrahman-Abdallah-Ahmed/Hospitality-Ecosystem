@@ -97,7 +97,7 @@ Request: `{ "plan_id": "uuid" }`.
 
 ### POST /subscription/cancel and /resume → 200
 
-Cancel works only on `active`; the account keeps full service until the period ends, then becomes `expired`. Resume works only on `cancelled` before the period ends. Otherwise `422`.
+Cancel works only on `active`; the account keeps full service until the period ends, then becomes `expired`. In `grace` it answers `409` with `body: { reason: "overdue_orders", overdue }`: pay the overdue orders first (spec 036). Resume works only on `cancelled` before the period ends; an order that fell overdue meanwhile makes the account read-only at once (or, if a grace period is configured, starts a full grace). Otherwise `422`.
 
 ### GET /subscription/orders/{order} → 200
 
@@ -125,7 +125,7 @@ Cancel works only on `active`; the account keeps full service until the period e
 
 ## Read-only accounts
 
-While an account is read-only (`state: expired`), **every write on a hotel route answers `402`**:
+An account is read-only when its subscription is `expired`, or `billing_suspended` for an unpaid order (spec 036; see [payments-api-documentation.md](payments-api-documentation.md#when-an-order-stays-unpaid)). While read-only, **every write on a hotel route answers `402`**:
 
 ```json
 {
@@ -135,9 +135,13 @@ While an account is read-only (`state: expired`), **every write on a hotel route
 }
 ```
 
-Reads, exports, `GET /api/user`, logout, `POST /api/subscription/plan` and voucher generation keep working. No AI runs: guests messaging on WhatsApp get the fixed "can't answer right now" reply, and no proactive messages go out. Paying the first order of a chosen plan restores everything at once.
+A billing-suspended account answers the same with `"reason": "billing_suspended", "state": "billing_suspended"`.
+
+Reads, exports, `GET /api/user`, logout, `POST /api/subscription/plan`, paying an order and voucher generation keep working. No AI runs: guests messaging on WhatsApp get the fixed "can't answer right now" reply, and no proactive messages go out. Paying the first order of a chosen plan restores everything at once.
 
 ## Lifecycle
+
+States: `trial`, `active`, `grace` (an order is overdue; everything works; only when a grace period is configured, none by default), `billing_suspended` (read-only for non-payment), `cancelled`, `expired`. Grace and billing suspension, the `billing` block on `GET /subscription`, and the order fields `due_at`, `overdue`, `payment` and `payment_in_progress` are described in [payments-api-documentation.md](payments-api-documentation.md).
 
 - A trial ends 14 days after the account is created. The owner is emailed 3 days and 1 day before, and when it ends.
 - A paid period lasts one month from the moment of payment, and each later period is a month from that same day (31 January → 28 February → 31 March).

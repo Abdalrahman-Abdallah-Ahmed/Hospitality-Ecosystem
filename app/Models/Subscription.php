@@ -41,6 +41,11 @@ class Subscription extends Model
         'period_anchor_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'expired_at' => 'datetime',
+        'grace_started_at' => 'datetime',
+        'grace_ends_at' => 'datetime',
+        'billing_suspended_at' => 'datetime',
+        'billing_suspension_ends_at' => 'datetime',
+        'billing_notices_sent' => 'array',
     ];
 
     /** What every subscription response shows. */
@@ -88,6 +93,40 @@ class Subscription extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    /** Its overdue orders (spec 036): Order::scopeOverdue(), the one definition. */
+    public function overdueOrders(): HasMany
+    {
+        return $this->orders()->overdue();
+    }
+
+    public function hasOverdueOrders(): bool
+    {
+        return $this->overdueOrders()->exists();
+    }
+
+    public function oldestOverdueOrder(): ?Order
+    {
+        return $this->overdueOrders()->orderBy('orders.due_at')->first();
+    }
+
+    /**
+     * What is overdue, per currency, and since when, in one query (spec 036).
+     *
+     * @return array{overdue: list<array{currency: string, total_minor: int, orders: int}>, oldest_due_at: ?string}
+     */
+    public function overdueSummary(): array
+    {
+        $rows = $this->overdueOrders()->overdueTotals()->toBase()->get();
+
+        return ['overdue' => Order::formatOverdueTotals($rows), 'oldest_due_at' => $rows->min('oldest_due_at')];
+    }
+
+    /** @return list<array{currency: string, total_minor: int, orders: int}> */
+    public function overdueTotals(): array
+    {
+        return $this->overdueSummary()['overdue'];
     }
 
     /** Subscriptions whose account can read but not write, and runs no AI. */

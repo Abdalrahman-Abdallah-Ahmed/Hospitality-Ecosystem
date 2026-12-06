@@ -11,14 +11,19 @@ use App\Ai\Tools\UpdateRecommendationTool;
 use App\Enums\AttributionMethod;
 use App\Enums\BookingOrigin;
 use App\Enums\ChargeModel;
+use App\Enums\GatewayEventType;
 use App\Enums\GroupRole;
 use App\Enums\ImportStatus;
 use App\Enums\KnowledgeAudience;
 use App\Enums\MeterFeature;
+use App\Enums\OrderKind;
 use App\Enums\OutcomeType;
+use App\Enums\PaymentMethodKind;
 use App\Enums\Permission;
+use App\Enums\SubscriptionState;
 use App\Enums\UserRole;
 use App\Http\Middleware\DenySuperAdmin;
+use App\Jobs\Billing\EnforceBillingStandingJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\PrepareReservationImportJob;
 use App\Jobs\WriteReservationImportJob;
@@ -40,6 +45,8 @@ use App\Models\KnowledgeBaseArticle;
 use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeDocument;
 use App\Models\MeterEvent;
+use App\Models\Order;
+use App\Models\PaymentAttempt;
 use App\Models\PitchDecision;
 use App\Models\PlanVersion;
 use App\Models\ProactiveMessage;
@@ -65,8 +72,11 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppInboundMessage;
+use App\Services\Billing\BillingStanding;
 use App\Services\Billing\CreditBalances;
 use App\Services\Billing\CreditLedger;
+use App\Services\Billing\Gateway\Drivers\FakeGateway;
+use App\Services\Billing\Gateway\PaymentDetails;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\SubscriptionPayments;
 use App\Services\Billing\Subscriptions;
@@ -2451,9 +2461,15 @@ function blAccount(array $roomCounts = [12]): array
 function blActivate(HotelGroup $account, PlanVersion $version): Subscription
 {
     $subscription = app(Subscriptions::class)->choose($account->subscription()->firstOrFail(), $version, null);
-    app(SubscriptionPayments::class)->confirmPaid($subscription->pendingOrder, 'test-payment');
+    blPay($subscription->pendingOrder, 'test-payment');
 
     return $subscription->fresh();
+}
+
+/** Record $order paid by hand, as a super admin would (method `other`, received now). */
+function blPay(Order $order, string $reference): Order
+{
+    return app(SubscriptionPayments::class)->confirmPaid($order, $reference, PaymentDetails::manual(PaymentMethodKind::OTHER, now(), null));
 }
 
 /** A request to the hotel API as $user. */
@@ -2496,4 +2512,98 @@ function crDrain(HotelGroup $account): void
     if ($available > 0) {
         app(CreditLedger::class)->adjust($account->id, -$available, 'test drain', knSuperAdmin());
     }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Payment and billing-standing fixtures (spec 036)
+|--------------------------------------------------------------------------
+*/
+
+/** An active account (first period paid) and its owner. */
+function pyActive(array $roomCounts = [12]): array
+{
+    [$owner, $account, $hotels] = blAccount($roomCounts);
+    blActivate($account, blPlan('starter-'.uniqid(), credits: 100));
+
+    return [$owner, $account->fresh(), $hotels];
+}
+
+/** Travel to the end of the current period and renew: the renewal order, with its due date. */
+function pyRenew(HotelGroup $account): Order
+{
+    $subscription = $account->subscription()->firstOrFail();
+    test()->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());
+    app(Subscriptions::class)->renew($subscription, now());
+
+    return Order::query()->where('subscription_id', $subscription->id)->where('kind', OrderKind::PERIOD)->latest('created_at')->firstOrFail();
+}
+
+/** Run the billing-standing job once, now. */
+function pyEnforce(): void
+{
+    (new EnforceBillingStandingJob)->handle(app(BillingStanding::class));
+}
+
+/** Use the fake payment provider. */
+function pyFake(): void
+{
+    config(['billing.gateway.driver' => 'fake', 'billing.gateway.return_url' => 'https://app.test/billing']);
+}
+
+/** Post a signed fake-provider event to the webhook. */
+function pyWebhook(GatewayEventType $type, array $fields = [], ?string $signature = null): TestResponse
+{
+    [$body, $headers] = FakeGateway::event($type, $fields);
+
+    return test()->call('POST', '/api/billing/webhooks/fake', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_FAKE_SIGNATURE' => $signature ?? $headers[FakeGateway::SIGNATURE_HEADER],
+    ], $body);
+}
+
+/** A fake success event paying $order in full, for $attempt if given. */
+function pyPaidEvent(Order $order, ?PaymentAttempt $attempt = null, array $fields = []): TestResponse
+{
+    return pyWebhook(GatewayEventType::PAYMENT_SUCCEEDED, [
+        'order_id' => $order->id,
+        'attempt_id' => $attempt?->id,
+        'amount_minor' => $order->total_minor,
+        'currency' => $order->currency,
+        'reference' => 'fake_pi_'.$order->id,
+        ...$fields,
+    ]);
+}
+
+/**
+ * Move an account into grace: its renewal, unpaid past the payment window.
+ * Grace is off by default (billing.grace_days = 0), so this turns it on.
+ */
+function pyGrace(HotelGroup $account, int $graceDays = 14): Order
+{
+    config(['billing.grace_days' => $graceDays]);
+    $order = pyRenew($account);
+    test()->travelTo($order->due_at->copy()->addMinute());
+    pyEnforce();
+
+    return $order;
+}
+
+/**
+ * Move an account into billing suspension: its renewal, unpaid past the
+ * payment window, and past its grace when grace is configured.
+ */
+function pySuspend(HotelGroup $account): Order
+{
+    $order = pyRenew($account);
+    test()->travelTo($order->due_at->copy()->addMinute());
+    pyEnforce();
+
+    if ($graceEndsAt = $account->subscription()->first()->grace_ends_at) {
+        test()->travelTo($graceEndsAt->copy()->addMinute());
+        pyEnforce();
+    }
+    expect($account->subscription()->first()->state)->toBe(SubscriptionState::BILLING_SUSPENDED);
+
+    return $order->fresh();
 }
