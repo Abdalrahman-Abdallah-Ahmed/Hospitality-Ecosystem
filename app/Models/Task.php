@@ -17,10 +17,12 @@ use App\Enums\TaskStatus;
 use App\Jobs\SendGuestRequestNoticeJob;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Services\Notifications\StaffNotices;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 
 class Task extends Model
 {
@@ -87,9 +89,16 @@ class Task extends Model
         // housekeeping, maintenance, cancellation approve and decline) and a
         // path that forgot the call would leave a guest never told. Seeders
         // and imports never close guest-signalled tasks.
+        //
+        // For the same reason the creator hears here that someone else
+        // completed their task (spec 037, N14), whichever path completed it.
         static::updated(function (self $task): void {
             if ($task->wasChanged('status')) {
                 $task->queueGuestNotice();
+
+                if ($task->status === TaskStatus::COMPLETED) {
+                    app(StaffNotices::class)->taskCompleted($task, Auth::user());
+                }
             }
         });
     }

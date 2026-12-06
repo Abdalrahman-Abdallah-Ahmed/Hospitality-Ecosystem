@@ -2,41 +2,52 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationKind;
+use App\Notifications\Concerns\RoutedByKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
  * Tells an account owner their trial ends soon, or has ended (spec 034,
- * FR-016). English only, like every API message today (plan, Complexity
- * Tracking).
+ * FR-016), by email and in the in-app list (spec 037, E6). Mandatory: the
+ * email cannot be switched off.
  */
 class TrialEndingNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, RoutedByKind;
 
     /** @param  int  $daysLeft  0 when the trial has ended */
     public function __construct(public int $daysLeft) {}
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
+    public function kind(): NotificationKind
     {
-        return ['mail'];
+        return NotificationKind::BILLING_TRIAL_ENDING;
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function hotelId(): ?string
     {
-        $mail = (new MailMessage)->greeting("Hello, {$notifiable->name}.");
+        return null;
+    }
 
-        if ($this->daysLeft === 0) {
-            return $mail->subject('Your trial has ended')
-                ->line('Your free trial has ended, so your account is now read-only.')
-                ->line('Choose a plan to keep creating reservations and to switch your AI concierge back on.');
-        }
+    public function title(): string
+    {
+        return match ($this->daysLeft) {
+            0 => __('notifications.billing_trial_ended_title'),
+            1 => __('notifications.billing_trial_ending_title_one'),
+            default => __('notifications.billing_trial_ending_title', ['days' => $this->daysLeft]),
+        };
+    }
 
-        return $mail->subject("Your trial ends in {$this->daysLeft} ".($this->daysLeft === 1 ? 'day' : 'days'))
-            ->line("Your free trial ends in {$this->daysLeft} ".($this->daysLeft === 1 ? 'day' : 'days').'.')
-            ->line('Choose a plan before then to keep everything running without a break.');
+    public function body(): string
+    {
+        return $this->daysLeft === 0
+            ? __('notifications.billing_trial_ended_body')
+            : __('notifications.billing_trial_ending_body');
+    }
+
+    public function extra(): array
+    {
+        return ['days_left' => $this->daysLeft];
     }
 }

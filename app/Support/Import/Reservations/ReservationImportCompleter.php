@@ -7,17 +7,22 @@ use App\Enums\ImportStatus;
 use App\Models\Hotel;
 use App\Models\ReservationImport;
 use App\Models\ReservationImportDraft;
+use App\Services\Notifications\StaffNotices;
 use App\Support\Audit\EventLogger;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * Ends an import run, either way: final totals, status, the one audit event
  * per run (FR-032), and cleanup of the drafts and uploaded file, so no
- * guest contact data outlives the run.
+ * guest contact data outlives the run. The uploader is told how it ended
+ * (spec 037, N4 and N9).
  */
 class ReservationImportCompleter
 {
-    public function __construct(private readonly ImportOutcomeRecorder $recorder) {}
+    public function __construct(
+        private readonly ImportOutcomeRecorder $recorder,
+        private readonly StaffNotices $notices,
+    ) {}
 
     public function complete(ReservationImport $import): void
     {
@@ -25,6 +30,7 @@ class ReservationImportCompleter
         $import->update(['status' => ImportStatus::COMPLETED, 'stage' => ImportStage::REPORT, 'finished_at' => now()]);
         $this->cleanUp($import);
         $this->audit($import);
+        $this->notices->importFinished($import);
     }
 
     public function fail(ReservationImport $import, string $reason): void
@@ -34,6 +40,7 @@ class ReservationImportCompleter
         $import->update(['status' => ImportStatus::FAILED, 'failure_reason' => $reason, 'finished_at' => now()]);
         $this->cleanUp($import);
         $this->audit($import);
+        $this->notices->importFinished($import);
     }
 
     private function cleanUp(ReservationImport $import): void

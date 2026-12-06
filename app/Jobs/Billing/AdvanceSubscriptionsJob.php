@@ -5,9 +5,8 @@ namespace App\Jobs\Billing;
 use App\Enums\QueueLane;
 use App\Enums\SubscriptionState;
 use App\Models\Subscription;
-use App\Notifications\TrialEndingNotification;
 use App\Services\Billing\Subscriptions;
-use App\Support\Billing\AccountRecipients;
+use App\Services\Notifications\StaffNotices;
 use App\Support\Billing\Reminders;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -104,6 +103,6 @@ class AdvanceSubscriptionsJob implements ShouldQueue
             return;
         }
 
-        AccountRecipients::owner($subscription->hotel_group_id)?->notify(new TrialEndingNotification($daysLeft));
+        app(StaffNotices::class)->trialEnding($subscription, $daysLeft);
     }
 }

@@ -4,18 +4,23 @@ use App\Ai\Tools\CreateGuestServiceRequestTool;
 use App\Ai\Tools\CreateReservationTool;
 use App\Ai\Tools\CreateTaskTool;
 use App\Ai\Tools\EscalateToHumanTool;
+use App\Enums\NotificationKind;
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
+use App\Models\NotificationPreference;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\AiTaskCreatedNotification;
+use App\Notifications\GuestEscalatedNotification;
 use App\Notifications\TaskAssignedNotification;
 use App\Notifications\WhatsAppReservationCreatedNotification;
+use App\Services\CreationNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -97,14 +102,15 @@ it('emails the assignee and the admins when the advisor creates a task', functio
     Notification::assertNotSentTo($assignee, AiTaskCreatedNotification::class);
 });
 
-it('emails the admins when the concierge escalates to a human', function () {
+it('tells conversations.view holders, not as an ai task, when the concierge escalates to a human', function () {
     $hotel = notifiedHotel();
     $admin = notifiedUser($hotel, UserRole::ADMIN);
     $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara']);
 
     (new EscalateToHumanTool($guest, $hotel))->handle(new Request(['reason' => 'Wants a refund']));
 
-    Notification::assertSentTo($admin, AiTaskCreatedNotification::class);
+    Notification::assertSentTo($admin, GuestEscalatedNotification::class);
+    Notification::assertNotSentTo($admin, AiTaskCreatedNotification::class);
 });
 
 it('emails the admins when the concierge files a guest service request', function () {
@@ -121,18 +127,58 @@ it('emails the admins when the concierge files a guest service request', functio
     Notification::assertSentTo($admin, AiTaskCreatedNotification::class);
 });
 
-it('emails only the admins of the hotel the ai task belongs to', function () {
+it('tells only the tasks.update holders of the hotel the ai task belongs to', function () {
     $hotel = notifiedHotel();
     $admin = notifiedUser($hotel, UserRole::ADMIN);
     $employee = notifiedUser($hotel, UserRole::EMPLOYEE);
+    $supervisor = fdEmployee($hotel, [Permission::TASKS_UPDATE]);
     $otherAdmin = notifiedUser(notifiedHotel('Other Hotel'), UserRole::ADMIN);
     $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara']);
 
-    (new EscalateToHumanTool($guest, $hotel))->handle(new Request(['reason' => 'Wants a refund']));
+    (new CreateGuestServiceRequestTool($guest, $hotel, gsUpcoming($hotel, $guest)))->handle(new Request([
+        'title' => 'Extra towels',
+        'description' => 'Two more towels for room 203',
+    ]));
 
-    Notification::assertSentTo($admin, AiTaskCreatedNotification::class);
+    Notification::assertSentTo([$admin, $supervisor], AiTaskCreatedNotification::class);
     Notification::assertNotSentTo($employee, AiTaskCreatedNotification::class);
     Notification::assertNotSentTo($otherAdmin, AiTaskCreatedNotification::class);
+});
+
+it('stores an ai task notice in the inbox and by email, with its hotel and link', function () {
+    $hotel = notifiedHotel();
+    $admin = notifiedUser($hotel, UserRole::ADMIN);
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara']);
+
+    (new CreateGuestServiceRequestTool($guest, $hotel, gsUpcoming($hotel, $guest)))->handle(new Request([
+        'title' => 'Extra towels',
+        'description' => 'Two more towels for room 203',
+    ]));
+
+    Notification::assertSentTo($admin, AiTaskCreatedNotification::class, function (AiTaskCreatedNotification $n) use ($admin, $hotel) {
+        $stored = $n->toArray($admin);
+
+        return $n->via($admin) === ['database', 'mail']
+            && $n->databaseType($admin) === 'task.ai_created'
+            && $stored['hotel_id'] === $hotel->id
+            && $stored['link'] === ['resource' => 'tasks', 'id' => $n->task->id];
+    });
+});
+
+it('tells reservations.view holders about a whatsapp reservation in the inbox only, unless they ask for email', function () {
+    $hotel = notifiedHotel();
+    $viewer = fdEmployee($hotel, [Permission::RESERVATIONS_VIEW]);
+    $other = fdEmployee($hotel, [Permission::TASKS_VIEW]);
+    $reservation = reservationFor($hotel);
+
+    app(CreationNotificationService::class)->whatsAppReservationCreated($reservation);
+
+    Notification::assertSentTo($viewer, WhatsAppReservationCreatedNotification::class, fn ($n) => $n->via($viewer) === ['database']);
+    Notification::assertNotSentTo($other, WhatsAppReservationCreatedNotification::class);
+
+    NotificationPreference::create(['user_id' => $viewer->id, 'kind' => NotificationKind::RESERVATION_WHATSAPP_CREATED, 'email' => true]);
+
+    expect((new WhatsAppReservationCreatedNotification($reservation))->via($viewer->fresh()))->toBe(['database', 'mail']);
 });
 
 // Reservations created through WhatsApp

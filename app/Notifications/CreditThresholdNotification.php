@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationKind;
 use App\Enums\QueueLane;
+use App\Notifications\Concerns\ChannelsByKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,7 +18,7 @@ use Illuminate\Notifications\Notification;
  */
 class CreditThresholdNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use ChannelsByKind, Queueable;
 
     public function __construct(
         public int $threshold,
@@ -27,10 +29,9 @@ class CreditThresholdNotification extends Notification implements ShouldQueue
         $this->afterCommit();
     }
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
+    public function kind(): NotificationKind
     {
-        return ['mail', 'database'];
+        return NotificationKind::CREDITS_THRESHOLD;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -45,6 +46,8 @@ class CreditThresholdNotification extends Notification implements ShouldQueue
     public function toArray(object $notifiable): array
     {
         return [
+            'hotel_id' => null,
+            'link' => null,
             'title' => $this->title(),
             'body' => $this->body(),
             'threshold' => $this->threshold,

@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\GroupRole;
+use App\Enums\NotificationKind;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
@@ -218,6 +220,30 @@ class User extends Authenticatable
     public function staffRole()
     {
         return $this->belongsTo(StaffRole::class);
+    }
+
+    public function notificationPreferences(): HasMany
+    {
+        return $this->hasMany(NotificationPreference::class);
+    }
+
+    /**
+     * Whether this user gets a notice kind by email (spec 037, FR-014 –
+     * FR-016): never for a kind with no mail channel, always for a mandatory
+     * one, otherwise their own choice or the kind's default. Reads the loaded
+     * relation, so a fan-out does not query once per user.
+     */
+    public function wantsEmail(NotificationKind $kind): bool
+    {
+        if (! $kind->hasMail()) {
+            return false;
+        }
+
+        if ($kind->mandatory()) {
+            return true;
+        }
+
+        return $this->notificationPreferences->firstWhere('kind', $kind)?->email ?? $kind->emailByDefault();
     }
 
     /**

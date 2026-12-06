@@ -20,6 +20,8 @@ it('has the subscription check on every hotel write route, apart from those name
         // Marking one's own notifications read changes no hotel data (spec 035).
         'POST api/notifications/read-all',
         'POST api/notifications/{notification}/read',
+        // Choosing which notices also email oneself (spec 037).
+        'PUT api/notification-preferences',
         // Paying works in every state, so a read-only account can pay its way back (spec 036, FR-011).
         'POST api/subscription/orders/{order}/pay',
     ];

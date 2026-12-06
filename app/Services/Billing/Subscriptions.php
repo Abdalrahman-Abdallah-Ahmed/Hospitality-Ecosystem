@@ -15,6 +15,7 @@ use App\Models\PlanVersion;
 use App\Models\Subscription;
 use App\Models\SubscriptionPeriod;
 use App\Models\User;
+use App\Services\Notifications\StaffNotices;
 use App\Support\Audit\EventLogger;
 use App\Support\Billing\BillingPeriods;
 use Carbon\CarbonInterface;
@@ -152,12 +153,15 @@ class Subscriptions
             while ($subscription->state->renews() && $subscription->currentPeriod->ends_at->lte($now)) {
                 $this->applyPendingVersion($subscription);
 
-                $start = $subscription->currentPeriod->ends_at;
+                $closed = $subscription->currentPeriod;
+                $start = $closed->ends_at;
                 $index = BillingPeriods::indexOf($subscription->period_anchor_at, $start);
                 $period = $this->startPeriod($subscription, $start, BillingPeriods::endOf($subscription->period_anchor_at, $index));
 
                 $this->audit($subscription, 'renewed', ['period_id' => $period->id]);
                 SubscriptionPeriodStarted::dispatch($subscription, $period);
+                // The owner's statement for the period that closed (spec 037, N16).
+                app(StaffNotices::class)->periodClosed($subscription->hotel_group_id, $closed);
                 $started[] = $period;
             }
 

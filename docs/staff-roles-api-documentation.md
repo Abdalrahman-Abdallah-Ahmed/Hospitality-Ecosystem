@@ -150,6 +150,26 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `voucher_templates.update` | `PUT /api/voucher-templates/{id}`, `PUT /api/voucher-templates/{id}/layout`, `POST /api/voucher-templates/{id}/image` (not a default) |
 | `voucher_templates.delete` | `DELETE /api/voucher-templates/{id}` (not a default) |
 
+### Notices each permission receives (spec 037)
+
+Some permissions also make an employee a recipient of staff notices in the hotels they reach: whoever may act on an event is told about it. Admins hold every permission, so they receive all of these. Full catalogue: [notifications-api-documentation.md](notifications-api-documentation.md).
+
+| Permission | Also receives |
+| --- | --- |
+| `tasks.update` | `task.ai_created`; `task.overdue` (two hours after the due date) |
+| `bookings.update_status` | `booking.cancellation_requested` (a default permission, so role-less employees receive it) |
+| `reservations.view` | `reservation.whatsapp_created` |
+| `teams.update` | `task.routing_problem` |
+| `conversations.view` | `guest.escalated` |
+| `guest_memories.delete` | `guest.memory_request` |
+| `reservations.voucher_email` | `voucher_email.failed` |
+| `knowledge_documents.update` | `knowledge.blocked`, `knowledge.failed` |
+| `ai_insights.view` | `insights.ready` |
+| `reservations.assign_room` | `summary.arrivals_without_room` |
+| `recommendations.view` | `summary.proactive_skipped` |
+
+No new permission was added: who receives a notice follows the permissions above, and each user's email choices are their own (`/api/notification-preferences`).
+
 ### Admin AI tools (SPEC-055)
 
 The AI advisor itself stays admin-only, but each of its tools checks, every time it runs, the same permission as the staff endpoint it mirrors. No permission was added for the advisor itself. The full list of tools and the permission each checks is in the [AI Advisor Chat API Documentation](/D:/Hospitality%20Ecosystem/docs/ai-advisor-chat-api-documentation.md#tool-catalog). In short:

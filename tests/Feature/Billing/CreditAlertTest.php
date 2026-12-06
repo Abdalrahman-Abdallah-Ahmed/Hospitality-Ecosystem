@@ -42,7 +42,7 @@ it('tells the owner and each admin once at 80 % and once at 0 (US5 independent t
     expect(caSent(80))->toBe(0);
 
     crMeter($a, MeterFeature::AI_MESSAGES, 1);
-    Notification::assertSentTo([$owner, $admin], CreditThresholdNotification::class, fn ($n, $channels) => $n->threshold === 80 && $channels === ['mail', 'database']);
+    Notification::assertSentTo([$owner, $admin], CreditThresholdNotification::class, fn ($n, $channels) => $n->threshold === 80 && $channels === ['database', 'mail']);
     Notification::assertNotSentTo([$employee, $stranger], CreditThresholdNotification::class);
 
     crMeter($a, MeterFeature::AI_MESSAGES, 20);

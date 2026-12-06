@@ -8,9 +8,12 @@ use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
 use App\Jobs\Metering\RebuildUsageCountersJob;
+use App\Jobs\NotifyOverdueTasksJob;
+use App\Jobs\PruneNotificationsJob;
 use App\Jobs\PruneReservationImportPreviewsJob;
 use App\Jobs\PurgeDeletedKnowledgeDocumentsJob;
 use App\Jobs\RetryGuestMemoryExtractionsJob;
+use App\Jobs\SendDailyNotificationSummariesJob;
 use App\Jobs\StartHousekeepingDayJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -46,6 +49,9 @@ Schedule::job(new StartHousekeepingDayJob)->hourly();
 // rebuild so the day's activity has settled.
 Schedule::job(new FlagAiCostOverrunsJob)->dailyAt('04:30');
 
+// In-app notifications and their receipts are kept 90 days (spec 037).
+Schedule::job(new PruneNotificationsJob)->dailyAt('04:45');
+
 // Expires recommendations awaiting approval or an offer once their stay is
 // over. Hourly, so each hotel's own date decides when that is.
 Schedule::job(new ExpireRecommendationsJob)->hourly();
@@ -58,6 +64,14 @@ Schedule::job(new RetryGuestMemoryExtractionsJob)->hourly()->withoutOverlapping(
 // sends the ones due. Hotels with proactive messaging off are skipped; a
 // message is created at most once per guest and event however often this runs.
 Schedule::job(new EvaluateProactiveTriggersJob)->everyFifteenMinutes()->withoutOverlapping();
+
+// Staff notices (spec 037): open tasks past their due date, to the assignees,
+// then to tasks.update holders two hours later. Each notice goes out once.
+Schedule::job(new NotifyOverdueTasksJob)->everyFifteenMinutes()->withoutOverlapping();
+
+// Morning summaries (spec 037): arrivals without a room and yesterday's unsent
+// guest messages, at 08:00 hotel time, once per hotel and day, when non-empty.
+Schedule::job(new SendDailyNotificationSummariesJob)->hourly()->withoutOverlapping();
 
 // Subscriptions (spec 034): trial reminders, expiry and renewal, catching up on
 // missed runs. Every step is idempotent, so a double run changes nothing.

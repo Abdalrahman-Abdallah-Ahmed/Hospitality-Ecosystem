@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\Observability\PlatformAlerts;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -30,10 +32,33 @@ class WhatsAppMessageService
             ]);
 
         if ($response->failed()) {
+            $this->alertOnRejectedCredentials($response);
+
             throw new RuntimeException(
                 "Failed to send WhatsApp message to [{$to}]: ".$response->body()
             );
         }
+    }
+
+    /**
+     * The shared number's credentials were refused (spec 037, N5): every
+     * hotel's guests stop getting replies, and only the platform can fix it.
+     * At most one alert an hour while it lasts. One guest's bad number is not
+     * this. Never names the guest's number or the message.
+     */
+    private function alertOnRejectedCredentials(Response $response): void
+    {
+        $code = $response->json('error.code');
+
+        if (! in_array($response->status(), [401, 403], true) && $code !== 190) {
+            return;
+        }
+
+        PlatformAlerts::send('whatsapp-credentials-rejected', 60, 'WhatsApp credentials rejected', [
+            'The WhatsApp Cloud API refused the platform\'s credentials, so guest messages are not being sent.',
+            "HTTP status: {$response->status()}; error code: ".($code ?? 'none').'.',
+            'Check WHATSAPP_ACCESS_TOKEN and the app\'s permissions in Meta Business settings.',
+        ]);
     }
 
     /**

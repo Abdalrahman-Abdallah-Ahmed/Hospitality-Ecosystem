@@ -11,10 +11,12 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\VoucherEmailRequest;
 use App\Models\VoucherTemplate;
+use App\Notifications\VoucherEmailFailedNotification;
 use App\Services\Vouchers\VoucherMailSender;
 use App\Services\Vouchers\VoucherTemplateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -456,4 +458,28 @@ it('treats any mailer using the Resend transport as idempotent, but not a failov
 
     config(['mail.default' => 'failover']);
     expect(app(VoucherMailSender::class)->isIdempotent())->toBeFalse();
+});
+
+it('tells the requester and the voucher-email staff once when the email fails for good (spec 037, N6)', function () {
+    Queue::fake();
+    Notification::fake();
+    $hotel = avHotel();
+    $requester = fdEmployee($hotel, [Permission::RESERVATIONS_VIEW, Permission::RESERVATIONS_VOUCHER_EMAIL]);
+    $sender = fdEmployee($hotel, [Permission::RESERVATIONS_VOUCHER_EMAIL]);
+    $viewer = fdEmployee($hotel, [Permission::RESERVATIONS_VIEW]);
+    $reservation = vcReservation($hotel);
+    $id = veEmail($this, $hotel, $reservation, [], $requester)->assertSuccessful()->json('body.id');
+
+    (new SendReservationVoucherEmailJob($id))->failed(new RuntimeException('mailer down'));
+    (new SendReservationVoucherEmailJob($id))->failed(new RuntimeException('mailer down'));
+
+    Notification::assertSentToTimes($requester, VoucherEmailFailedNotification::class, 1);
+    Notification::assertSentTo([$requester, $sender, adminOfHotel($hotel)], VoucherEmailFailedNotification::class, function ($n, $channels) use ($requester, $reservation) {
+        $stored = $n->toArray($requester);
+
+        return $channels === ['database', 'mail']
+            && $stored['link'] === ['resource' => 'reservations', 'id' => $reservation->id]
+            && ! str_contains($stored['body'], (string) $n->request->recipient);
+    });
+    Notification::assertNotSentTo($viewer, VoucherEmailFailedNotification::class);
 });

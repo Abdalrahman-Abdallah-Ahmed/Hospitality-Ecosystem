@@ -31,6 +31,7 @@ use App\Http\Controllers\Core\HotelController;
 use App\Http\Controllers\Core\HotelPolicyController;
 use App\Http\Controllers\Core\HotelSetupController;
 use App\Http\Controllers\Core\NotificationController;
+use App\Http\Controllers\Core\NotificationPreferenceController;
 use App\Http\Controllers\Core\PermissionController;
 use App\Http\Controllers\Core\StaffRoleController;
 use App\Http\Controllers\Core\UserController;
@@ -140,6 +141,10 @@ Route::middleware('api.key')->group(function () {
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
+        // Which notices also email the caller (spec 037). Their own settings
+        // only; a read-only account may still change them, a support session not.
+        Route::get('/notification-preferences', [NotificationPreferenceController::class, 'index']);
+        Route::put('/notification-preferences', [NotificationPreferenceController::class, 'update'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
 
         // List exports (spec 021). Each sits above its resource routes so
         // `export` is never bound as a record id.

@@ -17,6 +17,7 @@ use App\Models\KnowledgeDocument;
 use App\Models\KnowledgeIndexRebuild;
 use App\Services\Knowledge\KnowledgeDocumentService;
 use App\Services\Metering\MeteringService;
+use App\Services\Notifications\StaffNotices;
 use App\Support\Ai\AiActionRecorder;
 use App\Support\Ai\AiCostContext;
 use App\Support\Audit\EventLogger;
@@ -458,6 +459,7 @@ class IndexKnowledgeDocumentJob implements HasHotel, ShouldQueue
         ])->save();
 
         EventLogger::record($fresh, 'index_failed', null, $failure->value);
+        app(StaffNotices::class)->knowledgeDocumentFailed($fresh, $failure);
     }
 
     /**

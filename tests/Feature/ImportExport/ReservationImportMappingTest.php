@@ -15,6 +15,7 @@ use App\Models\RoomType;
 use App\Models\Stay;
 use App\Models\Task;
 use App\Models\Transaction;
+use App\Notifications\ReservationImportNotification;
 use App\Services\AvailabilityService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -247,7 +248,9 @@ it('writes no ledger rows, tasks, notifications or memory extraction for importe
     expect(mpReservations($this))->toHaveCount(2)
         ->and(Transaction::withoutGlobalScope('hotel')->count())->toBe(0)
         ->and(Task::withoutGlobalScope('hotel')->count())->toBe(0);
-    Notification::assertNothingSent();
+    // Only the uploader's "import finished" notice (spec 037, N9); nothing about the imported records.
+    Notification::assertCount(1);
+    Notification::assertSentTimes(ReservationImportNotification::class, 1);
     Queue::assertNotPushed(ExtractGuestMemoriesJob::class);
 });
 

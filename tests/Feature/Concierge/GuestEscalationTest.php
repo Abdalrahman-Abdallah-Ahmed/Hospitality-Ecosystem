@@ -7,7 +7,7 @@ use App\Enums\Priority;
 use App\Models\EventLog;
 use App\Models\Task;
 use App\Models\User;
-use App\Notifications\AiTaskCreatedNotification;
+use App\Notifications\GuestEscalatedNotification;
 use App\Support\PhoneNumber;
 use App\Support\Pitching\PitchTurn;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,7 +23,7 @@ beforeEach(function () {
     Sleep::fake();
 });
 
-it('creates a high-priority escalation for the active reservation and emails the admins', function () {
+it('creates a high-priority escalation for the active reservation and tells the conversations.view holders', function () {
     [$admin, $hotel] = gsHotel();
     $guest = gsGuest($hotel);
     $reservation = gsInHouse($hotel, $guest);
@@ -38,7 +38,7 @@ it('creates a high-priority escalation for the active reservation and emails the
         ->and($task->description)->toBe('Wants to speak to the manager')
         ->and($task->reservation_id)->toBe($reservation->id)
         ->and($turn->mayPitch())->toBeFalse();
-    Notification::assertSentTo(User::find($admin->id), AiTaskCreatedNotification::class);
+    Notification::assertSentTo(User::find($admin->id), GuestEscalatedNotification::class);
 });
 
 it('adds a repeated ask to the open escalation without a new task or a new email', function () {
@@ -55,7 +55,7 @@ it('adds a repeated ask to the open escalation without a new task or a new email
         ->and($task->description)->toContain('Room too cold')->toContain('Still nobody came')
         ->and($turn->mayPitch())->toBeFalse()
         ->and(EventLog::where('subject_id', $task->id)->where('event_type', 'like', '%escalation_repeated')->exists())->toBeTrue();
-    Notification::assertSentToTimes(User::find($admin->id), AiTaskCreatedNotification::class, 1);
+    Notification::assertSentToTimes(User::find($admin->id), GuestEscalatedNotification::class, 1);
 });
 
 it('opens a new escalation once the previous one is closed', function () {

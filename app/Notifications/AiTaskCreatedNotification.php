@@ -2,19 +2,22 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationKind;
 use App\Models\Task;
+use App\Notifications\Concerns\RoutedByKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Sent to a hotel's admins when one of the AI agents creates a task, so work
- * the AI raised on its own never sits unnoticed in the task list.
+ * Sent to the holders of tasks.update when one of the AI agents creates a
+ * task, so work the AI raised on its own never sits unnoticed in the task
+ * list (spec 037, E2).
  */
 class AiTaskCreatedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, RoutedByKind;
 
     /**
      * A task deleted before the queue gets to it has nothing left to announce.
@@ -26,19 +29,36 @@ class AiTaskCreatedNotification extends Notification implements ShouldQueue
         $this->afterCommit();
     }
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    public function kind(): NotificationKind
     {
-        return ['mail'];
+        return NotificationKind::TASK_AI_CREATED;
+    }
+
+    public function hotelId(): ?string
+    {
+        return $this->task->hotel_id;
+    }
+
+    public function title(): string
+    {
+        return __('notifications.task_ai_created_title', ['title' => $this->task->title]);
+    }
+
+    public function body(): string
+    {
+        return __('notifications.task_ai_created_body', ['hotel' => $this->hotelName()]);
+    }
+
+    public function link(): ?array
+    {
+        return ['resource' => 'tasks', 'id' => $this->task->id];
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return TaskMail::describe(
             (new MailMessage)
-                ->subject("AI created a task: {$this->task->title}")
+                ->subject($this->title())
                 ->greeting("Hello {$notifiable->name},")
                 ->line("The AI assistant created a new task at {$this->task->hotel->name}."),
             $this->task,

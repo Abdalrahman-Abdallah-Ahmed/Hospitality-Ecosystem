@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use App\Models\User;
 use App\Notifications\CreditThresholdNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 
 /*
 | Spec 035, FR-024a: each user's own in-app notifications.
@@ -80,4 +81,75 @@ it('refuses marking read during an impersonation session', function () {
         ->postJson('/api/notifications/read-all')->assertForbidden();
 
     expect($owner->unreadNotifications()->count())->toBe(1);
+});
+
+/*
+| Spec 037: kind, hotel and link on each item; hotel and kind filters; the
+| notices of a hotel the user no longer reaches are hidden.
+*/
+
+function ncStore(User $user, string $type, ?string $hotelId, array $extra = []): string
+{
+    return $user->notifications()->create([
+        'id' => (string) Str::uuid(),
+        'type' => $type,
+        'data' => ['title' => 'T', 'body' => 'B', 'hotel_id' => $hotelId, 'link' => $hotelId ? ['resource' => 'tasks', 'id' => 'x'] : null, ...$extra],
+    ])->id;
+}
+
+it('gives each item its kind, hotel and link, kept out of data', function () {
+    [$owner, , $hotels] = blAccount();
+    ncStore($owner, 'task.assigned', $hotels[0]->id, ['due' => 'soon']);
+
+    $item = blCall($owner, 'GET', '/api/notifications')->assertOk()->json('body.data.0');
+
+    expect($item['kind'])->toBe('task.assigned')
+        ->and($item['hotel_id'])->toBe($hotels[0]->id)
+        ->and($item['link'])->toEqual(['resource' => 'tasks', 'id' => 'x'])
+        ->and($item['data'])->toBe(['due' => 'soon']);
+});
+
+it('filters by kind, matching every stored type of a billing kind', function () {
+    [$owner, , $hotels] = blAccount();
+    ncStore($owner, 'billing.grace_started', null);
+    ncStore($owner, 'billing.payment_received', null);
+    ncStore($owner, 'task.assigned', $hotels[0]->id);
+
+    $body = blCall($owner, 'GET', '/api/notifications?kind=billing.standing')->assertOk()->json('body');
+
+    expect($body['data'])->toHaveCount(1)
+        ->and($body['data'][0]['type'])->toBe('billing.grace_started')
+        ->and($body['data'][0]['kind'])->toBe('billing.standing')
+        ->and($body['meta']['unread_count'])->toBe(1);
+
+    blCall($owner, 'GET', '/api/notifications?kind=nope')->assertStatus(422);
+});
+
+it('filters by hotel and hides hotels the user no longer reaches', function () {
+    [$owner, , $hotels] = blAccount([1, 1]);
+    $employee = fdEmployee($hotels[0], []);
+    $employee->hotels()->attach($hotels[1]->id, ['id' => (string) Str::uuid(), 'role' => 'employee']);
+    ncStore($employee, 'task.assigned', $hotels[0]->id);
+    ncStore($employee, 'task.assigned', $hotels[1]->id);
+    ncStore($employee, 'account.access_changed', null);
+
+    blCall($employee, 'GET', '/api/notifications?hotel_id='.$hotels[1]->id)->assertOk()->assertJsonCount(1, 'body.data');
+
+    $employee->hotels()->detach($hotels[1]->id);
+    $body = blCall($employee->fresh(), 'GET', '/api/notifications')->assertOk()->json('body');
+
+    expect(collect($body['data'])->pluck('hotel_id')->all())->not->toContain($hotels[1]->id)
+        ->and($body['data'])->toHaveCount(2)
+        ->and($body['meta']['unread_count'])->toBe(2);
+    blCall($employee->fresh(), 'GET', '/api/notifications?hotel_id='.$hotels[1]->id)->assertOk()->assertJsonCount(0, 'body.data');
+});
+
+it('marks read only the filtered hotel\'s notices', function () {
+    [$owner, , $hotels] = blAccount([1, 1]);
+    ncStore($owner, 'task.assigned', $hotels[0]->id);
+    ncStore($owner, 'task.assigned', $hotels[1]->id);
+
+    blCall($owner, 'POST', '/api/notifications/read-all?hotel_id='.$hotels[0]->id)->assertOk();
+
+    expect($owner->unreadNotifications()->get()->pluck('data.hotel_id')->all())->toBe([$hotels[1]->id]);
 });

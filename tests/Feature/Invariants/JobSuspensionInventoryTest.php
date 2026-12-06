@@ -10,10 +10,13 @@ use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
 use App\Jobs\Metering\RebuildUsageCountersJob;
+use App\Jobs\NotifyOverdueTasksJob;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
+use App\Jobs\PruneNotificationsJob;
 use App\Jobs\PruneReservationImportPreviewsJob;
 use App\Jobs\PurgeDeletedKnowledgeDocumentsJob;
 use App\Jobs\RetryGuestMemoryExtractionsJob;
+use App\Jobs\SendDailyNotificationSummariesJob;
 use App\Jobs\SendWhatsAppMessageJob;
 use App\Jobs\StartHousekeepingDayJob;
 use Tests\Support\EntryPointDiscovery;
@@ -30,8 +33,10 @@ function suspensionLoopingJobs(): array
         EvaluateProactiveTriggersJob::class,
         ExpireRecommendationsJob::class,
         MatchRecommendationOutcomesJob::class,
+        NotifyOverdueTasksJob::class,
         PurgeDeletedKnowledgeDocumentsJob::class,
         RetryGuestMemoryExtractionsJob::class,
+        SendDailyNotificationSummariesJob::class,
         StartHousekeepingDayJob::class,
     ];
 }
@@ -42,6 +47,7 @@ function suspensionExemptJobs(): array
         FlagAiCostOverrunsJob::class => 'Loops over accounts for a log-only margin alert',
         RebuildUsageCountersJob::class => 'Bookkeeping must stay correct during a suspension',
         PruneReservationImportPreviewsJob::class => 'Removes expired temporary uploads only',
+        PruneNotificationsJob::class => 'Removes in-app notifications older than 90 days only (spec 037)',
         SendWhatsAppMessageJob::class => 'Carries no hotel: prepared text to a phone number',
         ProcessInboundWhatsAppMessageJob::class => 'Answers a suspended hotel with the fixed reply itself, before any AI run',
         AdvanceSubscriptionsJob::class => 'Account-level billing lifecycle; a suspension does not stop the subscription clock (spec 034)',

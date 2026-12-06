@@ -2,19 +2,22 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationKind;
 use App\Models\Reservation;
+use App\Notifications\Concerns\RoutedByKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Sent to a hotel's admins when a reservation is created through WhatsApp,
- * so a booking nobody typed into the system still gets a human's eyes.
+ * Sent to the holders of reservations.view when a reservation is created
+ * through WhatsApp, so a booking nobody typed into the system still gets a
+ * human's eyes (spec 037, E4: in-app, email only if the user asks for it).
  */
 class WhatsAppReservationCreatedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, RoutedByKind;
 
     /**
      * A reservation deleted before the queue gets to it has nothing left to
@@ -27,12 +30,29 @@ class WhatsAppReservationCreatedNotification extends Notification implements Sho
         $this->afterCommit();
     }
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    public function kind(): NotificationKind
     {
-        return ['mail'];
+        return NotificationKind::RESERVATION_WHATSAPP_CREATED;
+    }
+
+    public function hotelId(): ?string
+    {
+        return $this->reservation->hotel_id;
+    }
+
+    public function title(): string
+    {
+        return __('notifications.reservation_whatsapp_created_title', ['reference' => $this->reservation->reservation_id]);
+    }
+
+    public function body(): string
+    {
+        return __('notifications.reservation_whatsapp_created_body', ['hotel' => $this->hotelName()]);
+    }
+
+    public function link(): ?array
+    {
+        return ['resource' => 'reservations', 'id' => $this->reservation->id];
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -43,7 +63,7 @@ class WhatsAppReservationCreatedNotification extends Notification implements Sho
         $mail = (new MailMessage)
             ->subject("New WhatsApp reservation {$reservation->reservation_id}")
             ->greeting("Hello {$notifiable->name},")
-            ->line("A reservation was created through WhatsApp at {$reservation->hotel->name}.")
+            ->line("A reservation was created through WhatsApp at {$this->hotelName()}.")
             ->line("**Reservation:** {$reservation->reservation_id}")
             ->line('**Guest:** '.trim("{$guest->first_name} {$guest->last_name} ({$guest->phone_number})"))
             ->line('**Stay:** '.$reservation->arrival_date->format('Y-m-d').' to '.$reservation->departure_date->format('Y-m-d'))

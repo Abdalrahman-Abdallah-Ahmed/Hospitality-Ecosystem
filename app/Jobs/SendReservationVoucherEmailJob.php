@@ -10,6 +10,7 @@ use App\Mail\ReservationVoucherMail;
 use App\Models\Reservation;
 use App\Models\VoucherEmailRequest;
 use App\Models\VoucherTemplate;
+use App\Services\Notifications\StaffNotices;
 use App\Services\Vouchers\ReservationVoucherEligibility;
 use App\Services\Vouchers\VoucherDataBuilder;
 use App\Services\Vouchers\VoucherMailSender;
@@ -194,5 +195,9 @@ class SendReservationVoucherEmailJob implements HasHotel, ShouldQueue
             'reservation_id' => $request->reservation_id,
             'reason' => $reason,
         ]));
+
+        if ($status === VoucherEmailStatus::FAILED) {
+            app(StaffNotices::class)->voucherEmailFailed($request);
+        }
     }
 }

@@ -57,7 +57,7 @@ class GuestRequestService
         $note = $label ? "{$label}. {$reason}" : $reason;
 
         try {
-            return DB::transaction(function () use ($guest, $hotel, $reservation, $reason, $title, $note): array {
+            return DB::transaction(function () use ($guest, $hotel, $reservation, $reason, $title, $note, $requestType): array {
                 if ($open = $this->openEscalation($guest, $hotel, lock: true)) {
                     $this->appendToDescription($open, $note, $hotel);
                     EventLogger::record($open, 'escalation_repeated', changes: ['reason' => $note]);
@@ -82,7 +82,7 @@ class GuestRequestService
                 $task->guest_signal = GuestSignal::ESCALATION;
                 $task->save();
 
-                DB::afterCommit(fn () => $this->notifications->taskCreated($task, createdByAi: true));
+                DB::afterCommit(fn () => $this->notifications->guestEscalated($task, $requestType));
 
                 return ['task' => $task, 'created' => true];
             });

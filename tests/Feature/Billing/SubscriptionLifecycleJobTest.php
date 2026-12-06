@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\BillingNoticeKind;
+use App\Enums\NotificationKind;
 use App\Enums\OrderKind;
 use App\Enums\SubscriptionState;
 use App\Enums\UserRole;
@@ -146,4 +148,27 @@ it('keeps billing the room seat recount out of the request scope', function () {
 
     expect(Room::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->count())->toBe(2)
         ->and($account->subscription->state)->toBe(SubscriptionState::TRIAL);
+});
+
+it('puts trial reminders in the inbox as well as the mailbox (spec 037, E6)', function () {
+    [$owner] = blAccount();
+
+    $notice = new TrialEndingNotification(3);
+    $stored = $notice->toArray($owner);
+
+    expect($notice->via($owner))->toBe(['database', 'mail'])
+        ->and($notice->databaseType($owner))->toBe('billing.trial_ending')
+        ->and($stored['hotel_id'])->toBeNull()
+        ->and($stored['title'])->toBe('Your trial ends in 3 days')
+        ->and((new TrialEndingNotification(0))->toArray($owner)['title'])->toBe('Your trial has ended');
+});
+
+it('keeps the billing notices\' stored types and maps each to its kind (spec 037)', function () {
+    foreach (BillingNoticeKind::cases() as $kind) {
+        expect(NotificationKind::fromStoredType("billing.{$kind->value}"))->toBe(NotificationKind::BILLING_STANDING);
+    }
+
+    expect(NotificationKind::fromStoredType('billing.payment_received'))->toBe(NotificationKind::BILLING_PAYMENT)
+        ->and(NotificationKind::fromStoredType('credits.threshold'))->toBe(NotificationKind::CREDITS_THRESHOLD)
+        ->and(NotificationKind::fromStoredType('unknown'))->toBeNull();
 });

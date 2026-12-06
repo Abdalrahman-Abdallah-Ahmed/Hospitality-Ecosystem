@@ -19,6 +19,7 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Task;
 use App\Services\Metering\MeteringService;
+use App\Services\Notifications\StaffNotices;
 use App\Support\Ai\AiActionRecorder;
 use App\Support\Ai\AiCostContext;
 use App\Support\Tenancy\TenantContext;
@@ -103,6 +104,11 @@ class CreateAiInsightsJob implements HasHotel, ShouldQueue
                     return $response;
                 },
             );
+
+            // The insights readers hear that a new set is ready (spec 037, N11).
+            if (($count = count($response->structured['insights'] ?? [])) > 0) {
+                app(StaffNotices::class)->insightsReady($hotel->id, $this->meterKey, $count, $user);
+            }
 
             $metering->safely(fn (MeteringService $m) => $m->recordForHotel(
                 hotel: $hotel,

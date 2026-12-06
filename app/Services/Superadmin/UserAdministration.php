@@ -7,6 +7,7 @@ use App\Exceptions\DomainRuleException;
 use App\Models\Hotel;
 use App\Models\User;
 use App\Notifications\UserInvitationNotification;
+use App\Services\Notifications\StaffNotices;
 use App\Services\Superadmin\Concerns\AppliesAuditedChanges;
 use App\Support\Audit\EventLogger;
 use App\Support\Superadmin\SecondOwner;
@@ -87,6 +88,7 @@ class UserAdministration
             ]);
 
             EventLogger::recordPlatform('platform.user.created', $user, $this->createdChanges($user));
+            app(StaffNotices::class)->adminAccessChanged($user, wasAdmin: false, groupRoleBefore: null);
 
             return $user;
         }));
@@ -122,6 +124,8 @@ class UserAdministration
         return SecondOwner::rethrow(fn () => TenantContext::withoutScope(fn () => DB::transaction(function () use ($user, $input) {
             $role = $input['role'] ?? $user->role->value;
             $isAdmin = $role === UserRole::ADMIN->value;
+            $wasAdmin = $user->isAdmin();
+            $groupRoleBefore = $user->group_role;
             $membershipsBefore = $this->liveMembershipIds($user);
 
             $attributes = ['role' => $role, ...$this->groupRoleAttributes($user, $input, $isAdmin)];
@@ -150,6 +154,8 @@ class UserAdministration
             if ($changes !== []) {
                 EventLogger::recordPlatform('platform.user.access_changed', $user, $changes);
             }
+
+            app(StaffNotices::class)->adminAccessChanged($user, $wasAdmin, $groupRoleBefore);
 
             return $user;
         })));
@@ -216,6 +222,7 @@ class UserAdministration
             $tokens = $user->tokens()->delete();
 
             EventLogger::recordPlatform('platform.user.deleted', $user, $snapshot, ['tokens_revoked' => $tokens]);
+            app(StaffNotices::class)->adminRemoved($user);
 
             $user->delete();
         }));

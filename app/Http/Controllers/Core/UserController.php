@@ -10,6 +10,8 @@ use App\Http\Requests\Generic\GenericUpdateRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Hotel;
 use App\Models\User;
+use App\Notifications\AccessChangedNotification;
+use App\Services\Notifications\StaffNotices;
 use App\Services\Superadmin\UserAdministration;
 use App\Support\Audit\EventLogger;
 use App\Support\RequestRules\GenericQuery;
@@ -55,7 +57,7 @@ class UserController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(GenericStoreRequest $request): JsonResponse
+    public function store(GenericStoreRequest $request, StaffNotices $notices): JsonResponse
     {
         $this->authorize('create', User::class);
 
@@ -89,7 +91,8 @@ class UserController extends Controller
 
         $user = User::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        $this->recordStaffRoleAssignment($user, from: null);
+        $this->recordStaffRoleAssignment($user, from: null, notices: $notices, actor: $request->user());
+        $notices->adminAccessChanged($user, wasAdmin: false, groupRoleBefore: null);
 
         return apiResponse('User created successfully.', 201, UserResource::make($user->load(self::RELATIONS)));
     }
@@ -107,7 +110,7 @@ class UserController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(GenericUpdateRequest $request, User $user): JsonResponse
+    public function update(GenericUpdateRequest $request, User $user, StaffNotices $notices): JsonResponse
     {
         $this->authorize('update', $user);
 
@@ -149,10 +152,13 @@ class UserController extends Controller
         }
 
         $previousStaffRoleId = $user->staff_role_id;
+        $wasAdmin = $user->isAdmin();
+        $groupRoleBefore = $user->group_role;
 
         $user->update($validated);
 
-        $this->recordStaffRoleAssignment($user, from: $previousStaffRoleId);
+        $this->recordStaffRoleAssignment($user, from: $previousStaffRoleId, notices: $notices, actor: $request->user());
+        $notices->adminAccessChanged($user, $wasAdmin, $groupRoleBefore);
 
         return apiResponse('User updated successfully.', 200, UserResource::make($user->load(self::RELATIONS)));
     }
@@ -160,10 +166,11 @@ class UserController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(User $user): JsonResponse
+    public function destroy(User $user, StaffNotices $notices): JsonResponse
     {
         $this->authorize('delete', $user);
 
+        $notices->adminRemoved($user);
         $user->delete();
 
         return apiResponse('User deleted successfully.', 200);
@@ -173,7 +180,7 @@ class UserController extends Controller
      * User is not an audited model, so a change of staff role — a change of
      * what someone may do — is recorded here explicitly.
      */
-    private function recordStaffRoleAssignment(User $user, ?string $from): void
+    private function recordStaffRoleAssignment(User $user, ?string $from, StaffNotices $notices, ?User $actor): void
     {
         if ($user->staff_role_id === $from) {
             return;
@@ -182,6 +189,11 @@ class UserController extends Controller
         EventLogger::record($user, 'staff_role_assigned', [
             'staff_role_id' => ['from' => $from, 'to' => $user->staff_role_id],
         ]);
+
+        // An existing employee is told what they may do now (spec 037, N15).
+        if (! $user->wasRecentlyCreated) {
+            $notices->accessChanged($user, $actor, AccessChangedNotification::ROLE_CHANGED, $user->staffRole()->withoutGlobalScope('hotel')->first());
+        }
     }
 
     /**

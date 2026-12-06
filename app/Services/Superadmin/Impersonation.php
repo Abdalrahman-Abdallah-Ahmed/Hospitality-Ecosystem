@@ -4,6 +4,7 @@ namespace App\Services\Superadmin;
 
 use App\Exceptions\DomainRuleException;
 use App\Models\User;
+use App\Services\Notifications\StaffNotices;
 use App\Support\Audit\EventLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,9 @@ class Impersonation
                 'token_id' => $token->accessToken->getKey(),
                 'expires_at' => $token->accessToken->expires_at->toIso8601String(),
             ]);
+
+            // The user hears about it by email, outside the session (spec 037, N17).
+            app(StaffNotices::class)->supportSessionStarted($target, $token->accessToken->getKey());
 
             return $token;
         });

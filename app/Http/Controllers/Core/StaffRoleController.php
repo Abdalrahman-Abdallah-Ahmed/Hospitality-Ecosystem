@@ -7,6 +7,9 @@ use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Requests\StaffRoleRequest;
 use App\Http\Resources\StaffRoleResource;
 use App\Models\StaffRole;
+use App\Models\User;
+use App\Notifications\AccessChangedNotification;
+use App\Services\Notifications\StaffNotices;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Http\JsonResponse;
 
@@ -57,11 +60,16 @@ class StaffRoleController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(StaffRoleRequest $request, StaffRole $staffRole): JsonResponse
+    public function update(StaffRoleRequest $request, StaffRole $staffRole, StaffNotices $notices): JsonResponse
     {
         $this->authorize('update', $staffRole);
 
         $staffRole->update(unsetAttributes($request->validated(), ['hotel_id']));
+
+        // Each employee with the role is told their access changed (spec 037, N15).
+        if ($staffRole->wasChanged('permissions')) {
+            $staffRole->users()->each(fn (User $employee) => $notices->accessChanged($employee, $request->user(), AccessChangedNotification::PERMISSIONS_CHANGED, $staffRole));
+        }
 
         return apiResponse('Staff role updated successfully.', 200, StaffRoleResource::make($staffRole->loadCount('users')));
     }

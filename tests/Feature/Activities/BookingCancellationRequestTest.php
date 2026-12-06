@@ -9,6 +9,7 @@ use App\Models\Booking;
 use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\StaffRole;
 use App\Models\Task;
 use App\Models\Transaction;
 use App\Models\User;
@@ -175,17 +176,56 @@ it('lists open requests oldest first, without answered ones', function () {
         ->and($items[0]['guest']['first_name'])->toBe('Guest');
 });
 
-it('still records the request when the hotel has no admin to email', function () {
+it('still records the request when the hotel has nobody to tell', function () {
     Log::spy();
     $hotel = avHotel();
-    adminOfHotel($hotel)->update(['role' => UserRole::EMPLOYEE]);
+    $role = StaffRole::create(['hotel_id' => $hotel->id, 'name' => 'Viewer', 'permissions' => [Permission::BOOKINGS_VIEW->value]]);
+    adminOfHotel($hotel)->update(['role' => UserRole::EMPLOYEE, 'staff_role_id' => $role->id]);
     $booking = abBook($hotel, abActivity($hotel), '2026-10-09', 1);
 
     ['created' => $created] = app(BookingCancellationService::class)->request($booking, Guest::withoutGlobalScope('hotel')->find($booking->guest_id), null);
 
     expect($created)->toBeTrue();
     Notification::assertNothingSent();
-    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'no hotel admin'))->once();
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => str_contains($message, 'no eligible recipient')
+        && $context['kind'] === 'booking.cancellation_requested' && $context['fallback'] === 'none')->once();
+});
+
+it('tells the employees who may answer the request, in this hotel only', function () {
+    $hotel = avHotel();
+    $answerer = fdEmployee($hotel, [Permission::BOOKINGS_UPDATE_STATUS]);
+    $viewer = fdEmployee($hotel, [Permission::BOOKINGS_VIEW]);
+    $elsewhere = fdEmployee(avHotel(), [Permission::BOOKINGS_UPDATE_STATUS]);
+    $booking = abBook($hotel, abActivity($hotel), '2026-10-09', 1);
+
+    app(BookingCancellationService::class)->request($booking, Guest::withoutGlobalScope('hotel')->find($booking->guest_id), null);
+
+    Notification::assertSentTo([$answerer, abAdmin($hotel)], BookingCancellationRequestedNotification::class,
+        fn ($n, $channels) => $channels === ['database', 'mail']);
+    Notification::assertNotSentTo($viewer, BookingCancellationRequestedNotification::class);
+    Notification::assertNotSentTo($elsewhere, BookingCancellationRequestedNotification::class);
+});
+
+it('stops delivery to an employee who lost the permission before the queue ran', function () {
+    $hotel = avHotel();
+    $answerer = fdEmployee($hotel, [Permission::BOOKINGS_UPDATE_STATUS]);
+    $booking = abBook($hotel, abActivity($hotel), '2026-10-09', 1);
+
+    app(BookingCancellationService::class)->request($booking, Guest::withoutGlobalScope('hotel')->find($booking->guest_id), null);
+    StaffRole::withoutGlobalScope('hotel')->find($answerer->staff_role_id)->update(['permissions' => []]);
+
+    Notification::assertSentTo($answerer, BookingCancellationRequestedNotification::class,
+        fn ($n) => $n->shouldSend($answerer->fresh(), 'mail') === false);
+});
+
+it('falls back to the owner when no admin or holder is left', function () {
+    [$owner, , $hotels] = blAccount([0]);
+    $booking = abBook($hotels[0], abActivity($hotels[0]), '2026-10-09', 1);
+    $owner->update(['role' => UserRole::EMPLOYEE, 'staff_role_id' => StaffRole::create(['hotel_id' => $hotels[0]->id, 'name' => 'None', 'permissions' => []])->id]);
+
+    app(BookingCancellationService::class)->request($booking, Guest::withoutGlobalScope('hotel')->find($booking->guest_id), null);
+
+    Notification::assertSentTo($owner, BookingCancellationRequestedNotification::class);
 });
 
 it('lets the database refuse a second open request for the same booking', function () {

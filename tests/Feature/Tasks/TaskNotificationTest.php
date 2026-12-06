@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Task;
 use App\Models\Team;
@@ -131,6 +132,19 @@ it('alerts the admins once a day when an automatic task reaches a team with no m
     Notification::assertSentToTimes(adminOfHotel($hotel), HousekeepingRoutingNotification::class, 1);
 });
 
+it('alerts the teams.update holders about a routing problem, not the other employees', function () {
+    [$hotel, $type, [$room]] = fdHotel(1);
+    $teamLead = fdEmployee($hotel, [Permission::TEAMS_UPDATE]);
+    $clerk = fdEmployee($hotel, [Permission::TASKS_VIEW]);
+    $task = Task::create(['hotel_id' => $hotel->id, 'title' => 'Clean 101', 'status' => 'pending']);
+
+    app(CreationNotificationService::class)->routingProblem($hotel, 'no_team', $task);
+
+    Notification::assertSentTo([$teamLead, adminOfHotel($hotel)], HousekeepingRoutingNotification::class,
+        fn ($n, $channels) => $channels === ['database', 'mail'] && $n->databaseType($teamLead) === 'task.routing_problem');
+    Notification::assertNotSentTo($clerk, HousekeepingRoutingNotification::class);
+});
+
 it('tells the Maintenance team about a reported issue', function () {
     [$hotel, $room, $cleaning] = hkVacatedRoom($this);
     [$engineer] = teamMembers($hotel, $hotel->maintenance_team_id, 1);
@@ -147,4 +161,31 @@ it('still tells the admins about a task the AI created', function () {
     app(CreationNotificationService::class)->taskCreated($task, createdByAi: true);
 
     Notification::assertSentTo(adminOfHotel($hotel), AiTaskCreatedNotification::class);
+});
+
+it('puts a task assignment in the inbox and the mailbox, with its hotel and link (spec 037, E1)', function () {
+    [$hotel] = fdHotel(1);
+    $assignee = fdEmployee($hotel, []);
+    $task = Task::create(['hotel_id' => $hotel->id, 'title' => 'Fix the AC', 'status' => 'pending', 'assigned_to_user_id' => $assignee->id]);
+
+    $notice = new TaskAssignedNotification($task);
+    $stored = $notice->toArray($assignee);
+
+    expect($notice->via($assignee))->toBe(['database', 'mail'])
+        ->and($notice->databaseType($assignee))->toBe('task.assigned')
+        ->and($stored['hotel_id'])->toBe($hotel->id)
+        ->and($stored['link'])->toBe(['resource' => 'tasks', 'id' => $task->id])
+        ->and($stored['title'])->toBe('New task: Fix the AC')
+        ->and($notice->shouldSend($assignee, 'database'))->toBeTrue();
+});
+
+it('does not deliver an assignment to someone who lost the hotel before the queue ran', function () {
+    [$hotel] = fdHotel(1);
+    [$otherHotel] = fdHotel(1);
+    $assignee = fdEmployee($hotel, []);
+    $task = Task::create(['hotel_id' => $hotel->id, 'title' => 'Fix the AC', 'status' => 'pending', 'assigned_to_user_id' => $assignee->id]);
+
+    $assignee->update(['hotel_id' => $otherHotel->id]);
+
+    expect((new TaskAssignedNotification($task))->shouldSend($assignee->fresh(), 'mail'))->toBeFalse();
 });

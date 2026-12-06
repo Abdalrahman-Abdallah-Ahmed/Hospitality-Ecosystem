@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationKind;
 use App\Enums\QueueLane;
+use App\Notifications\Concerns\ChannelsByKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,7 +18,7 @@ use Illuminate\Notifications\Notification;
  */
 class PaymentNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use ChannelsByKind, Queueable;
 
     public const RECEIVED = 'received';
 
@@ -31,10 +33,9 @@ class PaymentNotification extends Notification implements ShouldQueue
         $this->afterCommit();
     }
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
+    public function kind(): NotificationKind
     {
-        return ['mail', 'database'];
+        return NotificationKind::BILLING_PAYMENT;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -49,6 +50,8 @@ class PaymentNotification extends Notification implements ShouldQueue
     public function toArray(object $notifiable): array
     {
         return [
+            'hotel_id' => null,
+            'link' => null,
             'title' => __("billing.payment_{$this->kind}_notice_title"),
             'body' => __("billing.payment_{$this->kind}_notice_body"),
             'account_id' => $this->accountId,

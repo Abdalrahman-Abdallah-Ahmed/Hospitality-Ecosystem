@@ -148,6 +148,17 @@ charges on its own and stores no card or provider token.
 `POST /api/billing/webhooks/{provider}` sits outside `api.key` on purpose: the provider's
 signature is its only proof.
 
+Staff notices (spec 037): every notice kind is a case of `App\Enums\NotificationKind`
+(recipient permission, channels, mandatory email). Recipients come only from
+`App\Services\Notifications\NotificationRecipients` (permission holders in the hotel,
+then admins, then the owner), never from `Hotel::admins()` or a role check. A notice
+class uses `RoutedByKind` (or `ChannelsByKind` alone for billing), which applies each
+user's email preference and rechecks permission and hotel when it is sent. Send through
+`StaffNotices::deliver()`, which keeps one notice per event and user
+(`notification_receipts`) and never lets a failed send break the change. A new kind
+needs a `NotificationKind` case, `lang/en` and `lang/ar` texts, and a row in
+`docs/notifications-api-documentation.md`.
+
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
 a token of that user with an `impersonator_id`, so the stack above applies unchanged.
