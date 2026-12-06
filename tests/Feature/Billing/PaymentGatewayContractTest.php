@@ -6,6 +6,7 @@ use App\Exceptions\Billing\InvalidGatewaySignature;
 use App\Exceptions\Billing\OnlinePaymentUnavailable;
 use App\Models\PaymentAttempt;
 use App\Services\Billing\Gateway\Drivers\FakeGateway;
+use App\Services\Billing\Gateway\Drivers\KashierGateway;
 use App\Services\Billing\Gateway\Drivers\NullGateway;
 use App\Services\Billing\Gateway\PaymentGateways;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,7 +63,8 @@ it('returns checkout sessions from the fake driver', function () {
 it('offers no way to save a card or charge one without the owner', function () {
     $methods = array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(PaymentGateway::class))->getMethods());
 
-    expect($methods)->toEqualCanonicalizing(['name', 'available', 'supportsCurrency', 'checkout', 'parseWebhook', 'receiptUrl']);
+    // fetchResult (spec 038) only reads the result of a page the owner paid on.
+    expect($methods)->toEqualCanonicalizing(['name', 'available', 'supportsCurrency', 'checkout', 'parseWebhook', 'fetchResult', 'receiptUrl']);
 });
 
 it('round-trips a signed fake event and refuses a tampered one', function () {
@@ -85,4 +87,28 @@ it('refuses the fake driver in production', function () {
     app()->detectEnvironment(fn () => 'production');
 
     expect(fn () => (new PaymentGateways(app()))->driver('fake'))->toThrow(RuntimeException::class);
+});
+
+it('picks the kashier driver from configuration (spec 038)', function () {
+    ksKashier();
+
+    expect(app(PaymentGateway::class))->toBeInstanceOf(KashierGateway::class)
+        ->and(app(PaymentGateway::class)->available())->toBeTrue();
+});
+
+it('answers fetchResult on every driver: unavailable, nothing yet, or what the test set (spec 038)', function () {
+    [, , $attempt] = gcAttempt();
+    $gateways = app(PaymentGateways::class);
+
+    expect(fn () => $gateways->driver('none')->fetchResult($attempt))->toThrow(OnlinePaymentUnavailable::class)
+        ->and($gateways->driver('fake')->fetchResult($attempt))->toBeNull();
+
+    FakeGateway::willReport(GatewayEventType::PAYMENT_FAILED, ['id' => 'evt_x', 'attempt_id' => $attempt->id]);
+    $data = $gateways->driver('fake')->fetchResult($attempt);
+
+    expect($data->providerEventId)->toBe('evt_x')
+        ->and($data->type)->toBe(GatewayEventType::PAYMENT_FAILED);
+
+    ksKashier();
+    expect($gateways->driver('kashier')->fetchResult($attempt))->toBeNull();
 });

@@ -25,6 +25,8 @@ return [
     'credits_threshold_100_body' => 'Optional AI (insights, the advisor, recommendations and proactive messages) has stopped, and guest messages are passed to your staff. The owner can buy a top-up or change plan.',
     'online_payment_unavailable' => 'Online payment is not available yet. Please contact support to pay this order.',
     'currency_not_supported' => 'Online payment does not support the currency of this order. Please contact support to pay it.',
+    'checkout_starting' => 'A payment page is being opened for this order. Please wait a moment.',
+    'payment_attempt_failed' => 'The payment did not go through. You can try again.',
     'payment_provider_unavailable' => 'The payment provider cannot be reached. Please try again in a few minutes.',
     'billing_suspended' => 'Your account is read-only because an order is unpaid. Pay the overdue amount to restore it.',
     'overdue_orders' => 'Pay or settle the overdue orders before choosing a plan.',

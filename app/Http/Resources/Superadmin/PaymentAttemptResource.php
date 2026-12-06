@@ -22,6 +22,8 @@ class PaymentAttemptResource extends JsonResource
             'trigger' => $this->trigger->value,
             'status' => $this->status->value,
             'provider_session_id' => $this->provider_session_id,
+            'checkout_url' => $this->checkout_url,
+            'expires_at' => $this->expires_at?->toIso8601String(),
             'failure_reason' => $this->failure_reason,
             'started_by' => $this->started_by,
             'completed_at' => $this->completed_at?->toIso8601String(),

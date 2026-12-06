@@ -3,14 +3,15 @@
 namespace App\Services\Billing\Gateway;
 
 use App\Services\Billing\Gateway\Drivers\FakeGateway;
+use App\Services\Billing\Gateway\Drivers\KashierGateway;
 use App\Services\Billing\Gateway\Drivers\NullGateway;
 use Illuminate\Support\Manager;
 use RuntimeException;
 
 /**
  * Picks the payment provider from config('billing.gateway.driver') (spec 036,
- * R1). A real provider is added with extend('<name>', ...) and a config entry,
- * and must pass PaymentGatewayContractTest.
+ * R1). A real provider gets a create<Name>Driver() and a config entry, and
+ * must pass PaymentGatewayContractTest.
  */
 class PaymentGateways extends Manager
 {
@@ -31,5 +32,11 @@ class PaymentGateways extends Manager
         }
 
         return new FakeGateway;
+    }
+
+    /** Kashier payment sessions (spec 038). */
+    public function createKashierDriver(): KashierGateway
+    {
+        return new KashierGateway;
     }
 }

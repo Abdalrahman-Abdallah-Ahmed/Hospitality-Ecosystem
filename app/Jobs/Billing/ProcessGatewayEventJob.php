@@ -9,7 +9,6 @@ use App\Services\Billing\GatewayEvents;
 use App\Support\Observability\PlatformAlerts;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -37,15 +36,7 @@ class ProcessGatewayEventJob implements ShouldQueue
 
     public function handle(GatewayEvents $events): void
     {
-        DB::transaction(function () use ($events) {
-            $event = GatewayEvent::query()->lockForUpdate()->find($this->eventId);
-
-            if (! $event || $event->status !== GatewayEventStatus::RECEIVED) {
-                return;
-            }
-
-            $events->apply($event);
-        });
+        $events->applyLocked($this->eventId);
     }
 
     public function failed(?Throwable $e): void

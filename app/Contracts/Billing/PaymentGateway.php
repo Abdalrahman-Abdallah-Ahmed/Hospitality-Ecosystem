@@ -2,6 +2,7 @@
 
 namespace App\Contracts\Billing;
 
+use App\Exceptions\Billing\GatewayUnavailable;
 use App\Exceptions\Billing\InvalidGatewaySignature;
 use App\Models\Order;
 use App\Models\Payment;
@@ -41,6 +42,16 @@ interface PaymentGateway
      * @throws InvalidGatewaySignature
      */
     public function parseWebhook(Request $request): GatewayEventData;
+
+    /**
+     * Ask the provider for the attempt's result (spec 038, FR-009). Returns
+     * the same event, with the same providerEventId, that its webhook would
+     * give, so the two routes are stored and applied once. Null while there
+     * is no final result, or when the provider does not know the session.
+     *
+     * @throws GatewayUnavailable
+     */
+    public function fetchResult(PaymentAttempt $attempt): ?GatewayEventData;
 
     public function receiptUrl(Payment $payment): ?string;
 }

@@ -101,6 +101,33 @@ it('shows attempts and provider events, platform-wide and per account (FR-027)',
     blCall(knSuperAdmin(), 'GET', "/api/superadmin/gateway-events/{$unmatched['id']}")->assertOk()->assertJsonPath('body.payload.type', 'payment_succeeded');
 });
 
+it('shows a Kashier attempt and its event to super admins only (spec 038, US5)', function () {
+    ksKashier();
+    [$owner, $account] = pyActive();
+    $order = pyRenew($account);
+    $attemptId = blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated()->json('body.attempt_id');
+    ksWebhook(ksEvent(PaymentAttempt::findOrFail($attemptId), $order))->assertOk();
+
+    blCall(knSuperAdmin(), 'GET', "/api/superadmin/accounts/{$account->id}/payment-attempts")
+        ->assertOk()
+        ->assertJsonPath('body.data.0.provider', 'kashier')
+        ->assertJsonPath('body.data.0.provider_session_id', '6553f2a1c3b4d5e6f7a8b9c0')
+        ->assertJsonPath('body.data.0.status', 'succeeded')
+        ->assertJsonPath('body.data.0.expires_at', PaymentAttempt::findOrFail($attemptId)->expires_at->toIso8601String());
+
+    $event = blCall(knSuperAdmin(), 'GET', "/api/superadmin/accounts/{$account->id}/gateway-events")->assertOk()->json('body.data.0');
+    expect($event['provider_event_id'])->toBe('pay:TX-249893963:SUCCESS');
+    blCall(knSuperAdmin(), 'GET', "/api/superadmin/gateway-events/{$event['id']}")
+        ->assertJsonPath('body.payload.card', ['cardBrand' => 'Visa', 'maskedCard' => '450875******1019']);
+
+    // The payment list shows the payment reference (spec 036); nothing else of Kashier's.
+    $payments = blCall($owner, 'GET', '/api/subscription/payments')->getContent();
+    $attempt = blCall($owner, 'GET', "/api/subscription/payment-attempts/{$attemptId}")->getContent();
+    expect($payments.$attempt)->not->toContain('kashier')
+        ->and($payments.$attempt)->not->toContain('6553f2a1c3b4d5e6f7a8b9c0')
+        ->and($attempt)->not->toContain('TX-249893963');
+});
+
 it('refuses a hotel admin on every collection route', function () {
     [$owner, $account] = boGrace();
 

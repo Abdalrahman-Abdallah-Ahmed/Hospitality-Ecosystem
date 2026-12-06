@@ -61,5 +61,21 @@ return [
         'fake' => [
             'secret' => env('BILLING_GATEWAY_FAKE_SECRET', 'fake-secret'),
         ],
+        // Kashier payment sessions (spec 038). The webhook signature is keyed
+        // with the payment API key, which differs between test and live mode.
+        'kashier' => [
+            'merchant_id' => env('KASHIER_MERCHANT_ID'),
+            'secret_key' => env('KASHIER_SECRET_KEY'),
+            'api_key' => env('KASHIER_API_KEY'),
+            'mode' => env('KASHIER_MODE', 'test'),
+            'session_minutes' => (int) env('KASHIER_SESSION_MINUTES', 30),
+            'allowed_methods' => env('KASHIER_ALLOWED_METHODS', 'card,wallet'),
+        ],
+        // A pending attempt is checked with the provider every 5 minutes
+        // (routes/console.php) until this many hours after its page expired;
+        // then it is abandoned (spec 038, FR-009, FR-010).
+        // Declined tries one payment page takes before it closes (spec 038).
+        'failed_tries_per_page' => (int) env('BILLING_GATEWAY_FAILED_TRIES_PER_PAGE', 3),
+        'status_check_hours' => (int) env('BILLING_GATEWAY_STATUS_CHECK_HOURS', 24),
     ],
 ];

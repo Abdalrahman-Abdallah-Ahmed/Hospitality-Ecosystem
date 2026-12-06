@@ -76,6 +76,7 @@ use App\Services\Billing\BillingStanding;
 use App\Services\Billing\CreditBalances;
 use App\Services\Billing\CreditLedger;
 use App\Services\Billing\Gateway\Drivers\FakeGateway;
+use App\Services\Billing\Gateway\Drivers\KashierGateway;
 use App\Services\Billing\Gateway\PaymentDetails;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\SubscriptionPayments;
@@ -2606,4 +2607,110 @@ function pySuspend(HotelGroup $account): Order
     expect($account->subscription()->first()->state)->toBe(SubscriptionState::BILLING_SUSPENDED);
 
     return $order->fresh();
+}
+
+/*
+|--------------------------------------------------------------------------
+| Kashier payment sessions fixtures (spec 038)
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * Use the Kashier driver in test mode, with Kashier faked over HTTP: a
+ * session is created, and asking for its result finds none, unless $result
+ * names a fixture. No request may leave the test.
+ */
+function ksKashier(?array $result = null): void
+{
+    config([
+        'billing.gateway.driver' => 'kashier',
+        'billing.gateway.return_url' => 'https://app.test/billing/return',
+        'billing.gateway.kashier' => [
+            'merchant_id' => 'MID-TEST-1',
+            'secret_key' => 'ks-secret-value-123',
+            'api_key' => 'ks-api-value-456',
+            'mode' => 'test',
+            'session_minutes' => 30,
+            'allowed_methods' => 'card,wallet',
+        ],
+    ]);
+
+    ksRespond('session', fn () => Http::response(ksFixture('create-session')));
+    ksRespond('result', fn () => Http::response($result ?? ksFixture('session-payment-none')));
+
+    Http::preventStrayRequests();
+    Http::fake(fn (Illuminate\Http\Client\Request $request) => match (true) {
+        str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/payment') => ksRespond('result')(),
+        str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/v3/payment/sessions') => ksRespond('session')(),
+        default => null,
+    });
+}
+
+/**
+ * What faked Kashier answers next: `session` (create a session) or `result`
+ * (a session's result). Pass a closure returning an Http::response, or
+ * throwing; call with one argument to read it.
+ */
+function ksRespond(string $call, ?Closure $answer = null): Closure
+{
+    static $answers = [];
+
+    if ($answer !== null) {
+        $answers[$call] = $answer;
+    }
+
+    return $answers[$call];
+}
+
+/** @return array<string, mixed> */
+function ksFixture(string $name): array
+{
+    return json_decode(file_get_contents(base_path("tests/Fixtures/Kashier/{$name}.json")), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Kashier's documented webhook signature, computed here on its own so a
+ * mistake in the driver cannot pass by agreeing with itself.
+ */
+function ksSign(array $data, ?string $key = null): string
+{
+    $keys = $data['signatureKeys'];
+    sort($keys);
+    $pairs = array_map(fn (string $k) => $k.'='.rawurlencode(is_bool($data[$k]) ? ($data[$k] ? 'true' : 'false') : (string) $data[$k]), $keys);
+
+    return hash_hmac('sha256', implode('&', $pairs), $key ?? (string) config('billing.gateway.kashier.api_key'));
+}
+
+/**
+ * A Kashier webhook body for $attempt, paying $order's total unless $data
+ * says otherwise.
+ *
+ * @return array<string, mixed>
+ */
+function ksEvent(PaymentAttempt $attempt, Order $order, string $fixture = 'webhook-pay-success', array $data = [], ?string $event = null): array
+{
+    $body = ksFixture($fixture);
+    $body['data'] = [...$body['data'], 'merchantOrderId' => $attempt->id, 'amount' => KashierGateway::toDecimal((int) $order->total_minor, $order->currency), 'currency' => $order->currency, ...$data];
+    $body['event'] = $event ?? $body['event'];
+
+    return $body;
+}
+
+/** Post a Kashier webhook, signed correctly unless $signature is given. */
+function ksWebhook(array $body, ?string $signature = null): TestResponse
+{
+    return test()->call('POST', '/api/billing/webhooks/kashier', [], [], [], array_filter([
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_KASHIER_SIGNATURE' => $signature ?? ksSign($body['data']),
+    ], fn ($value) => $value !== ''), json_encode($body, JSON_THROW_ON_ERROR));
+}
+
+/** An active account's renewal, and the attempt its owner opened with Kashier. */
+function ksCheckout(): array
+{
+    [$owner, $account] = pyActive();
+    $order = pyRenew($account);
+    $attempt = PaymentAttempt::findOrFail(blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated()->json('body.attempt_id'));
+
+    return [$owner, $account, $order, $attempt];
 }

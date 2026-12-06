@@ -166,12 +166,14 @@ it('pays the order named only by our attempt reference', function () {
 
 it('records a second success for a paid order as a refund case, not a failure', function () {
     [$owner, , $order, $first] = gwCheckout();
+    // A second page opens only once the first is about to close (spec 038, FR-002a).
+    $this->travelTo($first->expires_at->copy()->subMinute());
     $second = PaymentAttempt::findOrFail(blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->json('body.attempt_id'));
 
     pyPaidEvent($order, $first, ['id' => 'evt_a', 'reference' => 'pi_a'])->assertOk();
     pyPaidEvent($order, $second, ['id' => 'evt_b', 'reference' => 'pi_b'])->assertOk();
 
-    expect($first->fresh()->status)->toBe(PaymentAttemptStatus::SUCCEEDED) // abandoned, then paid: success wins
+    expect($first->fresh()->status)->toBe(PaymentAttemptStatus::SUCCEEDED) // still pending, then paid
         ->and($second->fresh()->status)->toBe(PaymentAttemptStatus::SUCCEEDED)
         ->and($second->fresh()->failure_reason)->toBe('duplicate_payment')
         ->and(GatewayEvent::query()->pluck('status')->unique()->all())->toBe([GatewayEventStatus::PROCESSED])

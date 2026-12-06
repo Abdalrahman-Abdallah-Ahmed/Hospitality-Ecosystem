@@ -26,9 +26,30 @@ class FakeGateway implements PaymentGateway
     /** @var list<string> currencies the fake refuses */
     private static array $unsupported = [];
 
+    /** @var array<string, mixed>|null what fetchResult() reports next, as event() fields plus `type` */
+    private static ?array $result = null;
+
+    public static int $checkouts = 0;
+
+    public static int $fetches = 0;
+
     public static function reset(): void
     {
         self::$unsupported = [];
+        self::$result = null;
+        self::$checkouts = 0;
+        self::$fetches = 0;
+    }
+
+    /**
+     * What the provider reports when asked for an attempt's result (spec 038).
+     * Pass the same `id` as a later event() to make both the same event.
+     *
+     * @param  array<string, mixed>  $fields  as for event()
+     */
+    public static function willReport(GatewayEventType $type, array $fields = []): void
+    {
+        self::$result = ['id' => $fields['id'] ?? 'evt_'.Str::random(16), 'type' => $type->value, ...$fields];
     }
 
     public static function refuseCurrency(string $currency): void
@@ -71,6 +92,8 @@ class FakeGateway implements PaymentGateway
 
     public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl): CheckoutSession
     {
+        self::$checkouts++;
+
         return new CheckoutSession("https://fake-gateway.test/checkout/{$attempt->id}", 'fake_cs_'.$attempt->id, now()->addHour());
     }
 
@@ -89,6 +112,21 @@ class FakeGateway implements PaymentGateway
             throw new InvalidGatewaySignature('Fake gateway event is malformed.');
         }
 
+        return $this->toEventData($data);
+    }
+
+    public function fetchResult(PaymentAttempt $attempt): ?GatewayEventData
+    {
+        self::$fetches++;
+
+        return self::$result === null ? null : $this->toEventData(self::$result);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function toEventData(array $data): GatewayEventData
+    {
         return new GatewayEventData(
             providerEventId: (string) $data['id'],
             type: GatewayEventType::tryFrom((string) $data['type']) ?? GatewayEventType::OTHER,

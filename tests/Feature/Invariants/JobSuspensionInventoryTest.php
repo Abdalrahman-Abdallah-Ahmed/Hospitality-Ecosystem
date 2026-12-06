@@ -6,6 +6,7 @@ use App\Jobs\Billing\AdvanceSubscriptionsJob;
 use App\Jobs\Billing\EnforceBillingStandingJob;
 use App\Jobs\Billing\ExpireCreditGrantsJob;
 use App\Jobs\Billing\ProcessGatewayEventJob;
+use App\Jobs\Billing\RefreshPendingPaymentAttemptsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
@@ -54,6 +55,7 @@ function suspensionExemptJobs(): array
         ExpireCreditGrantsJob::class => 'Account-level credit ledger; credits expire on their own schedule during a suspension (spec 035)',
         EnforceBillingStandingJob::class => 'Account-level billing standing; an unpaid order has its consequence whether or not the account is also suspended by hand (spec 036)',
         ProcessGatewayEventJob::class => 'Account-level payments; a payment must be recorded even for a suspended account (spec 036)',
+        RefreshPendingPaymentAttemptsJob::class => 'Account-level payments; a payment must be recorded even for a suspended account (spec 038)',
     ];
 }
 

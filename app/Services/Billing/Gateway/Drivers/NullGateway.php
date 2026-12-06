@@ -42,6 +42,11 @@ class NullGateway implements PaymentGateway
         throw new OnlinePaymentUnavailable;
     }
 
+    public function fetchResult(PaymentAttempt $attempt): ?GatewayEventData
+    {
+        throw new OnlinePaymentUnavailable;
+    }
+
     public function receiptUrl(Payment $payment): ?string
     {
         return null;

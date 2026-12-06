@@ -16,6 +16,7 @@ use App\Http\Controllers\Billing\CreditEntryController;
 use App\Http\Controllers\Billing\GatewayWebhookController;
 use App\Http\Controllers\Billing\OrderController as BillingOrderController;
 use App\Http\Controllers\Billing\OrderPaymentController;
+use App\Http\Controllers\Billing\PaymentAttemptController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\SubscriptionController;
 use App\Http\Controllers\Billing\TopupController;
@@ -127,6 +128,7 @@ Route::middleware('api.key')->group(function () {
         // account is read-only, so an unpaid account can always pay its way back.
         Route::post('/subscription/orders/{order}/pay', [OrderPaymentController::class, 'store'])->middleware('not_impersonating')->withoutMiddleware('subscription_active');
         Route::get('/subscription/payments', [PaymentController::class, 'index']);
+        Route::get('/subscription/payment-attempts/{attempt}', [PaymentAttemptController::class, 'show']);
 
         // AI credits (spec 035). Admins see the balance; only the owner buys top-ups.
         Route::get('/credits', [CreditController::class, 'show']);

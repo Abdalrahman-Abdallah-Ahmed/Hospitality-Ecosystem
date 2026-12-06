@@ -3,19 +3,23 @@
 namespace App\Services\Billing;
 
 use App\Contracts\Billing\PaymentGateway;
+use App\Enums\GatewayEventStatus;
 use App\Enums\PaymentAttemptStatus;
 use App\Enums\PaymentAttemptTrigger;
+use App\Exceptions\Billing\GatewayUnavailable;
 use App\Exceptions\Billing\OnlinePaymentUnavailable;
 use App\Exceptions\Billing\OrderNotPayable;
 use App\Exceptions\BillingRuleException;
+use App\Jobs\Billing\ProcessGatewayEventJob;
 use App\Models\Order;
 use App\Models\PaymentAttempt;
 use App\Models\User;
-use App\Services\Billing\Gateway\CheckoutSession;
 use App\Services\Billing\Gateway\PaymentDetails;
 use App\Support\Observability\PlatformAlerts;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Gateway payment attempts (spec 036): the owner pays an order on the
@@ -28,35 +32,121 @@ use Illuminate\Support\Facades\DB;
  */
 class PaymentAttempts
 {
+    /** A pending attempt with no page yet, younger than this, is still being opened. */
+    private const OPENING_SECONDS = 30;
+
     public function __construct(
         private readonly PaymentGateway $gateway,
         private readonly SubscriptionPayments $payments,
+        private readonly GatewayEventIntake $intake,
     ) {}
 
     /**
-     * Open a checkout page for the order. A new checkout replaces any page
-     * still open for it. If the owner still pays on an older page, that
-     * success pays the order anyway, or is flagged for a refund if it was paid
-     * meanwhile (succeed()).
+     * A checkout page for the order. While one is still open, the owner gets
+     * it back and no second page is opened (spec 038, FR-002a). Otherwise a
+     * new attempt is opened; older pending attempts stay pending and are
+     * checked with the provider until abandonExpired() ends them. If the owner
+     * still pays on an older page, that success pays the order anyway, or is
+     * flagged for a refund if it was paid meanwhile (succeed()).
      *
-     * @return array{attempt: PaymentAttempt, session: CheckoutSession}
+     * The attempt carries the page: `checkout_url` and `expires_at`.
+     *
+     * @return array{attempt: PaymentAttempt, reused: bool}
      */
     public function startCheckout(Order $order, User $by): array
     {
-        $attempt = DB::transaction(function () use ($order, $by) {
+        [$attempt, $reused] = DB::transaction(function () use ($order, $by) {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertPayable($order);
 
-            PaymentAttempt::query()->where('order_id', $order->id)->where('status', PaymentAttemptStatus::PENDING)
-                ->update(['status' => PaymentAttemptStatus::ABANDONED, 'completed_at' => now()]);
+            $attempts = PaymentAttempt::query()->where('order_id', $order->id)->where('provider', $this->gateway->name());
+            $open = (clone $attempts)->open()->latest('created_at')->first();
 
-            return $this->newAttempt($order, $by);
+            if ($open) {
+                return [$open, true];
+            }
+
+            // Another request is opening a page for this order right now: one page per order.
+            if ((clone $attempts)->where('status', PaymentAttemptStatus::PENDING)->whereNull('checkout_url')
+                ->where('created_at', '>', now()->subSeconds(self::OPENING_SECONDS))->exists()) {
+                throw new BillingRuleException(__('billing.checkout_starting'), 409, 'checkout_starting');
+            }
+
+            return [$this->newAttempt($order, $by), false];
         });
 
-        $session = $this->gateway->checkout($order, $attempt, (string) config('billing.gateway.return_url'));
-        $attempt->update(['provider_session_id' => $session->providerSessionId]);
+        if ($reused) {
+            return ['attempt' => $attempt, 'reused' => true];
+        }
 
-        return ['attempt' => $attempt, 'session' => $session];
+        try {
+            $session = $this->gateway->checkout($order, $attempt, (string) config('billing.gateway.return_url'));
+        } catch (GatewayUnavailable $e) {
+            $this->fail($attempt, PaymentAttempt::PROVIDER_UNAVAILABLE);
+
+            throw $e;
+        }
+
+        $attempt->update(['provider_session_id' => $session->providerSessionId ?: null, 'checkout_url' => $session->url, 'expires_at' => $session->expiresAt]);
+
+        return ['attempt' => $attempt, 'reused' => false];
+    }
+
+    /**
+     * Ask the provider for a pending attempt's result (spec 038, FR-009). The
+     * answer is stored and applied exactly like the same webhook, so whichever
+     * arrives second changes nothing. Does nothing for an attempt of another
+     * provider or while none is configured; a provider that cannot answer is
+     * logged and asked again later.
+     */
+    public function refresh(PaymentAttempt $attempt): void
+    {
+        if (! $attempt->isCheckable() || ! $this->gateway->available() || $attempt->provider !== $this->gateway->name()) {
+            return;
+        }
+
+        try {
+            $data = $this->gateway->fetchResult($attempt);
+        } catch (GatewayUnavailable) {
+            Log::warning('Payment attempt could not be checked with the provider.', ['attempt' => $attempt->id]);
+
+            return;
+        }
+
+        if ($data === null) {
+            return;
+        }
+
+        $event = $this->intake->record($this->gateway, $data);
+
+        if ($event->status !== GatewayEventStatus::RECEIVED) {
+            return;
+        }
+
+        // Applied now so the owner sees the result; if that fails, the job
+        // retries it and alerts when it gives up. GatewayEvents is resolved
+        // here because it depends on this class.
+        try {
+            app(GatewayEvents::class)->applyLocked($event->id);
+        } catch (Throwable $e) {
+            report($e);
+            ProcessGatewayEventJob::dispatch($event->id);
+        }
+    }
+
+    /**
+     * Pending attempts with no result some hours after their page closed are
+     * abandoned (spec 038, FR-010); a later verified success still pays. The
+     * `pending` condition keeps this from touching an attempt settled meanwhile.
+     */
+    public function abandonExpired(): int
+    {
+        $cutoff = PaymentAttempt::checkCutoff();
+
+        return PaymentAttempt::query()->where('status', PaymentAttemptStatus::PENDING)
+            ->where(fn ($query) => $query->where('expires_at', '<', $cutoff)
+                ->orWhere(fn ($query) => $query->whereNull('expires_at')->where('created_at', '<', $cutoff)))
+            ->update(['status' => PaymentAttemptStatus::ABANDONED, 'completed_at' => now(), 'updated_at' => now()]);
     }
 
     /**

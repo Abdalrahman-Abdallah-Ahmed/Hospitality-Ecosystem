@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentAttempt;
 use App\Support\Observability\PlatformAlerts;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Applies one stored provider event (spec 036, R2). Called by
@@ -20,6 +21,24 @@ use App\Support\Observability\PlatformAlerts;
 class GatewayEvents
 {
     public function __construct(private readonly PaymentAttempts $attempts) {}
+
+    /**
+     * Apply a stored event under its row lock, once: an event that is no
+     * longer `received` is skipped. Used by ProcessGatewayEventJob, and inline
+     * when the platform asked the provider itself (spec 038).
+     */
+    public function applyLocked(string $eventId): void
+    {
+        DB::transaction(function () use ($eventId) {
+            $event = GatewayEvent::query()->lockForUpdate()->find($eventId);
+
+            if (! $event || $event->status !== GatewayEventStatus::RECEIVED) {
+                return;
+            }
+
+            $this->apply($event);
+        });
+    }
 
     public function apply(GatewayEvent $event): GatewayEvent
     {

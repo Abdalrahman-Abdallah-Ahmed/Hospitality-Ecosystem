@@ -1,12 +1,16 @@
 <?php
 
+use App\Contracts\Billing\PaymentGateway;
 use App\Enums\PaymentAttemptStatus;
 use App\Enums\PaymentMethodKind;
 use App\Enums\SubscriptionState;
+use App\Exceptions\Billing\GatewayUnavailable;
 use App\Jobs\Billing\AdvanceSubscriptionsJob;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentAttempt;
 use App\Notifications\PaymentNotification;
+use App\Services\Billing\Gateway\CheckoutSession;
 use App\Services\Billing\Gateway\Drivers\FakeGateway;
 use App\Services\Billing\Orders;
 use App\Services\Billing\Subscriptions;
@@ -68,13 +72,62 @@ it('pays a pending first order by checkout and activates the account once (US1-1
     Notification::assertSentToTimes($owner, PaymentNotification::class, 1);
 });
 
-it('abandons an earlier checkout when the owner starts another', function () {
+it('gives back the open checkout instead of opening a second one (spec 038, FR-002a)', function () {
+    [$owner, , $order] = coPendingTrial();
+
+    $first = blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated();
+    blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")
+        ->assertOk()
+        ->assertJsonPath('body.reused', true)
+        ->assertJsonPath('body.attempt_id', $first->json('body.attempt_id'))
+        ->assertJsonPath('body.checkout_url', $first->json('body.checkout_url'));
+
+    expect(FakeGateway::$checkouts)->toBe(1)
+        ->and(PaymentAttempt::query()->count())->toBe(1);
+});
+
+it('refuses a second page while one is still being opened for the order (review)', function () {
+    [$owner, , $order] = coPendingTrial();
+    PaymentAttempt::create([
+        'hotel_group_id' => $order->hotel_group_id, 'order_id' => $order->id, 'provider' => 'fake',
+        'trigger' => 'checkout', 'status' => 'pending',
+    ]);
+
+    blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")
+        ->assertStatus(409)
+        ->assertJsonPath('body.reason', 'checkout_starting');
+
+    $this->travel(31)->seconds();
+    blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated();
+});
+
+it('opens a new checkout once the open one is about to close, and keeps the old one pending', function () {
     [$owner, , $order] = coPendingTrial();
 
     $first = blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->json('body.attempt_id');
-    blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated();
+    $this->travelTo(PaymentAttempt::findOrFail($first)->expires_at->copy()->subMinute());
+    $second = blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated()->assertJsonPath('body.reused', false)->json('body.attempt_id');
 
-    expect(PaymentAttempt::findOrFail($first)->status)->toBe(PaymentAttemptStatus::ABANDONED);
+    expect($second)->not->toBe($first)
+        ->and(PaymentAttempt::findOrFail($first)->status)->toBe(PaymentAttemptStatus::PENDING);
+});
+
+it('fails the attempt and answers provider unavailable when the provider cannot open a page', function () {
+    [$owner, , $order] = coPendingTrial();
+    app()->bind(PaymentGateway::class, fn () => new class extends FakeGateway
+    {
+        public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl): CheckoutSession
+        {
+            throw new GatewayUnavailable;
+        }
+    });
+
+    blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")
+        ->assertStatus(503)
+        ->assertJsonPath('body.reason', 'payment_provider_unavailable');
+
+    expect(PaymentAttempt::query()->sole()->status)->toBe(PaymentAttemptStatus::FAILED)
+        ->and(PaymentAttempt::query()->sole()->failure_reason)->toBe('provider_unavailable');
 });
 
 it('answers online_payment_unavailable while no provider is configured (US1-5)', function () {

@@ -30,6 +30,14 @@
         <server name="FEATURE_TRANSACTIONS" value="false"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
         <server name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BILLING_GATEWAY_DRIVER" value="none" force="true"/>
+        <server name="BILLING_GATEWAY_DRIVER" value="none"/>
+        <env name="BILLING_GATEWAY_RETURN_URL" value="" force="true"/>
+        <server name="BILLING_GATEWAY_RETURN_URL" value=""/>
+        <env name="KASHIER_SECRET_KEY" value="" force="true"/>
+        <server name="KASHIER_SECRET_KEY" value=""/>
+        <env name="KASHIER_API_KEY" value="" force="true"/>
+        <server name="KASHIER_API_KEY" value=""/>
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
         <server name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null" force="true"/>
