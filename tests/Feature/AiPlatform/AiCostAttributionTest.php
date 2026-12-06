@@ -716,12 +716,27 @@ it('still writes the row when the pricing package throws', function () {
 });
 
 it('reads AI_PRICING_OFFLINE as a boolean whichever way it is written', function (string $value, bool $expected) {
+    // env() reads $_SERVER and $_ENV before getenv(), so a value the host
+    // already sets (a deploy's .env) would win over putenv() alone.
+    $saved = [$_SERVER['AI_PRICING_OFFLINE'] ?? null, $_ENV['AI_PRICING_OFFLINE'] ?? null, getenv('AI_PRICING_OFFLINE')];
+    $_SERVER['AI_PRICING_OFFLINE'] = $_ENV['AI_PRICING_OFFLINE'] = $value;
     putenv("AI_PRICING_OFFLINE={$value}");
 
     try {
         expect((require config_path('ai-pricing.php'))['offline'])->toBe($expected);
     } finally {
-        putenv('AI_PRICING_OFFLINE');
+        [$server, $env, $process] = $saved;
+        if ($server === null) {
+            unset($_SERVER['AI_PRICING_OFFLINE']);
+        } else {
+            $_SERVER['AI_PRICING_OFFLINE'] = $server;
+        }
+        if ($env === null) {
+            unset($_ENV['AI_PRICING_OFFLINE']);
+        } else {
+            $_ENV['AI_PRICING_OFFLINE'] = $env;
+        }
+        putenv($process === false ? 'AI_PRICING_OFFLINE' : "AI_PRICING_OFFLINE={$process}");
     }
 })->with([
     ['1', true],
