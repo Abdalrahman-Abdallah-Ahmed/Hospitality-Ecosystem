@@ -50,20 +50,21 @@ decision below says whether it rests on the docs or on an assumption to confirm 
   | `allowedMethods` | config, default `"card,wallet"` |
   | `defaultMethod` | `"card"` |
   | `enable3DS` | `true` |
-  | `saveCard` | `false` |
+  | `saveCard` | not sent: Kashier's firewall refuses any request naming it (403, 2026-12-07) |
   | `retrieveSavedCard` | `false` |
   | `manualCapture` | `false` |
   | `expireAt` | now + `session_minutes` (default 30) |
   | `maxFailureAttempts` | config, default 3 |
   | `merchantRedirect` | `{billing.gateway.return_url}?attempt={attempt id}` |
   | `failureRedirect` | `true` |
-  | `serverWebhook` | the absolute URL of `/api/billing/webhooks/kashier` |
+  | `serverWebhook` | `{APP_URL}/api/billing/webhooks/kashier`, left out unless `APP_URL` is public HTTPS (Kashier refuses others with `400`) |
   | `customer` | `{ email: owner email, reference: account id }` |
   | `display` | `"ar"` or `"en"`: `/pay` sets the request locale from an optional `lang` (`ar`/`en`), else `Accept-Language`, else `en`; the driver reads `app()->getLocale()` |
   | `interactionSource` | `"ECOMMERCE"` |
   | `description` | the order kind and number, no personal data |
-- **Rationale**: These are the fields in Kashier's example body. `saveCard: false` keeps
-  spec 036's "no saved cards" rule. Sending only the attempt id as `order` matches the path
+- **Rationale**: These are the fields in Kashier's example body. Nothing is saved: no
+  `saveCard` is sent (Kashier's firewall refuses the field with any value) and
+  `retrieveSavedCard` is `false`, keeping spec 036's "no saved cards" rule. Sending only the attempt id as `order` matches the path
   already in `GatewayWebhookController`, which reads the order from the attempt when the
   provider sends back only our attempt reference.
 - **Response**: Kashier documents only `sessionUrl`. The driver reads the session id from the

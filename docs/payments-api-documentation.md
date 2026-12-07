@@ -54,7 +54,7 @@ An order has at most one open checkout page: asking again gives the same page ba
 
 ### Coming back from the provider's page
 
-The provider sends the owner back to `BILLING_GATEWAY_RETURN_URL?attempt=<attempt_id>`. Ignore every other query parameter the provider adds: nothing the browser brings back pays an order. The return screen:
+The provider sends the owner back to `BILLING_GATEWAY_RETURN_URL?attempt=<attempt_id>`, the frontend's `/billing/payment-result` screen. Ignore every other query parameter the provider adds: nothing the browser brings back pays an order. The return screen:
 
 1. Calls `GET /subscription/payment-attempts/{attempt_id}` every 3 seconds, for up to 60 seconds, while `status` is `pending`.
 2. Shows **paid** when `status` is `succeeded` (or `order_paid` is true).
@@ -183,7 +183,7 @@ Kashier is the payment provider. Per environment:
    | Variable | Value |
    | --- | --- |
    | `BILLING_GATEWAY_DRIVER` | `kashier` |
-   | `BILLING_GATEWAY_RETURN_URL` | the frontend's billing page, which shows the result: e.g. `https://app.example.com/billing` (locally `http://localhost:3000/billing`) |
+   | `BILLING_GATEWAY_RETURN_URL` | the frontend's payment result screen: `https://app.hospitality-system.online/billing/payment-result`, locally too (Kashier refuses `localhost`). The backend appends `?attempt=<attempt_id>` |
    | `KASHIER_MERCHANT_ID` | from the Kashier dashboard |
    | `KASHIER_SECRET_KEY` | the secret key (creates sessions, reads results) |
    | `KASHIER_API_KEY` | the payment API key of the same mode (checks webhook signatures) |
@@ -192,6 +192,10 @@ Kashier is the payment provider. Per environment:
    | `KASHIER_ALLOWED_METHODS` | default `card,wallet` |
    | `BILLING_GATEWAY_FAILED_TRIES_PER_PAGE` | declined tries one payment page takes, default `3` |
    | `BILLING_GATEWAY_STATUS_CHECK_HOURS` | how long a pending attempt is checked after its page closed, default `24` |
+
+   Kashier accepts only public HTTPS addresses on a payment page. `BILLING_GATEWAY_RETURN_URL` is its return address, so it is always the deployed frontend's (`https://app.hospitality-system.online/billing/payment-result`), locally too: `localhost` is refused (`400`). The page names `{APP_URL}/api/billing/webhooks/kashier` as its webhook only when `APP_URL` is public HTTPS; locally it is left out, and a payment is confirmed when the return screen asks for the attempt's status, or by the 5-minute check.
+
+   The page request never sends `saveCard`: Kashier's firewall refuses a request naming it. `retrieveSavedCard` is `false`, so no card is saved or reused.
 
    If the merchant id, either key, or the mode is missing or wrong, online payment answers `online_payment_unavailable` and one warning is logged naming the missing setting.
 2. In the Kashier dashboard, add a webhook for the **same mode** pointing at `{APP_URL}/api/billing/webhooks/kashier`, subscribed to `pay`, `refund`, `partial_refund`, `void` and `reversal`. Each payment page also names this address, so payments arrive either way; the dashboard webhook is what reports refunds made in the dashboard. An event arriving by both routes is processed once.

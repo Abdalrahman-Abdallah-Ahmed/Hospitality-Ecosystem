@@ -155,7 +155,7 @@ description: "Task list for Kashier payment sessions"
     - `merchantId`, `order` = the attempt id
     - `amount` = `"3420.00"` for `total_minor` 342000
     - `currency`, `type` `"one-time"`, `paymentType` `"credit"`
-    - `allowedMethods` `"card,wallet"`, `enable3DS` true, `saveCard` false, `retrieveSavedCard` false, `manualCapture` false
+    - `allowedMethods` `"card,wallet"`, `enable3DS` true, no `saveCard` (Kashier's firewall refuses it, 2026-12-07), `retrieveSavedCard` false, `manualCapture` false
     - `expireAt` = now + 30 min
     - `maxFailureAttempts` 3, `failureRedirect` true
     - `merchantRedirect` = `{return_url}?attempt={id}`

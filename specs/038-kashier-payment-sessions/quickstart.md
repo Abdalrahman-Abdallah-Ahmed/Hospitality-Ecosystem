@@ -21,7 +21,7 @@ Expected results:
 | Area | What the tests prove |
 | --- | --- |
 | Driver contract (`PaymentGatewayContractTest`) | `none`, `fake` and `kashier` all pass the shared cases |
-| Kashier session (`KashierGatewayTest`) | Request body per research R3: attempt id as `order`, `saveCard` false, 2-decimal amount, `display` from locale. Session id read from the response. Non-2xx → `503 payment_provider_unavailable` |
+| Kashier session (`KashierGatewayTest`) | Request body per research R3: attempt id as `order`, no `saveCard`, `retrieveSavedCard` false, 2-decimal amount, `display` from locale. Session id read from the response. Non-2xx → `503 payment_provider_unavailable` |
 | Kashier webhook (`KashierWebhookTest`) | Signed success pays once across 3 replays. Wrong signature → `400`, nothing stored. Unsigned `amount` → `400`. Amount mismatch → `mismatch`. `PENDING` → attempt still pending. Refund → stored, alerted, no state change. Test-mode key vs live-mode key → refused |
 | Open session (`OrderCheckoutTest`) | A second `/pay` while open → `200 reused: true`, no HTTP call. After expiry → a new attempt, and the old one stays `pending` |
 | Status check (`PaymentAttemptStatusTest`) | `GET payment-attempts/{id}` on a pending attempt whose fixture says success → `succeeded`, order paid. A webhook for the same transaction afterwards is a no-op. Another account's attempt → `404`. Employee → `403` |

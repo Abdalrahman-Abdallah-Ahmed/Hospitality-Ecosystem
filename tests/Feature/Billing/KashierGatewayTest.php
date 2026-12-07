@@ -53,14 +53,13 @@ it('opens a one-time Kashier session for the exact order total (FR-002, FR-003)'
         ->and($body['paymentType'])->toBe('credit')
         ->and($body['allowedMethods'])->toBe('card,wallet')
         ->and($body['enable3DS'])->toBeTrue()
-        ->and($body['saveCard'])->toBeFalse()
+        ->and($body)->not->toHaveKey('saveCard')
         ->and($body['retrieveSavedCard'])->toBeFalse()
         ->and($body['manualCapture'])->toBeFalse()
         ->and($body['maxFailureAttempts'])->toBe(3)
         ->and($body['failureRedirect'])->toBeTrue()
         ->and($body['expireAt'])->toBe(now()->addMinutes(30)->utc()->format('Y-m-d\TH:i:s.v\Z'))
         ->and($body['merchantRedirect'])->toBe('https://app.test/billing/return?attempt='.$attempt->id)
-        ->and($body['serverWebhook'])->toBe(url('/api/billing/webhooks/kashier'))
         ->and($body['customer'])->toBe(['email' => $owner->email, 'reference' => $account->id])
         ->and($body['display'])->toBe('en');
 
@@ -241,3 +240,19 @@ it('opens a new page when the open one belongs to another provider (review)', fu
         ->assertJsonPath('body.reused', false);
     expect(kgSessionRequest()->data()['order'])->toBeString();
 });
+
+it('names the webhook only when APP_URL is public HTTPS', function (string $appUrl, ?string $sent) {
+    config(['app.url' => $appUrl]);
+    [$owner, $account] = pyActive();
+    $order = pyRenew($account);
+
+    blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated();
+
+    expect(kgSessionRequest()->data()['serverWebhook'] ?? null)->toBe($sent);
+})->with([
+    'public' => ['https://api.example.com', 'https://api.example.com/api/billing/webhooks/kashier'],
+    'trailing slash' => ['https://api.example.com/', 'https://api.example.com/api/billing/webhooks/kashier'],
+    'localhost' => ['http://localhost:8000', null],
+    'loopback over https' => ['https://127.0.0.1', null],
+    'plain http' => ['http://api.example.com', null],
+]);

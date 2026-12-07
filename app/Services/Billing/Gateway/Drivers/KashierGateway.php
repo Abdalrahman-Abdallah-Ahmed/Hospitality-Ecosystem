@@ -89,14 +89,14 @@ class KashierGateway implements PaymentGateway
             'allowedMethods' => $this->setting('allowed_methods'),
             'defaultMethod' => 'card',
             'enable3DS' => true,
-            'saveCard' => false,
+            // 'saveCard' => false,
             'retrieveSavedCard' => false,
             'manualCapture' => false,
             'expireAt' => $expiresAt->format('Y-m-d\TH:i:s.v\Z'),
             'maxFailureAttempts' => max(1, (int) config('billing.gateway.failed_tries_per_page')),
             'merchantRedirect' => (string) Uri::of($returnUrl)->withQuery(['attempt' => $attempt->id]),
             'failureRedirect' => true,
-            'serverWebhook' => url('/api/billing/webhooks/kashier'),
+            'serverWebhook' => $this->webhookUrl(),
             'customer' => array_filter(['email' => $email, 'reference' => $order->hotel_group_id]),
             'display' => app()->getLocale() === 'ar' ? 'ar' : 'en',
             'interactionSource' => 'ECOMMERCE',
@@ -360,6 +360,23 @@ class KashierGateway implements PaymentGateway
     private function baseUrl(): string
     {
         return $this->setting('mode') === 'live' ? 'https://api.kashier.io' : 'https://test-api.kashier.io';
+    }
+
+    /**
+     * Our webhook, from APP_URL. Kashier refuses a session naming one that is
+     * not public ("must point to a public address"), so locally it is left
+     * out and the payment is found by the status check instead.
+     */
+    private function webhookUrl(): ?string
+    {
+        $url = Uri::of(rtrim((string) config('app.url'), '/').'/api/billing/webhooks/kashier');
+        $host = strtolower((string) $url->host());
+
+        if ($url->scheme() !== 'https' || in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true) || str_ends_with($host, '.localhost')) {
+            return null;
+        }
+
+        return (string) $url;
     }
 
     private function setting(string $key): mixed

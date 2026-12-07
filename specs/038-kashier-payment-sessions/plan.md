@@ -98,7 +98,7 @@ No new worker.
 | VII. Integrity and idempotency | The event key is `{event}:{transactionId}:{status}`. The webhook and the status check share one `firstOrCreate` intake. The `orders` row lock makes "one open session" atomic. A success is never undone. |
 | VIII. Tested at the domain boundary | The driver contract runs over 3 drivers. Webhook replay, signature, mismatch, open session, status check, job, isolation (`404` cross-account) and `403` for employees are all tested. |
 | IX. Spec-driven | Spec, then clarify (4 answers), then this plan. One spec change from planning: FR-012 now says "refused" instead of "stored as mismatch" (R5). |
-| Security & privacy | No card data touches the platform (`saveCard: false`). Keys are only in env/config. The owner's email goes to Kashier as the payer email, which the payment needs. The payload keeps the card brand and masked number only. |
+| Security & privacy | No card data touches the platform (`saveCard` is not sent, `retrieveSavedCard: false`). Keys are only in env/config. The owner's email goes to Kashier as the payer email, which the payment needs. The payload keeps the card brand and masked number only. |
 | Financial scope | Platform billing only. Nothing touches the guest transaction ledger. |
 
 **Post-design re-check (after Phase 1)**: passes. The design adds no table, permission or
