@@ -240,3 +240,21 @@ it('applies a stored event again when it was left unapplied (review)', function 
     ksWebhook($body)->assertOk();
     Bus::assertDispatchedTimes(ProcessGatewayEventJob::class, 2);
 });
+
+it('stores no card token, holder name, expiry or payer IP from a webhook', function () {
+    [, , $order, $attempt] = ksCheckout();
+    $body = ksEvent($attempt, $order, data: [
+        'sourceOfFunds' => ['cardInfo' => ['cardBrand' => 'Visa', 'maskedCard' => '450875******1019', 'cardHolderName' => 'John Doe', 'cardDataToken' => 'tok-secret', 'ccvToken' => 'ccv-secret', 'expiryMonth' => '12', 'expiryYear' => '30']],
+        'metaData' => ['termsAndConditions' => ['ip' => '203.0.113.7']],
+    ]);
+
+    ksWebhook($body)->assertOk();
+
+    $payload = GatewayEvent::query()->sole()->payload;
+    expect($payload['card'])->toBe(['cardBrand' => 'Visa', 'maskedCard' => '450875******1019'])
+        ->and($payload)->not->toHaveKeys(['sourceOfFunds', 'metaData'])
+        ->and(json_encode($payload))->not->toContain('tok-secret')
+        ->not->toContain('ccv-secret')
+        ->not->toContain('John Doe')
+        ->not->toContain('203.0.113.7');
+});

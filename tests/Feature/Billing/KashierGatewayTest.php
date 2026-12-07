@@ -174,7 +174,8 @@ it('finds no result while the session has none, or Kashier does not know it', fu
     expect(app(PaymentGateways::class)->driver('kashier')->fetchResult($attempt->fresh()))->toBeNull();
 })->with([
     'no transaction' => [fn () => Http::response(ksFixture('session-payment-none'))],
-    'pending' => [fn () => Http::response(['data' => ['status' => 'PENDING', 'transactionId' => 'TX-1']])],
+    'pending' => [fn () => Http::response(['data' => ['status' => 'PENDING', 'history' => [['status' => 'PENDING', 'operation' => 'pay', 'transactionId' => 'TX-1']]]])],
+    'only 3-D Secure' => [fn () => Http::response(['data' => ['status' => 'PENDING', 'history' => [['status' => 'SUCCESS', 'operation' => '3ds', 'transactionId' => 'TX-1']]]])],
     'not found' => [fn () => Http::response([], 404)],
 ]);
 
@@ -256,3 +257,39 @@ it('names the webhook only when APP_URL is public HTTPS', function (string $appU
     'loopback over https' => ['https://127.0.0.1', null],
     'plain http' => ['http://api.example.com', null],
 ]);
+
+it('reads the paid transaction from the session history, keeping no card token or holder name', function () {
+    [, , $order, $attempt] = ksCheckout();
+    $result = ksFixture('session-payment-success');
+    $result['data'] = [...$result['data'], 'merchantOrderId' => $attempt->id, 'amount' => (int) $order->total_minor / 100, 'currency' => $order->currency];
+    ksRespond('result', fn () => Http::response($result));
+
+    $data = app(PaymentGateways::class)->driver('kashier')->fetchResult($attempt->fresh());
+
+    expect($data->type->value)->toBe('payment_succeeded')
+        ->and($data->providerEventId)->toBe('pay:TX-249893963:SUCCESS')
+        ->and($data->providerReference)->toBe('TX-249893963')
+        ->and($data->amountMinor)->toBe((int) $order->total_minor)
+        ->and($data->payload['card'])->toBe(['cardBrand' => 'Visa', 'maskedCard' => '450875******1019'])
+        ->and(json_encode($data->payload))->not->toContain('tok-fixture-secret')
+        ->not->toContain('ccv-fixture-secret')
+        ->not->toContain('John Doe')
+        ->not->toContain('owner@example.test');
+});
+
+it('reads a declined try from the session history as a failed payment', function () {
+    [, , $order, $attempt] = ksCheckout();
+    ksRespond('result', fn () => Http::response(['data' => [
+        'status' => 'FAILED', 'merchantOrderId' => $attempt->id, 'amount' => (int) $order->total_minor / 100, 'currency' => $order->currency,
+        'history' => [
+            ['status' => 'FAILURE', 'operation' => 'pay', 'transactionId' => 'TX-DECLINED', 'transactionResponseCode' => '05', 'transactionResponseMessage' => ['en' => 'Do not honor']],
+            ['status' => 'OPENED'],
+        ],
+    ]]));
+
+    $data = app(PaymentGateways::class)->driver('kashier')->fetchResult($attempt->fresh());
+
+    expect($data->type->value)->toBe('payment_failed')
+        ->and($data->providerEventId)->toBe('pay:TX-DECLINED:FAILURE')
+        ->and($data->failureReason)->toBe('05 Do not honor');
+});

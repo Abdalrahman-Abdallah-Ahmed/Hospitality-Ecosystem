@@ -251,10 +251,14 @@ class KashierGateway implements PaymentGateway
         // A refund's own amount keeps two partial refunds of one payment apart.
         $eventId = "{$event}:{$transactionId}:{$status}".($type === GatewayEventType::REFUNDED ? ':'.self::scalar($data['amount'] ?? null) : '');
 
-        $payload = $data;
+        // Only the card's brand and masked number are kept: Kashier also sends
+        // card tokens, the holder's name and expiry (`card`, `sourceOfFunds`)
+        // and the payer's IP (`metaData`), none of which is stored.
+        $card = $data['card'] ?? $data['sourceOfFunds'] ?? null;
+        $info = is_array($card) ? (is_array($card['cardInfo'] ?? null) ? $card['cardInfo'] : $card) : [];
+        $payload = array_diff_key($data, array_flip(['card', 'sourceOfFunds', 'metaData']));
 
-        if (is_array($payload['card'] ?? null)) {
-            $info = $payload['card']['cardInfo'] ?? $payload['card'];
+        if ($info !== []) {
             $payload['card'] = ['cardBrand' => $info['cardBrand'] ?? null, 'maskedCard' => $info['maskedCard'] ?? null];
         }
 
@@ -305,25 +309,48 @@ class KashierGateway implements PaymentGateway
     }
 
     /**
-     * R11: the session-result answer is not documented. The transaction is
-     * read from `data` (or the body), or the last of its `transactions`; null
-     * while it has no final status.
+     * R11, from a test-mode capture (2026-12-07): `data` is the session, its
+     * `status` `PAID` once paid, and `history` its transactions, newest first.
+     * The payment is the `pay` or `capture` entry Kashier names in
+     * `targetTransactionId`, else the newest with a final status: the same
+     * transaction id the webhook carries. Null while there is none.
+     *
+     * Only the fields an event needs are kept: `sourceOfFunds` also holds card
+     * tokens and the holder's name, which are never stored.
      *
      * @return array<string, mixed>|null
      */
     private function transactionFrom(Response $response): ?array
     {
-        $data = $response->json('data') ?? $response->json();
+        $session = $response->json('data');
+        $history = is_array($session) && is_array($session['history'] ?? null) ? $session['history'] : [];
 
-        if (is_array($data) && isset($data['transactions']) && is_array($data['transactions'])) {
-            $data = [...$data, ...(end($data['transactions']) ?: [])];
-        }
+        $final = array_values(array_filter($history, fn ($entry) => is_array($entry)
+            && in_array(strtolower(self::scalar($entry['operation'] ?? null)), ['pay', 'capture'], true)
+            && in_array(strtoupper(self::scalar($entry['status'] ?? null)), ['SUCCESS', 'FAILURE'], true)
+            && self::scalar($entry['transactionId'] ?? null) !== ''));
 
-        if (! is_array($data) || ! in_array(strtoupper((string) ($data['status'] ?? '')), ['SUCCESS', 'FAILURE'], true) || empty($data['transactionId'])) {
+        $target = self::scalar($session['targetTransactionId'] ?? null);
+        $entry = collect($final)->first(fn (array $entry) => $target !== '' && self::scalar($entry['transactionId']) === $target) ?? ($final[0] ?? null);
+
+        if ($entry === null) {
             return null;
         }
 
-        return $data;
+        $funds = is_array($entry['sourceOfFunds'] ?? null) ? $entry['sourceOfFunds'] : (is_array($session['sourceOfFunds'] ?? null) ? $session['sourceOfFunds'] : []);
+
+        return [
+            'event' => strtolower(self::scalar($entry['operation'])),
+            'status' => $entry['status'],
+            'transactionId' => $entry['transactionId'],
+            'merchantOrderId' => $session['merchantOrderId'] ?? null,
+            'amount' => $session['amount'] ?? null,
+            'currency' => $session['currency'] ?? null,
+            'method' => $entry['method'] ?? $session['method'] ?? null,
+            'transactionResponseCode' => $entry['transactionResponseCode'] ?? null,
+            'transactionResponseMessage' => $entry['transactionResponseMessage'] ?? null,
+            'card' => ['cardBrand' => $funds['cardBrand'] ?? null, 'maskedCard' => $funds['maskedCard'] ?? null],
+        ];
     }
 
     /**

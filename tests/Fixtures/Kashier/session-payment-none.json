@@ -1,7 +1,14 @@
 {
-  "status": "SUCCESS",
+  "message": "Success",
   "data": {
     "sessionId": "6553f2a1c3b4d5e6f7a8b9c0",
-    "status": "OPENED"
+    "status": "OPENED",
+    "merchantOrderId": "REPLACED-BY-TEST",
+    "amount": 1,
+    "currency": "EGP",
+    "history": [
+      { "status": "OPENED", "date": "2026-12-07T10:00:30.000Z" },
+      { "status": "CREATED", "date": "2026-12-07T10:00:00.000Z" }
+    ]
   }
 }
