@@ -81,6 +81,7 @@ Route::get('/health', HealthController::class)->middleware('throttle:30,1');
 Route::middleware('api.key')->group(function () {
     Route::post('/register', [RegisterUserController::class, 'apiStore'])->middleware('throttle:register');
     Route::post('/login', [AuthenticatedSessionController::class, 'apiLogin'])->middleware('throttle:login')->name('login');
+    Route::post('/forgot-password', [PasswordResetController::class, 'request'])->middleware('throttle:forgot-password');
     Route::post('/reset-password', [PasswordResetController::class, 'store'])->middleware('throttle:login');
     Route::post('/pair', [WhatsAppController::class, 'pair'])->middleware('throttle:pair');
 

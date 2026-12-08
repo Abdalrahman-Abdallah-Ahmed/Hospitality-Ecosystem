@@ -11,6 +11,7 @@ use App\Services\Notifications\StaffNotices;
 use App\Services\Superadmin\Concerns\AppliesAuditedChanges;
 use App\Support\Audit\EventLogger;
 use App\Support\Superadmin\SecondOwner;
+use App\Support\Suspension\HotelAccess;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -239,6 +240,33 @@ class UserAdministration
             $user->tokens()->delete();
             $user->whatsappDevice()->delete();
         }));
+    }
+
+    /**
+     * A user's own "forgot password" request: the same reset link a super admin
+     * sends, with nothing told back. An unknown email, a customer suspension
+     * refuses at login, a link sent under a minute ago and a mail failure all
+     * end the same way, so the caller can't learn whether the email has an
+     * account. Any link still pending keeps working until one is used.
+     */
+    public function requestReset(string $email): void
+    {
+        $broker = Password::broker(self::RESET_BROKER);
+        $user = $broker->getUser(['email' => $email]);
+
+        if (! $user instanceof User) {
+            return;
+        }
+
+        if (! $user->isSuperAdmin() && HotelAccess::for($user->accessibleHotelIds(), $user)->refusal()) {
+            return;
+        }
+
+        try {
+            $broker->sendResetLink(['email' => $email]);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /**

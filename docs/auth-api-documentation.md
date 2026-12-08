@@ -314,9 +314,52 @@ With a super admin's [impersonation token](superadmin-impersonation-api-document
 
 ---
 
-## 4. Set a New Password
+## 4. Forgot Password
 
-A user sets a password from an emailed link, either a new user's first link or a reset link a super admin sent. There is no self-service "forgot password" request. See [superadmin-accounts-api-documentation.md](superadmin-accounts-api-documentation.md).
+A user who forgot their password asks for a reset link here. Public: API key only, no login. The emailed link is the same one a super admin can send (see [superadmin-accounts-api-documentation.md](superadmin-accounts-api-documentation.md)), and the user sets the new password with [Set a New Password](#5-set-a-new-password).
+
+### Endpoint
+
+`POST /api/forgot-password`
+
+### Request Body
+
+```json
+{
+  "email": "nadia@example.com"
+}
+```
+
+### Response
+
+HTTP `200`, always with the same message, so the response never reveals whether an email has an account:
+
+```json
+{
+  "message": "If an account exists for this email, a password reset link has been sent to it.",
+  "code": 200,
+  "body": null
+}
+```
+
+No link is sent, with the same answer, when:
+
+- no user has that email (the match is exact, as at login)
+- the user's customer is suspended, so they couldn't log in anyway
+- a link went to that user less than a minute ago
+- the email could not be sent
+
+A link is valid for 60 minutes. Asking again replaces the previous reset link, but a new user's pending first-password link keeps working. HTTP `422` only for a missing or malformed email.
+
+### Frontend
+
+A "Forgot password?" link on the login page opens a form with one `email` field. After `200`, show the message above and don't sign the user in or move them anywhere else.
+
+---
+
+## 5. Set a New Password
+
+A user sets a password from an emailed link: a new user's first link, a link they asked for with [Forgot Password](#4-forgot-password), or one a super admin sent. See [superadmin-accounts-api-documentation.md](superadmin-accounts-api-documentation.md).
 
 The link opens the frontend at `{FRONTEND_URL}/reset-password?token=…&email=…`. The page asks for a new password and posts here. Public: API key only, no login.
 
@@ -377,6 +420,7 @@ Login and register tokens **expire 7 days after they are issued** (server settin
 | Endpoint | Limit |
 | --- | --- |
 | `POST /api/login` | 5 attempts per minute per email + IP, and 20 per minute per IP across all emails. |
+| `POST /api/forgot-password` | 3 requests per minute per email + IP, and 10 per minute per IP. At most one email a minute reaches each user, whatever the limit allows. |
 | `POST /api/reset-password` | Same limiter as `POST /api/login`, sharing its counts: 5 attempts per minute per email + IP, and 20 per minute per IP. |
 | `POST /api/register` | 5 attempts per minute per IP. |
 | `POST /api/pair` | 10 requests per minute per IP. |
@@ -475,6 +519,18 @@ curl -X POST http://your-domain.com/api/login \
   -d '{
     "email": "john@example.com",
     "password": "password123"
+  }'
+```
+
+### Forgot Password
+
+```bash
+curl -X POST http://your-domain.com/api/forgot-password \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "X-API-KEY: YOUR_API_KEY" \
+  -d '{
+    "email": "john@example.com"
   }'
 ```
 

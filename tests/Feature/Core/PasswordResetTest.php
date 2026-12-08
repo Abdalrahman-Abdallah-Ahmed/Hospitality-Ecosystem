@@ -1,16 +1,20 @@
 <?php
 
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Models\EventLog;
 use App\Models\User;
 use App\Models\WhatsAppDevice;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 
 /*
 | Spec 023: POST /api/reset-password, for a new user's first password link
-| (72 hours) and any other reset link (60 minutes).
+| (72 hours) and any other reset link (60 minutes). POST /api/forgot-password
+| sends a user their own reset link, and never says whether the email exists.
 */
 
 uses(RefreshDatabase::class);
@@ -150,4 +154,97 @@ it('rate limits repeated attempts like login', function () {
     }
 
     resetRequest($this, $user, 'wrong-token')->assertStatus(429);
+});
+
+function forgotRequest($test, string $email)
+{
+    return $test->withHeaders(apiHeaders())->postJson('/api/forgot-password', ['email' => $email]);
+}
+
+it('emails a reset link the user can set a new password with', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+
+    forgotRequest($this, $user->email)->assertOk()
+        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+
+    $token = null;
+    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $mail) use (&$token) {
+        $token = $mail->token;
+
+        return true;
+    });
+
+    resetRequest($this, $user, $token)->assertOk();
+
+    expect(Hash::check(NEW_PASSWORD, $user->fresh()->password))->toBeTrue();
+});
+
+it('answers an unknown email the same way and sends nothing', function () {
+    Notification::fake();
+
+    forgotRequest($this, 'nobody@example.com')->assertOk()
+        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+
+    Notification::assertNothingSent();
+    expect(DB::table('password_reset_tokens')->count())->toBe(0);
+});
+
+it('sends nothing to a user whose suspended customer refuses them at login', function () {
+    Notification::fake();
+    $hotel = makeHotel();
+    $user = User::factory()->create(['hotel_id' => $hotel->id]);
+    $hotel->hotelGroup->forceFill(['suspended_at' => now()])->save();
+
+    forgotRequest($this, $user->email)->assertOk()
+        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+
+    Notification::assertNothingSent();
+});
+
+it('sends one link a minute per user, and answers the second request the same', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+
+    forgotRequest($this, $user->email)->assertOk();
+    forgotRequest($this, $user->email)->assertOk()
+        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+
+    Notification::assertSentToTimes($user, ResetPassword::class, 1);
+});
+
+it('keeps a pending first-password link working', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+    $firstLink = Password::broker('invitations')->createToken($user);
+
+    forgotRequest($this, $user->email)->assertOk();
+
+    resetRequest($this, $user, $firstLink)->assertOk();
+});
+
+it('answers the same when the mail cannot be sent', function () {
+    $user = User::factory()->create();
+    Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('mail down'));
+
+    forgotRequest($this, $user->email)->assertOk()
+        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+});
+
+it('validates the email', function () {
+    forgotRequest($this, 'not-an-email')->assertStatus(422)->assertJsonValidationErrors(['email']);
+});
+
+it('needs the API key to ask for a link', function () {
+    $this->postJson('/api/forgot-password', ['email' => 'nobody@example.com'])->assertStatus(401);
+});
+
+it('rate limits to 3 requests a minute per email', function () {
+    Notification::fake();
+
+    foreach (range(1, 3) as $attempt) {
+        forgotRequest($this, 'nobody@example.com')->assertOk();
+    }
+
+    forgotRequest($this, 'nobody@example.com')->assertStatus(429);
 });

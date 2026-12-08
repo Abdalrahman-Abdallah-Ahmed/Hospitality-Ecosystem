@@ -135,6 +135,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
         ]);
 
+        // Each request can send an email, so tighter than login. The broker
+        // also sends at most one link a minute per user, whatever this allows.
+        RateLimiter::for('forgot-password', fn (Request $request) => [
+            Limit::perMinute(3)->by(Str::lower((string) $request->input('email')).'|'.$request->ip()),
+            Limit::perMinute(10)->by($request->ip()),
+        ]);
+
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
 
         // Pairing codes are long random tokens, so this is not what stops a
