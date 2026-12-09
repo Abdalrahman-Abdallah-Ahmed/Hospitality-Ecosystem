@@ -5,12 +5,11 @@ on:
     branches: [main]
 
 jobs:
-  # Tests are switched off for now: the deploy runs without them. To switch
-  # them back on, restore this job and `needs: tests` on the deploy job.
-  # tests:
-  #   uses: ./.github/workflows/tests.yml
+  tests:
+    uses: ./.github/workflows/tests.yml
 
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     # Two pushes close together must not run their deploys on the host at once.
     concurrency:

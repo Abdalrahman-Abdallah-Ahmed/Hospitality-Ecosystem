@@ -9,9 +9,7 @@ rollback and Redis are post-MVP (see "Later" at the end).
 
 ## What a deploy does
 
-`.github/workflows/deploy.yml` runs on every push to `main`. It normally waits
-for the test workflow to pass; that is switched off for now, so a push deploys
-without running the tests.
+`.github/workflows/deploy.yml` runs after the test workflow passes on `main`.
 It has no SSH access: it assumes an AWS role through GitHub OIDC and runs the
 steps below on the instance with SSM Run Command (`AWS-RunShellScript`). SSM
 runs as root; every app step runs as `ec2-user`.
