@@ -9,7 +9,12 @@ rollback and Redis are post-MVP (see "Later" at the end).
 
 ## What a deploy does
 
-`.github/workflows/deploy.yml` runs after the test workflow passes on `main`:
+`.github/workflows/deploy.yml` runs on every push to `main`. It normally waits
+for the test workflow to pass; that is switched off for now, so a push deploys
+without running the tests.
+It has no SSH access: it assumes an AWS role through GitHub OIDC and runs the
+steps below on the instance with SSM Run Command (`AWS-RunShellScript`). SSM
+runs as root; every app step runs as `ec2-user`.
 
 1. `git pull origin main` in `/var/www/api-hospitality`.
 2. Fix ownership of `storage/` and `bootstrap/cache`.
@@ -23,9 +28,55 @@ rollback and Redis are post-MVP (see "Later" at the end).
    GitHub emails the owner. Nothing is rolled back: fix forward, or revert the
    commit and push.
 
-Repository secrets the deploy needs: `EC2_HOST`, `EC2_SSH_KEY`,
-`HEALTH_CHECK_TOKEN` (same value as `HEALTH_CHECK_TOKEN` in the server `.env`)
-and `API_HEALTH_URL` (the full `https://…/api/health` URL).
+Repository secrets the deploy needs:
+
+- `AWS_ROLE_ARN`: the role the workflow assumes (see below).
+- `AWS_REGION`: the instance's region, e.g. `eu-south-2`.
+- `EC2_INSTANCE_ID`: e.g. `i-0123…`.
+- `HEALTH_CHECK_TOKEN`: same value as `HEALTH_CHECK_TOKEN` in the server `.env`.
+- `API_HEALTH_URL`: the full `https://…/api/health` URL.
+
+`EC2_HOST` and `EC2_SSH_KEY` are no longer used; delete them.
+
+### One-time AWS setup for the deploy
+
+1. **Instance:** the SSM agent is running (preinstalled on Amazon Linux) and
+   the instance profile has `AmazonSSMManagedInstanceCore`. Check that the
+   instance shows as *Online* in Systems Manager → Fleet Manager.
+2. **OIDC provider:** IAM → Identity providers →
+   `token.actions.githubusercontent.com`, audience `sts.amazonaws.com`.
+3. **Role trust policy:** only this repository's `main` branch may assume it:
+
+   ```json
+   {
+     "Effect": "Allow",
+     "Principal": { "Federated": "arn:aws:iam::<account>:oidc-provider/token.actions.githubusercontent.com" },
+     "Action": "sts:AssumeRoleWithWebIdentity",
+     "Condition": {
+       "StringEquals": {
+         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+         "token.actions.githubusercontent.com:sub": "repo:<owner>/<repo>:ref:refs/heads/main"
+       }
+     }
+   }
+   ```
+
+4. **Role permissions:** send commands to this instance only, and read their
+   results:
+
+   ```json
+   [
+     { "Effect": "Allow", "Action": "ssm:SendCommand",
+       "Resource": [
+         "arn:aws:ec2:<region>:<account>:instance/<instance-id>",
+         "arn:aws:ssm:<region>::document/AWS-RunShellScript"
+       ] },
+     { "Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*" }
+   ]
+   ```
+
+SSM returns at most 24,000 characters of output to the workflow. For the full
+log, open the command in Systems Manager → Run Command → Command history.
 
 ## Queue lanes
 
