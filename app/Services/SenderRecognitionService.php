@@ -36,6 +36,15 @@ class SenderRecognitionService
             return new RecognizedSender(type: SenderType::UNKNOWN);
         }
 
+        if ($paired = $this->pairedAdmin($digits)) {
+            return new RecognizedSender(
+                type: SenderType::ADMIN,
+                sender: $paired,
+                hotelId: $paired->hotel?->id,
+                devicePaired: true,
+            );
+        }
+
         $user = User::whereRaw(PhoneNumber::DIGITS_SQL.' = ?', [$digits])
             ->where('role', UserRole::ADMIN)
             ->orderBy('created_at')
@@ -66,6 +75,23 @@ class SenderRecognitionService
             hotelId: $reservation?->hotel_id ?? $guest->hotel_id,
             reservation: $reservation,
         );
+    }
+
+    /**
+     * The admin who paired this number, if any. Pairing records the WhatsApp
+     * number on the device only, so an admin whose profile phone is empty or
+     * different is still recognised here. An inactive device, or one paired by
+     * a user who is not an admin, falls through to the profile-phone lookup.
+     */
+    private function pairedAdmin(string $digits): ?User
+    {
+        return WhatsAppDevice::whereRaw(PhoneNumber::DIGITS_SQL.' = ?', [$digits])
+            ->where('status', 'active')
+            ->whereHas('user', fn ($query) => $query->where('role', UserRole::ADMIN))
+            ->with('user')
+            ->orderBy('created_at')
+            ->first()
+            ?->user;
     }
 
     /**

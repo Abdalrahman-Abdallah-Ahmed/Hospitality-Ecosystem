@@ -256,3 +256,61 @@ it('picks the most recently created guest when none of a number\'s guests has a 
     expect($recognition->sender->id)->toBe($newer->id)
         ->and($recognition->sender->id)->not->toBe($older->id);
 });
+
+/**
+ * An admin at a fresh hotel with the given profile phone, and a device paired
+ * to 201151793758 in the given status.
+ */
+function adminPairedTo201151793758(?string $profilePhone, string $deviceStatus = 'active', UserRole $role = UserRole::ADMIN): User
+{
+    $user = User::factory()->role($role)->create(['phone_number' => $profilePhone]);
+    $hotel = Hotel::create([
+        'name' => 'Grand Harbor Hotel',
+        'slug' => 'grand-harbor-hotel-'.uniqid(),
+        'currency' => 'USD',
+    ]);
+    $user->update(['hotel_id' => $hotel->id]);
+
+    WhatsAppDevice::create([
+        'user_id' => $user->id,
+        'phone_number' => '201151793758',
+        'hotel_id' => $hotel->id,
+        'wa_user_id' => 'EG.1586110233134033',
+        'status' => $deviceStatus,
+    ]);
+
+    return $user->fresh();
+}
+
+it('recognizes a paired admin by their device when their profile has no phone number', function () {
+    $user = adminPairedTo201151793758(null);
+
+    $recognition = senderRecognitionService()->resolve('201151793758');
+
+    expect($recognition->type->value)->toBe('admin')
+        ->and($recognition->sender->id)->toBe($user->id)
+        ->and($recognition->hotelId)->toBe($user->hotel_id)
+        ->and($recognition->devicePaired)->toBeTrue();
+});
+
+it('recognizes a paired admin by their device when their profile phone is a different number', function () {
+    $user = adminPairedTo201151793758('+201000000000');
+
+    $recognition = senderRecognitionService()->resolve('201151793758');
+
+    expect($recognition->type->value)->toBe('admin')
+        ->and($recognition->sender->id)->toBe($user->id)
+        ->and($recognition->devicePaired)->toBeTrue();
+});
+
+it('does not recognize a number through an inactive device', function () {
+    adminPairedTo201151793758(null, deviceStatus: 'inactive');
+
+    expect(senderRecognitionService()->resolve('201151793758')->type->value)->toBe('unknown');
+});
+
+it('does not recognize an employee through their paired device', function () {
+    adminPairedTo201151793758(null, role: UserRole::EMPLOYEE);
+
+    expect(senderRecognitionService()->resolve('201151793758')->type->value)->toBe('unknown');
+});

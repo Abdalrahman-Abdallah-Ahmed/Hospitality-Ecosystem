@@ -97,7 +97,33 @@ class WhatsAppController extends Controller
         // Single use: a redeemed code must not be able to pair anything again.
         $accessToken->delete();
 
+        $this->fillEmptyProfilePhone($user, $phoneNumber);
+
         return ['status' => 'paired', 'device' => $device];
+    }
+
+    /**
+     * Give a user with no profile phone the number they just paired, so the
+     * dashboard shows it. An existing number is never overwritten, and the
+     * fill is skipped when another user already holds these digits, since
+     * users.phone_number is unique; recognition goes by the device anyway.
+     */
+    private function fillEmptyProfilePhone(User $user, string $phoneNumber): void
+    {
+        $digits = PhoneNumber::digits($phoneNumber);
+
+        if ($digits === null || filled($user->phone_number)) {
+            return;
+        }
+
+        $taken = User::withoutGlobalScopes()
+            ->whereRaw(PhoneNumber::DIGITS_SQL.' = ?', [$digits])
+            ->whereKeyNot($user->getKey())
+            ->exists();
+
+        if (! $taken) {
+            $user->update(['phone_number' => '+'.$digits]);
+        }
     }
 
     /**

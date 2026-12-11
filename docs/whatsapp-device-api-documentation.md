@@ -202,6 +202,8 @@ The pairing endpoint applies these checks:
 
 If any of these checks fail, the API returns an error instead of creating a device. On success the pairing code is revoked.
 
+On success, a user whose profile has no `phone_number` gets the paired number, saved as `+<digits>` (*added 2026-12-11*). An existing profile number is never changed, and the fill is skipped (the pairing still succeeds) when another user already holds that number.
+
 `POST /api/pair` is rate limited to 10 requests per minute per IP. Over the limit it returns HTTP `429` with a `Retry-After` header.
 
 ## What Unpairs a Device
@@ -223,6 +225,7 @@ The Admin Advisor then stops answering that number, which gets the "not yet pair
 - **Redeliveries are ignored.** Each message is stored by Meta's message id (`wamid`) in `whatsapp_inbound_messages`. When Meta resends a message it has already delivered, the resend is acknowledged and dropped, so the agent never runs twice for one message.
 - **Per-sender rate limit.** One phone number may send `WHATSAPP_INBOUND_PER_MINUTE` messages per minute (default 10). The first message over the limit gets one "please wait a minute" reply — only when the sender is a known guest or staff member. The rest of that minute is dropped unanswered and stored with status `throttled`.
 - **Sender recognition compares digits.** A user or guest phone number saved as `+20 115 179 3758` matches Meta's `201151793758`. Admin recognition and pairing now agree on this.
+- **A paired admin is recognised by their device** (*changed 2026-12-11*). An admin with an `active` paired device is recognised by the device's number, whatever their profile `phone_number` says, so pairing alone is enough to start talking to the Admin Advisor. Before, recognition used only the profile phone, and an admin whose profile had no number or a different one was stored as `ignored` after pairing. An inactive device doesn't count; an employee's device is still not recognised.
 - **A number that is a guest at several hotels** is routed to the stay the guest is most likely writing about: the hotel where they are in-house now, then their next arrival, then their most recent past stay. A number with no reservations goes to the most recently created guest.
 - **One message per sender at a time.** A second message from the same number waits until the first has been answered, so replies arrive in order and the conversation history stays consistent.
 - **Replies are generated once.** If sending the reply fails, the stored reply is resent with backoff instead of asking the model again. If the agent itself fails, the sender gets an apology instead of silence. The turn is not retried, because its tools may already have created bookings or tasks.

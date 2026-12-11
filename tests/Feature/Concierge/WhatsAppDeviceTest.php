@@ -159,6 +159,39 @@ it('rejects pairing when the token owner has no hotel', function () {
         ->assertJsonPath('body', null);
 });
 
+it('fills an empty profile phone with the paired number', function () {
+    [$user] = whatsappDeviceOwner(['phone_number' => null]);
+
+    $this->withHeader('X-API-KEY', 'test-api-key')
+        ->postJson('/api/pair', pairWith(pairingCodeFor($user)))
+        ->assertOk();
+
+    expect($user->fresh()->phone_number)->toBe('+201151793758');
+});
+
+it('keeps an existing profile phone when pairing a different number', function () {
+    [$user] = whatsappDeviceOwner(['phone_number' => '+201000000000']);
+
+    $this->withHeader('X-API-KEY', 'test-api-key')
+        ->postJson('/api/pair', pairWith(pairingCodeFor($user)))
+        ->assertOk();
+
+    expect($user->fresh()->phone_number)->toBe('+201000000000');
+});
+
+it('still pairs, leaving the profile phone empty, when another user holds the number', function () {
+    User::factory()->create(['phone_number' => '+20 115 179 3758']);
+    [$user] = whatsappDeviceOwner(['phone_number' => null]);
+
+    $this->withHeader('X-API-KEY', 'test-api-key')
+        ->postJson('/api/pair', pairWith(pairingCodeFor($user)))
+        ->assertOk()
+        ->assertJsonPath('message', 'WhatsApp device paired successfully.');
+
+    expect($user->fresh()->phone_number)->toBeNull()
+        ->and(WhatsAppDevice::where('user_id', $user->id)->exists())->toBeTrue();
+});
+
 it('rejects pairing when the user already has a paired whatsapp device', function () {
     [$user, $hotel] = whatsappDeviceOwner();
     $token = pairingCodeFor($user);

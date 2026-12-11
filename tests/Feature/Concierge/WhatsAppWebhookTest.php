@@ -264,6 +264,27 @@ it('pairs a device when an admin sends their connect() token as a message', func
     Http::assertSent(fn ($request) => str_contains($request['text']['body'], 'all set'));
 });
 
+it('answers an admin with no profile phone after they pair by message', function () {
+    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => null]);
+    $hotel = Hotel::create([
+        'name' => 'Grand Harbor Hotel',
+        'slug' => 'grand-harbor-hotel',
+        'currency' => 'USD',
+    ]);
+    $admin->update(['hotel_id' => $hotel->id]);
+
+    $pairing = whatsappInboundPayload('201151793758', pairingCodeFor($admin));
+    $this->postJson('/api/whatsapp', $pairing, whatsappSignatureHeader($pairing))->assertOk();
+
+    AdminAdvisorAgent::fake(['Today you have 3 arrivals.']);
+
+    $payload = whatsappInboundPayload('201151793758', 'Any reservations today?');
+    $this->postJson('/api/whatsapp', $payload, whatsappSignatureHeader($payload))->assertOk();
+
+    expect(WhatsAppInboundMessage::where('status', InboundMessageStatus::IGNORED)->exists())->toBeFalse();
+    Http::assertSent(fn ($request) => $request['text']['body'] === 'Today you have 3 arrivals.');
+});
+
 it('replies with guidance when the pairing token is invalid', function () {
     $token = pairingCodeFor(User::factory()->create());
     [$tokenId] = explode('|', $token, 2);
