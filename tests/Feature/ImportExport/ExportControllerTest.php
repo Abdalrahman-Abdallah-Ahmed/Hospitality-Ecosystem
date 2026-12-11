@@ -382,6 +382,9 @@ it('exports guests filtered as the list is', function () {
 });
 
 it('exports bookings with names instead of ids and the booking-only filters', function () {
+    // The bookings below use fixed December dates; an activity can't be booked in the past.
+    $this->travelTo('2026-12-01 12:00:00');
+
     [$admin, $hotel] = exportAdmin();
     [, $other] = exportAdmin('Other Hotel');
     $guest = exportGuest($hotel, ['first_name' => 'Bea', 'last_name' => 'Booker']);
