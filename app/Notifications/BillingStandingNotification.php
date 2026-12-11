@@ -41,7 +41,7 @@ class BillingStandingNotification extends Notification implements ShouldQueue
     {
         return (new MailMessage)
             ->subject($this->title())
-            ->greeting("Hello, {$notifiable->name}.")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line($this->body());
     }
 

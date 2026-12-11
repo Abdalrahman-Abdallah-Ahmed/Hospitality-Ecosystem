@@ -82,4 +82,26 @@ return [
 
     'account_support_session_title' => 'بدأت جلسة دعم على حسابك',
     'account_support_session_body' => 'بدأ فريق دعم المنصة جلسة باسمك في :time. تستمر حتى 30 دقيقة، ويُسجَّل كل إجراء فيها.',
+
+    // Spec 039: the AI concierge's daily message cap.
+    'ai_cap_near_title' => 'الكونسيرج الذكي يقترب من حده اليومي',
+    'ai_cap_near_body' => 'أرسل الكونسيرج الذكي في :hotel :used من أصل :cap رسالة اليوم.',
+    'ai_cap_reached_title' => 'بلغ الكونسيرج الذكي حده اليومي',
+    'ai_cap_reached_body' => 'أرسل الكونسيرج الذكي في :hotel رسائله الـ :cap لهذا اليوم. يُحال الضيوف الذين يراسلون الآن إلى الموظفين حتى الغد أو حتى رفع الحد.',
+
+    // Spec 039: a hotel's monthly credit limit.
+    'credit_limit_near_title' => 'يقترب :hotel من حد رصيده الشهري',
+    'credit_limit_near_body' => 'استخدم :hotel :used من أصل :limit رصيدًا للذكاء الاصطناعي في هذه الفترة.',
+    'credit_limit_reached_title' => 'بلغ :hotel حد رصيده الشهري',
+    'credit_limit_reached_body' => 'استخدم :hotel رصيده البالغ :limit لهذه الفترة. توقف الذكاء الاصطناعي ويُحال الضيوف إلى الموظفين حتى الفترة التالية أو حتى يرفع المالك الحد.',
+
+    // Spec 039: the mail greeting, in the recipient's language.
+    'greeting' => 'مرحبًا :name،',
+
+    // Spec 039: account security.
+    'login_alert_title' => 'تسجيل دخول جديد إلى حسابك',
+    'login_alert_body' => 'تم تسجيل الدخول إلى حسابك من جهاز جديد: :device، من عنوان IP :ip، في :time. إن لم تكن أنت، فغيّر كلمة المرور وسجّل الخروج من جلساتك الأخرى.',
+    'unknown_device' => 'جهاز غير معروف',
+    'two_factor_reset_title' => 'أُعيد ضبط تسجيل الدخول بخطوتين',
+    'two_factor_reset_body' => 'أوقف :name تسجيل الدخول بخطوتين لحسابك. فعّله مجددًا من إعدادات الأمان.',
 ];

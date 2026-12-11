@@ -22,6 +22,16 @@ it('has the subscription check on every hotel write route, apart from those name
         'POST api/notifications/{notification}/read',
         // Choosing which notices also email oneself (spec 037).
         'PUT api/notification-preferences',
+        // One's own language and quiet hours (spec 039).
+        'PATCH api/settings/me',
+        // One's own password, sessions and two-factor (spec 039, FR-042).
+        'PUT api/user/password',
+        'DELETE api/user/sessions',
+        'DELETE api/user/sessions/{session}',
+        'POST api/user/two-factor',
+        'POST api/user/two-factor/confirm',
+        'POST api/user/two-factor/recovery-codes',
+        'DELETE api/user/two-factor',
         // Paying works in every state, so a read-only account can pay its way back (spec 036, FR-011).
         'POST api/subscription/orders/{order}/pay',
     ];

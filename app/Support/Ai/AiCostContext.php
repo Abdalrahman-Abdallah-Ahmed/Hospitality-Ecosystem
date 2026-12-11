@@ -7,6 +7,7 @@ use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
 use App\Exceptions\AiSpendCeilingExceededException;
 use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\HotelCreditLimitReachedException;
 use App\Exceptions\SubscriptionInactiveException;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -15,6 +16,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AiCost\AiSpendCeiling;
 use App\Services\Billing\CreditBalances;
+use App\Services\Billing\HotelCreditBudget;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
@@ -103,6 +105,15 @@ class AiCostContext
             // work may still spend its onboarding allowance.
             if ($account && ! app(CreditBalances::class)->allows($account->id, $hotel?->id, $agent)) {
                 $refusal = new CreditsExhaustedException($account);
+                AiRun::refused($agent, $kind, $hotel, $actedFor, $conversationId, $refusal->reason());
+
+                throw $refusal;
+            }
+
+            // The hotel used its monthly credit limit (spec 039, FR-047): its AI
+            // stops, the account's other hotels keep going.
+            if ($hotel && app(HotelCreditBudget::class)->reached($hotel)) {
+                $refusal = new HotelCreditLimitReachedException($hotel);
                 AiRun::refused($agent, $kind, $hotel, $actedFor, $conversationId, $refusal->reason());
 
                 throw $refusal;

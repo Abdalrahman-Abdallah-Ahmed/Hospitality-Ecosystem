@@ -16,6 +16,8 @@ use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
 use App\Models\Stay;
 use App\Services\Billing\CreditBalances;
+use App\Services\Billing\HotelCreditBudget;
+use App\Services\Concierge\DailyAiMessageCap;
 use App\Services\Pitching\PitchEligibilityService;
 use App\Support\PhoneNumber;
 use App\Support\Pitching\GateReport;
@@ -37,6 +39,8 @@ class ProactiveGuardrails
     public function __construct(
         private readonly PitchEligibilityService $eligibility,
         private readonly CreditBalances $credits,
+        private readonly DailyAiMessageCap $dailyAiCap,
+        private readonly HotelCreditBudget $creditBudget,
     ) {}
 
     public function check(ProactiveMessage $message, CarbonInterface $now): GuardrailResult
@@ -66,6 +70,12 @@ class ProactiveGuardrails
         // never sees it.
         if ($hotel->hotel_group_id && $this->credits->available($hotel->hotel_group_id) <= 0) {
             return GuardrailResult::skip(ProactiveSkipReason::CREDITS_EXHAUSTED);
+        }
+
+        // The hotel used its monthly credit limit (spec 039): skipped, not
+        // deferred, as the period may be weeks away.
+        if ($this->creditBudget->reached($hotel)) {
+            return GuardrailResult::skip(ProactiveSkipReason::HOTEL_CREDIT_LIMIT);
         }
 
         $phone = PhoneNumber::digits($guest->phone_number);
@@ -102,9 +112,14 @@ class ProactiveGuardrails
             return $this->deferOrExpire($message, ProactiveSkipReason::GUEST_ACTIVE, $lastInbound->copy()->addMinutes($activeMinutes));
         }
 
-        if ($this->dailyCapReached($message, $local, $settings->dailyCap) || $this->reminderComesFirst($message, $local)) {
-            $tomorrow = $local->copy()->addDay()->setTimeFromTimeString($settings->milestoneTime)->startOfMinute();
+        $tomorrow = $local->copy()->addDay()->setTimeFromTimeString($settings->milestoneTime)->startOfMinute();
 
+        // The whole hotel reached its daily AI message cap (spec 039, FR-018).
+        if ($this->dailyAiCap->reached($hotel, $now)) {
+            return $this->deferOrExpire($message, ProactiveSkipReason::HOTEL_DAILY_CAP, $tomorrow);
+        }
+
+        if ($this->dailyCapReached($message, $local, $settings->dailyCap) || $this->reminderComesFirst($message, $local)) {
             return $this->deferOrExpire($message, ProactiveSkipReason::DAILY_CAP, $tomorrow);
         }
 

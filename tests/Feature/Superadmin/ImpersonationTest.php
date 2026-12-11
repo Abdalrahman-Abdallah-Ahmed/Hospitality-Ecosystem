@@ -682,9 +682,10 @@ it('keeps the guest memories event beside the settings event', function () {
     $hotel = makeHotel();
     $token = impersonationSessionFor($this, imSuperAdmin(), adminOfHotel($hotel))['token'];
 
-    imRequest($this, $token, 'PUT', "/api/hotel/{$hotel->id}", ['guest_memories_enabled' => ! $hotel->fresh()->guest_memories_enabled])->assertOk();
+    imRequest($this, $token, 'PATCH', '/api/settings/hotel/operations', ['values' => ['guest_memories_enabled' => ! $hotel->fresh()->guest_memories_enabled]])->assertOk();
 
     expect(imEvents('hotel.updated'))->toBe(1)
+        ->and(imEvents('hotel.settings_updated'))->toBe(1)
         ->and(imEvents('hotel.guest_memories_toggled'))->toBe(1);
 });
 
@@ -842,6 +843,18 @@ dataset('refused writes', [
     'add team member' => ['POST', fn (Hotel $h, User $u, StaffRole $r, Team $t) => "/api/team/{$t->id}/members"],
     'ai advisor chat' => ['POST', fn () => '/api/ai-advisor/chat'],
     'unpair device' => ['DELETE', fn () => '/api/whatsapp-device'],
+    // Spec 039, FR-041: the user's own security, and the owner's two-factor rule.
+    'change password' => ['PUT', fn () => '/api/user/password'],
+    'list sessions' => ['GET', fn () => '/api/user/sessions'],
+    'end other sessions' => ['DELETE', fn () => '/api/user/sessions'],
+    'end a session' => ['DELETE', fn () => '/api/user/sessions/1'],
+    'start two-factor' => ['POST', fn () => '/api/user/two-factor'],
+    'confirm two-factor' => ['POST', fn () => '/api/user/two-factor/confirm'],
+    'new recovery codes' => ['POST', fn () => '/api/user/two-factor/recovery-codes'],
+    'turn off two-factor' => ['DELETE', fn () => '/api/user/two-factor'],
+    'reset a user two-factor' => ['DELETE', fn (Hotel $h, User $u) => "/api/users/{$u->id}/two-factor"],
+    'two-factor rule' => ['PATCH', fn () => '/api/settings/account/security'],
+    'own settings' => ['PATCH', fn () => '/api/settings/me'],
 ]);
 
 it('refuses every write that could gain lasting access', function (string $method, Closure $uri) {

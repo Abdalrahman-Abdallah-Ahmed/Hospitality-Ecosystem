@@ -6,6 +6,7 @@ use App\Enums\GroupRole;
 use App\Enums\KnowledgeDocumentFailure;
 use App\Enums\NotificationKind;
 use App\Enums\OrderKind;
+use App\Models\Hotel;
 use App\Models\KnowledgeDocument;
 use App\Models\Order;
 use App\Models\Payment;
@@ -24,6 +25,7 @@ use App\Notifications\MonthlyStatementNotification;
 use App\Notifications\ReservationImportNotification;
 use App\Notifications\SupportSessionNotification;
 use App\Notifications\TaskCompletedNotification;
+use App\Notifications\ThresholdNotification;
 use App\Notifications\TrialEndingNotification;
 use App\Notifications\VoucherEmailFailedNotification;
 use App\Services\Billing\CreditStatement;
@@ -232,6 +234,29 @@ class StaffNotices
      *
      * @param  Collection<int, User>  $users
      */
+    /**
+     * A hotel limit's two notices (spec 039): near at 80 % and reached at
+     * 100 %, each once per `$period`, to the hotel's admins and the account
+     * owner. The recipients are looked up only once a threshold is crossed.
+     */
+    public function threshold(Hotel $hotel, string $period, int $used, int $limit, NotificationKind $near, NotificationKind $reached): void
+    {
+        $crossed = array_filter([
+            $near->value => $used >= (int) ceil(0.8 * $limit) ? $near : null,
+            $reached->value => $used >= $limit ? $reached : null,
+        ]);
+
+        if ($crossed === []) {
+            return;
+        }
+
+        $users = $this->recipients->adminsAndOwner($hotel->getKey());
+
+        foreach ($crossed as $kind) {
+            $this->deliver("{$kind->value}:{$hotel->getKey()}:{$period}", $users, new ThresholdNotification($kind, $hotel->getKey(), $used, $limit));
+        }
+    }
+
     public function deliver(string $subject, Collection $users, BaseNotification $notification): void
     {
         DB::afterCommit(function () use ($subject, $users, $notification) {

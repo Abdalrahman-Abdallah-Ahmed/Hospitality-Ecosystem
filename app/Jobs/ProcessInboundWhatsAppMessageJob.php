@@ -12,12 +12,15 @@ use App\Enums\QueueLane;
 use App\Enums\SenderType;
 use App\Exceptions\AiRefusedException;
 use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\HotelCreditLimitReachedException;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\Ai\AdvisorTurn;
+use App\Services\Billing\HotelCreditBudget;
+use App\Services\Concierge\DailyAiMessageCap;
 use App\Services\GuestContactPreferenceService;
 use App\Services\GuestContactService;
 use App\Services\GuestRequestService;
@@ -28,7 +31,9 @@ use App\Support\Ai\AiCostContext;
 use App\Support\Ai\AiRun;
 use App\Support\Audit\EventLogger;
 use App\Support\Pitching\PitchTurn;
+use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -79,6 +84,14 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
 
     /** Failed sends retried before giving up. */
     public int $maxExceptions = 3;
+
+    /**
+     * Set when this run's reply is the hotel's holding message (spec 039):
+     * the Cache key to remember after the send, and until when.
+     *
+     * @var array{0: string, 1: CarbonInterface}|null
+     */
+    private ?array $holdingReply = null;
 
     public function __construct(
         public WhatsAppInboundMessage $inbound,
@@ -166,6 +179,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
 
         $this->rememberSuspendedReply($inbound->reply_text);
         $this->rememberCreditsReply($inbound->reply_text);
+        $this->rememberHoldingReply();
 
         $inbound->update(['status' => InboundMessageStatus::REPLIED, 'replied_at' => now()]);
 
@@ -318,6 +332,52 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         return __('billing.credits_exhausted_guest_reply', [], $this->sender->preferred_language === 'ar' ? 'ar' : 'en');
     }
 
+    /**
+     * The hotel stopped its AI for now (spec 039): the daily message cap or its
+     * credit limit. Like the credits path above, the guest is never left
+     * silent: they are escalated to staff, and get the hotel's holding message
+     * once per conversation until the AI opens again, with no AI call.
+     */
+    private function holdingReply(string $prefix, CarbonInterface $until, string $why): ?string
+    {
+        if (! $this->sender instanceof Guest || ! $this->hotel) {
+            return self::UNAVAILABLE_REPLY;
+        }
+
+        app(GuestRequestService::class)->escalate(
+            $this->sender,
+            $this->hotel,
+            $this->reservation,
+            "The hotel {$why}, so the concierge did not answer. The guest wrote: ".$this->messageText,
+        );
+
+        $key = "{$prefix}-reply:{$this->hotel->id}:{$this->phoneNumber}:{$until->getTimestamp()}";
+
+        if (Cache::has($key)) {
+            return null;
+        }
+
+        $this->holdingReply = [$key, $until];
+        $locale = $this->sender->preferred_language === 'ar' ? 'ar' : 'en';
+
+        return HotelSettings::for($this->hotel)->get('ai_concierge.cap_holding_message')
+            ?: __('concierge.cap_holding_reply', [], $locale);
+    }
+
+    /** When the account's next billing period starts: a month after this one. */
+    private function nextPeriodStart(): CarbonInterface
+    {
+        return app(HotelCreditBudget::class)->periodStart($this->hotel)->copy()->addMonthNoOverflow();
+    }
+
+    private function rememberHoldingReply(): void
+    {
+        if ($this->holdingReply) {
+            [$key, $until] = $this->holdingReply;
+            Cache::put($key, 1, $until);
+        }
+    }
+
     private function rememberCreditsReply(string $reply): void
     {
         if (in_array($reply, [__('billing.credits_exhausted_guest_reply', [], 'en'), __('billing.credits_exhausted_guest_reply', [], 'ar')], true)) {
@@ -357,12 +417,23 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             return $this->suspendedReply($subjectId);
         }
 
+        // The hotel's daily AI message cap is reached (spec 039, FR-019): no AI
+        // call and no credits; the guest is handed to staff.
+        $cap = app(DailyAiMessageCap::class);
+
+        if ($this->sender instanceof Guest && $this->hotel && $cap->reached($this->hotel)) {
+            return $this->holdingReply('ai-cap', $cap->resetsAt($this->hotel), 'reached its daily AI message limit');
+        }
+
         $inbound->update(['generation_started_at' => now()]);
 
         try {
             [$reply, $pitchTurn] = $this->generate($whatsApp);
         } catch (CreditsExhaustedException) {
             return $this->creditsExhaustedReply();
+        } catch (HotelCreditLimitReachedException) {
+            // Opens again when the period changes or the owner raises the limit.
+            return $this->holdingReply('hotel-credit-limit', $this->nextPeriodStart(), 'used its monthly AI credit limit');
         } catch (AiRefusedException) {
             return self::UNAVAILABLE_REPLY;
         } catch (Throwable $e) {
@@ -385,6 +456,11 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
                 metadata: ['channel' => 'whatsapp', 'sender_type' => $this->senderType->value],
                 actorKind: ActorKind::AI_AGENT,
             ));
+
+            // A counted reply: tell the admins when the cap is near or reached.
+            if ($this->sender instanceof Guest) {
+                $metering->safely(fn () => $cap->afterSend($this->hotel));
+            }
         }
 
         if ($pitchTurn) {

@@ -121,6 +121,16 @@ it('refuses another account\'s owner and admin a hotel\'s own record', function 
     expect($hotel->fresh()->city)->not->toBe('Taken');
 })->with(['GET', 'PUT', 'PATCH']);
 
+it('never lets one hotel read or change another account\'s settings (spec 039)', function () {
+    $hotel = makeHotel();
+    $stranger = adminOfHotel(makeHotel());
+
+    spRequest($this, $stranger, 'GET', '/api/settings/hotel/general', headers: ['X-Hotel-Id' => $hotel->id])->assertForbidden();
+    spRequest($this, $stranger, 'PATCH', '/api/settings/hotel/general', ['values' => ['language' => 'ar']], ['X-Hotel-Id' => $hotel->id])->assertForbidden();
+
+    expect($hotel->fresh()->settings)->toBe([]);
+});
+
 it('gives an account owner every hotel in their account automatically', function () {
     $group = HotelGroup::create(['name' => 'Group', 'slug' => 'group-'.uniqid()]);
 
@@ -319,7 +329,7 @@ it('keeps one hotel out of another hotel housekeeping and maintenance (FR-034)',
         ->and($maintenance)->not->toContain($roomB->id);
 
     // Settings cannot point at another hotel's teams.
-    hkPut($this, $adminA, "/api/hotel/{$hotelA->id}", ['maintenance_team_id' => $hotelB->maintenance_team_id])->assertForbidden();
+    hkPatch($this, $adminA, '/api/settings/hotel/operations', ['values' => ['maintenance_team_id' => $hotelB->maintenance_team_id]])->assertForbidden();
 
     // Start of day for one hotel never touches another.
     app(HousekeepingService::class)->startDay($hotelA, now()->toDateString());

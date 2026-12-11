@@ -50,6 +50,17 @@ it('lists only the kinds the user can receive, with their defaults', function ()
         ->and($body['account.support_session']['mandatory'])->toBeTrue();
 });
 
+it('shows the email the hotel\'s default gives a user who has not chosen', function () {
+    [$hotel] = fdHotel(1);
+    $reader = fdEmployee($hotel, [Permission::RESERVATIONS_VIEW]);
+    $hotel->forceFill(['settings' => ['notifications' => ['kinds' => ['reservation.whatsapp_created' => ['email_default' => true]]]]])->save();
+
+    $body = collect(blCall($reader, 'GET', '/api/notification-preferences')->assertOk()->json('body'))->keyBy('kind');
+
+    expect($body['reservation.whatsapp_created']['email'])->toBeTrue()
+        ->and($body['reservation.whatsapp_created']['email_default'])->toBeTrue();
+});
+
 it('shows the owner the billing kinds as mandatory', function () {
     [$owner] = blAccount();
 

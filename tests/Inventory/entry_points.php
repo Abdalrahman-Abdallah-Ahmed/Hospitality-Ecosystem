@@ -107,6 +107,27 @@ return [
         'POST api/notifications/{notification}/read' => ['covered_by' => 'never finds another user\'s notification'],
         // Staff notices (spec 037): the caller's own email settings.
         'PUT api/notification-preferences' => ['covered_by' => 'changes only the caller\'s own settings'],
+
+        // Settings (spec 039): the hotel the request works in, or its account;
+        // a section is a name, not a record.
+        // The caller's own security (spec 039): their own tokens and two-factor only.
+        'PUT api/user/password' => ['covered_by' => 'changes the password only with the current one, and can sign out other sessions (Q24)'],
+        'DELETE api/user/sessions' => ['covered_by' => 'lists the user\'s own sessions with their device, and ends one or all others (Q25)'],
+        'DELETE api/user/sessions/{session}' => ['covered_by' => 'lists the user\'s own sessions with their device, and ends one or all others (Q25)'],
+        'POST api/user/two-factor' => ['covered_by' => 'asks for a second step once two-factor is on, and uses a recovery code once (Q26)'],
+        'POST api/user/two-factor/confirm' => ['covered_by' => 'asks for a second step once two-factor is on, and uses a recovery code once (Q26)'],
+        'POST api/user/two-factor/recovery-codes' => ['covered_by' => 'asks for a second step once two-factor is on, and uses a recovery code once (Q26)'],
+        'DELETE api/user/two-factor' => ['covered_by' => 'holds every admin, the owner too, to the owner\'s two-factor rule (Q27)'],
+        'PATCH api/settings/account/security' => ['covered_by' => 'holds every admin, the owner too, to the owner\'s two-factor rule (Q27)'],
+        'DELETE api/users/{user}/two-factor' => ['covered_by' => 'lets whoever may edit a user reset their two-factor (FR-039)'],
+        // Own data only: the caller's language and quiet hours, no other user's id.
+        'PATCH api/settings/me' => ['covered_by' => 'returns the language with the profile and lets the user change it'],
+        'GET api/settings/hotel/{section}' => ['covered_by' => 'never lets one hotel read or change another account\'s settings (spec 039)'],
+        'PATCH api/settings/hotel/{section}' => ['covered_by' => 'never lets one hotel read or change another account\'s settings (spec 039)'],
+        'GET api/settings/account/{section}' => ['covered_by' => 'refuses employees, and the owner of another account'],
+        'PATCH api/settings/account/{section}' => ['covered_by' => 'refuses employees, and the owner of another account'],
+        'POST api/settings/{level}/{section}/logo' => ['covered_by' => 'stores a logo for the hotel the request works in only'],
+        'DELETE api/settings/{level}/{section}/logo' => ['covered_by' => 'stores a logo for the hotel the request works in only'],
     ],
     // 'hotel': runs inside TenantContext::runForHotel (checked by JobTenantIsolationTest).
     // 'cross_hotel': deliberately crosses hotels; the reason says why.
@@ -182,6 +203,10 @@ return [
             'GET api/voucher-templates/fields' => 'The voucher field enum, a fixed list',
             'GET api/user' => 'The caller\'s own user record',
             'GET api/notification-preferences' => 'The notice kinds the caller can receive: a fixed list (spec 037)',
+            'GET api/settings/hotel' => 'The fixed settings sections of one hotel (spec 039)',
+            'GET api/user/sessions' => 'The caller\'s own sign-in tokens, which expire after seven days (spec 039)',
+            'GET api/settings/me' => 'The caller\'s own settings: a fixed shape (spec 039)',
+            'GET api/settings/account' => 'The fixed settings sections of one account (spec 039)',
             'GET api/subscription' => 'The caller\'s account subscription: one record (spec 034)',
             'GET api/credits' => 'The account\'s credit balance: one record and its spendable grants (spec 035)',
             'GET api/credits/usage' => 'Fixed-shape credit usage report: one row per AI action and per hotel (spec 035)',

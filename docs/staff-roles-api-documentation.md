@@ -149,6 +149,12 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `voucher_templates.create` | `POST /api/voucher-templates` (not a default) |
 | `voucher_templates.update` | `PUT /api/voucher-templates/{id}`, `PUT /api/voucher-templates/{id}/layout`, `POST /api/voucher-templates/{id}/image` (not a default) |
 | `voucher_templates.delete` | `DELETE /api/voucher-templates/{id}` (not a default) |
+| `general_settings.view` / `.update` | `GET` / `PATCH /api/settings/hotel/general`, `POST`/`DELETE /api/settings/hotel/general/logo` (*added 2026-12-09*, spec 039; never a default) |
+| `operations_settings.view` / `.update` | `GET` / `PATCH /api/settings/hotel/operations`: housekeeping and maintenance defaults, inspection, guest memories (*2026-12-09*; never a default) |
+| `ai_concierge_settings.view` / `.update` | `GET` / `PATCH /api/settings/hotel/ai_concierge`: persona, working hours, handoff team, daily message cap, proactive messaging (*2026-12-09*; never a default) |
+| `invoice_settings.view` / `.update` | `GET` / `PATCH /api/settings/hotel/invoice`, its logo (*2026-12-09*; never a default) |
+| `voucher_settings.view` / `.update` | `GET` / `PATCH /api/settings/hotel/vouchers` (*2026-12-09*; never a default) |
+| `notification_settings.view` / `.update` | `GET` / `PATCH /api/settings/hotel/notifications` (*2026-12-09*; never a default) |
 
 ### Notices each permission receives (spec 037)
 

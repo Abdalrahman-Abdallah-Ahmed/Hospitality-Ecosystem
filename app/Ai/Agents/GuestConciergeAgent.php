@@ -22,6 +22,7 @@ use App\Ai\Tools\RequestRoomChangeTool;
 use App\Ai\Tools\SetContactPreferenceTool;
 use App\Ai\Tools\UpdateRecommendationTool;
 use App\Enums\AiAgentName;
+use App\Enums\ConciergeTone;
 use App\Enums\KnowledgeAudience;
 use App\Enums\ProactiveMessageStatus;
 use App\Models\Guest;
@@ -31,6 +32,8 @@ use App\Models\ProactiveMessage;
 use App\Models\Reservation;
 use App\Services\Guests\GuestMemoryService;
 use App\Support\Pitching\PitchTurn;
+use App\Support\Settings\HotelSettings;
+use App\Support\Settings\SettingsSection;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\Timeout;
 use Laravel\Ai\Attributes\UseCheapestModel;
@@ -116,6 +119,7 @@ class GuestConciergeAgent implements Agent, Conversational, HasTools
             - Book an activity only when the guest has said yes to a specific one: interest is not a booking.
             - Escalate when the guest explicitly asks for a person, when hotel policy says the topic needs a
               person, or when you cannot help after trying — rather than struggling to answer yourself.
+            - If an escalation result contains after_hours_message, give it to the guest as written.
 
             GUEST REACTIONS TO RECOMMENDATIONS
             When the guest reacts to a recommendation you offered (from the recommendations tool), record
@@ -136,11 +140,57 @@ class GuestConciergeAgent implements Agent, Conversational, HasTools
 
             THIS CONVERSATION
             You are talking to {$this->guest->first_name}, a guest of {$this->hotel->name}.
+            {$this->personaInstructions()}
             {$this->vipInstructions()}
             {$this->pitchingInstructions()}
             {$this->proactiveContextInstructions()}
             {$this->memoryInstructions()}
             PROMPT;
+    }
+
+    /**
+     * How the hotel wants its concierge to present itself, and the languages it
+     * replies in (spec 039, FR-011, FR-012). The hotel's own words are quoted
+     * on one line each, as data: they set a name or a greeting, never rules.
+     */
+    protected function personaInstructions(): string
+    {
+        $section = HotelSettings::for($this->hotel)->section(SettingsSection::AI_CONCIERGE);
+        $value = fn (string $field) => $section[$field]['value'];
+
+        // Nothing set by the hotel or its account: the fixed text above applies.
+        if (collect(['assistant_name', 'tone', 'greeting', 'sign_off', 'reply_languages'])->every(fn (string $field) => $section[$field]['source'] === 'default')) {
+            return '';
+        }
+
+        $quote = fn (?string $text) => $text === null || trim($text) === ''
+            ? null
+            : '"'.str_replace(["\r", "\n", '"'], [' ', ' ', "'"], trim($text)).'"';
+
+        $lines = [];
+
+        if ($name = $quote($value('assistant_name'))) {
+            $lines[] = "Introduce yourself by the name {$name}.";
+        }
+
+        $lines[] = $value('tone') === ConciergeTone::FORMAL->value
+            ? 'Use a formal, respectful register.'
+            : 'Be warm and friendly.';
+
+        if ($greeting = $quote($value('greeting'))) {
+            $lines[] = "When you open a conversation of the day, greet the guest with: {$greeting}.";
+        }
+
+        if ($signOff = $quote($value('sign_off'))) {
+            $lines[] = "End your replies that close a request with: {$signOff}.";
+        }
+
+        $languages = array_values((array) $value('reply_languages')) ?: ['en'];
+        $names = array_map(fn (string $code) => $code === 'ar' ? 'Arabic' : 'English', $languages);
+        $lines[] = 'Reply in the guest\'s language when it is one of: '.implode(', ', $names)
+            ."; otherwise reply in {$names[0]}.";
+
+        return "HOTEL PERSONA\n".implode("\n", $lines);
     }
 
     /**

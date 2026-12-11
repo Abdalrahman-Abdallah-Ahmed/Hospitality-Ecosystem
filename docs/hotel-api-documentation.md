@@ -94,8 +94,6 @@ Successful custom API responses use this structure:
   "whatsapp_number": "201000000001",
   "email": "reservations@grandharbor.test",
   "phone": "+201000000001",
-  "branding": { "primary_color": "#0f172a" },
-  "ai_preferences": { "tone": "friendly", "language": "en" },
   "is_active": true,
   "housekeeping_team_id": "uuid",
   "cleaning_task_category_id": "uuid",
@@ -103,14 +101,6 @@ Successful custom API responses use this structure:
   "maintenance_team_id": "uuid",
   "maintenance_task_category_id": "uuid",
   "inspection_required": false,
-  "proactive_settings": {
-    "enabled": false,
-    "triggers": { "first_morning": true, "mid_stay": true, "upcoming_activity": true, "recommendation_approved": true },
-    "quiet_hours": { "start": "21:00", "end": "09:00" },
-    "daily_cap": 1,
-    "milestone_time": "10:00",
-    "reminder": { "morning_cutoff": "12:00", "evening_before_at": "18:00", "hours_before": 4 }
-  },
   "created_at": "2026-07-25T21:39:10.000000Z",
   "updated_at": "2026-07-25T21:39:10.000000Z",
   "deleted_at": null
@@ -119,9 +109,15 @@ Successful custom API responses use this structure:
 
 Field notes for the UI:
 
+- **Settings moved (spec 039, 2026-12-09).** `branding`, `ai_preferences` and
+  `proactive_settings` are no longer returned here. The hotel's settings are read and changed
+  in [settings-api-documentation.md](settings-api-documentation.md). `currency`, `timezone`,
+  the operational defaults, `inspection_required` and `guest_memories_enabled` are still
+  returned here, but **changed only through the settings sections**. The notes below describe
+  what they mean.
+
 - `id` and `hotel_group_id` are UUID strings, not integers. `hotel_group_id` is the account the hotel belongs to.
 - **There is no `owner_id` or `owner`** (*removed 2026-11-07*). A hotel belongs to its account, and the account has at most one owner: the user whose `group_role` is `owner`.
-- `branding` and `ai_preferences` are JSON object fields, returned as parsed JSON, not strings. The backend places no shape constraints on either — the frontend owns their structure.
 - `email` is only validated as a plain string (max length), not with an email-format rule. Validate format client-side.
 - `currency` is capped at 3 characters, `country_code` at 2 — these are not validated against ISO lists server-side; constrain input client-side (e.g. a currency/country picker).
 - `is_active` defaults to `true` at the database level when omitted on create.
@@ -254,6 +250,13 @@ Send only the fields you want to change — every field is optional on update:
 ```
 
 ### Validation Rules
+
+**Settings are refused here** (spec 039, *2026-12-09*): sending any of `branding`, `currency`,
+`timezone`, `ai_preferences`, `proactive_settings`, `guest_memories_enabled`,
+`inspection_required` or the five operational default ids answers `422`, one error per field
+naming its settings section (for example `"proactive_settings has moved to the AI concierge
+settings."`). Use `PATCH /api/settings/hotel/{section}` instead. The rules described below
+for those fields still apply there.
 
 Same field-level rules as [create](#validation-rules), except every field is optional (`sometimes` instead of `required`), and `slug` uniqueness ignores the hotel's own current row (so re-saving the same slug doesn't trip the unique check).
 

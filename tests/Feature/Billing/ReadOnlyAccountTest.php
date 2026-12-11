@@ -132,3 +132,20 @@ it('still evaluates proactive triggers during a trial', function () {
 
     app()->call([new EvaluateProactiveTriggersJob, 'handle']);
 });
+
+it('keeps a user\'s own security working for a read-only account (spec 039, FR-042)', function () {
+    [$owner, $account] = blAccount();
+    $account->subscription()->update(['state' => SubscriptionState::EXPIRED]);
+    $token = $owner->createToken('api')->plainTextToken;
+    $other = $owner->createToken('other')->plainTextToken;
+    app('auth')->forgetGuards();
+
+    $this->withHeaders([...apiHeaders(), 'Authorization' => "Bearer {$token}"])
+        ->putJson('/api/user/password', ['current_password' => 'password', 'password' => 'N3w-Passw0rd!', 'password_confirmation' => 'N3w-Passw0rd!'])
+        ->assertOk();
+
+    $this->withHeaders([...apiHeaders(), 'Authorization' => "Bearer {$token}"])
+        ->deleteJson('/api/user/sessions')
+        ->assertOk()
+        ->assertJsonPath('body.revoked', 1);
+});

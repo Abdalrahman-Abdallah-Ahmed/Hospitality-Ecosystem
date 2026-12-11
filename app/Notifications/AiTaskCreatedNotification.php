@@ -59,7 +59,7 @@ class AiTaskCreatedNotification extends Notification implements ShouldQueue
         return TaskMail::describe(
             (new MailMessage)
                 ->subject($this->title())
-                ->greeting("Hello {$notifiable->name},")
+                ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
                 ->line("The AI assistant created a new task at {$this->task->hotel->name}."),
             $this->task,
         );

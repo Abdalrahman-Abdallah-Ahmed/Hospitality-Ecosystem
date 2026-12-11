@@ -2,8 +2,8 @@
 
 namespace App\Notifications\Concerns;
 
-use App\Models\Hotel;
 use App\Services\Notifications\NotificationRecipients;
+use App\Support\Settings\HotelSettings;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -47,7 +47,7 @@ trait RoutedByKind
     /** The name of the notice's hotel, deleted or not, for its text. */
     protected function hotelName(): ?string
     {
-        return ($id = $this->hotelId()) ? Hotel::withTrashed()->find($id)?->name : null;
+        return $this->noticeHotel()?->name;
     }
 
     public function shouldSend(object $notifiable, string $channel): bool
@@ -55,8 +55,18 @@ trait RoutedByKind
         return $this->routedShouldSend($notifiable);
     }
 
+    /**
+     * The recipient still reaches the hotel and holds the permission (FR-003),
+     * and the hotel still uses this kind of notice (spec 039, FR-028).
+     */
     public function routedShouldSend(object $notifiable): bool
     {
+        $hotel = $this->noticeHotel();
+
+        if ($hotel && ! HotelSettings::for($hotel)->kindEnabled($this->kind())) {
+            return false;
+        }
+
         return app(NotificationRecipients::class)->stillEligible($notifiable, $this->kind(), $this->hotelId());
     }
 
@@ -81,7 +91,7 @@ trait RoutedByKind
     {
         return (new MailMessage)
             ->subject($this->title())
-            ->greeting("Hello {$notifiable->name},")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line($this->body());
     }
 }

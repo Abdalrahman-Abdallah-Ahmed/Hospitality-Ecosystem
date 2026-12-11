@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Enums\VoucherEmailStatus;
 use App\Http\Controllers\Reservations\ReservationVoucherController;
 use App\Jobs\SendReservationVoucherEmailJob;
+use App\Listeners\ReservationVoucherAutoSend;
 use App\Mail\ReservationVoucherMail;
 use App\Models\EventLog;
 use App\Models\Guest;
@@ -12,6 +13,7 @@ use App\Models\Reservation;
 use App\Models\VoucherEmailRequest;
 use App\Models\VoucherTemplate;
 use App\Notifications\VoucherEmailFailedNotification;
+use App\Services\Vouchers\VoucherEmailRequests;
 use App\Services\Vouchers\VoucherMailSender;
 use App\Services\Vouchers\VoucherTemplateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -395,9 +397,16 @@ it('sends through Resend with a fixed idempotency key, reused after a crash', fu
 
 // --- Only staff can send (FR-031) -------------------------------------------
 
-arch('only the staff endpoint dispatches the voucher email job')
+// Spec 039 (FR-051) adds one sender: the hotel's own automatic email on
+// confirmation. Both go through VoucherEmailRequests; nothing else, and no AI
+// tool, can queue a voucher email.
+arch('only the voucher email request service dispatches the voucher email job')
     ->expect(SendReservationVoucherEmailJob::class)
-    ->toOnlyBeUsedIn([ReservationVoucherController::class]);
+    ->toOnlyBeUsedIn([VoucherEmailRequests::class]);
+
+arch('only the staff endpoint and the confirmation listener request a voucher email')
+    ->expect(VoucherEmailRequests::class)
+    ->toOnlyBeUsedIn([ReservationVoucherController::class, ReservationVoucherAutoSend::class]);
 
 arch('the voucher mail is only built by the job and sent by the sender')
     ->expect(ReservationVoucherMail::class)

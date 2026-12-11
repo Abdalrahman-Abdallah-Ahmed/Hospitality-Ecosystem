@@ -4,12 +4,15 @@ namespace App\Providers;
 
 use App\Contracts\Billing\PaymentGateway;
 use App\Listeners\RecordAiUsage;
+use App\Listeners\RecordTokenIp;
+use App\Listeners\ReservationVoucherAutoSend;
 use App\Models\Hotel;
 use App\Models\HotelPolicy;
 use App\Models\KnowledgeBaseArticle;
 use App\Models\PitchDecision;
 use App\Models\ProactiveMessage;
 use App\Models\RecommendationOutcome;
+use App\Models\Reservation;
 use App\Models\WhatsAppDevice;
 use App\Observers\HotelCreditObserver;
 use App\Observers\HotelPolicyObserver;
@@ -18,9 +21,11 @@ use App\Observers\PitchDecisionObserver;
 use App\Observers\ProactiveMessageObserver;
 use App\Observers\RecommendationOutcomeObserver;
 use App\Policies\ConversationPolicy;
+use App\Policies\SettingsPolicy;
 use App\Services\Billing\Gateway\PaymentGateways;
 use App\Support\Audit\EventLogger;
 use App\Support\Observability\TagsSentryScope;
+use App\Support\Settings\SettingsSection;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -36,6 +41,7 @@ use Laravel\Ai\Events\GeneratingEmbeddings;
 use Laravel\Ai\Events\PromptingAgent;
 use Laravel\Ai\Events\Reranked;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Sanctum\Events\TokenAuthenticated;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Resend;
@@ -86,6 +92,8 @@ class AppServiceProvider extends ServiceProvider
         // The conversation model is the laravel/ai package's, so policy
         // discovery cannot find ours by name (SPEC-082).
         Gate::policy(Conversation::class, ConversationPolicy::class);
+        // A settings section is an enum, not a model (spec 039).
+        Gate::policy(SettingsSection::class, SettingsPolicy::class);
 
         // Lets the AI action recorder tell a write that changed something
         // from one that changed nothing (SPEC-083). A no-op unless a capture
@@ -170,6 +178,12 @@ class AppServiceProvider extends ServiceProvider
      */
     private function recordAiCost(): void
     {
+        // The IP a session was last used from (spec 039).
+        Event::listen(TokenAuthenticated::class, RecordTokenIp::class);
+
+        // The hotel's automatic voucher email on confirmation (spec 039).
+        Reservation::saved(fn (Reservation $reservation) => app(ReservationVoucherAutoSend::class)->handle($reservation));
+
         Event::listen(PromptingAgent::class, [RecordAiUsage::class, 'promptingAgent']);
         Event::listen(AgentPrompted::class, [RecordAiUsage::class, 'agentPrompted']);
         Event::listen(AgentFailedOver::class, [RecordAiUsage::class, 'agentFailedOver']);

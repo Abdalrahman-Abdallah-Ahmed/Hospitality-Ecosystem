@@ -24,8 +24,7 @@ class HotelFactory extends Factory
             'whatsapp_number' => $this->faker->numerify('##########'),
             'email' => $this->faker->unique()->companyEmail(),
             'phone' => $this->faker->phoneNumber(),
-            'branding' => [],
-            'ai_preferences' => [],
+            'settings' => [],
             'is_active' => true,
         ];
     }

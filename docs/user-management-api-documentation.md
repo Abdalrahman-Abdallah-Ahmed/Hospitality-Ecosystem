@@ -148,6 +148,7 @@ Field notes for the UI:
 - `hotel_group_id` and `group_role` describe account (hotel group) membership. `group_role` is `owner` or `null`, and an account has at most one owner, who reaches all its hotels. Neither is written through this endpoint — see [Create](#2-create-a-user). A super admin sets them through the [super admin user endpoints](superadmin-accounts-api-documentation.md#users).
 - `hotel`, `team` and `staff_role` are eager-loaded on every response from this controller (`show`, `store`, `update`, and each row in `index`), and on `GET /api/user`. Any of them can be `null` if the matching id is unset.
 - `staff_role_id` / `staff_role` are the employee's [staff role](/D:/Hospitality%20Ecosystem/docs/staff-roles-api-documentation.md), `null` when none is assigned. Always `null` for admins.
+- `locale_choice` (*added 2026-12-09*, spec 039) is the language the user chose for their notices (`en`, `ar` or `null`). `locale` is the one in effect (their choice, else their home hotel's default) and is returned where `permissions` is. Users change theirs through `PATCH /api/settings/me`, never through this endpoint.
 - `permissions` is the user's **effective** permission list: every permission for an admin (and for a super admin, whose list is reported but used nowhere), the role's list for an employee with a role, and the defaults for an employee without one. Use it to show or hide UI.
 - `hotel` is the full hotel object (`HotelResource`), not a trimmed summary. Its nested `hotel_group` isn't loaded, so that key is absent. With `X-Hotel-Id`, `hotel` is the chosen hotel while `hotel_id` stays the user's home hotel. `team` is `TeamResource` without its `hotel`, `members`, or `task_categories`.
 - Users are **not** soft-deleted — `DELETE` permanently removes the row (see [Delete a User](#5-delete-a-user)).
@@ -420,6 +421,23 @@ HTTP `200 OK`:
 ### Error: Not Found / Wrong Hotel
 
 Same as [update](#4-update-a-user): `404` if the id doesn't exist, `403` if it belongs to a different hotel.
+
+## 6. Reset a User's Two-Factor Login
+
+*Added 2026-12-09, spec 039.* For a user who lost their authenticator app and recovery codes.
+
+```
+DELETE /api/users/{id}/two-factor
+```
+
+- Allowed to whoever may [update](#4-update-a-user) the user: an admin for employees, the account owner alone for admins (`403` otherwise).
+- Refused during a support session.
+- Refused (`403`) for the caller's own account: they turn their own off with `DELETE /api/user/two-factor` and their password.
+- The user's two-factor login is turned off, the reset is recorded as `user.two_factor_reset`, and the user is told (`account.two_factor_reset`, inbox and email).
+- When the owner requires two-factor for admins and the user is one, their open sessions become enrol-only at once.
+- They set it up again from their security settings ([settings-api-documentation.md](settings-api-documentation.md#security)).
+
+`200 OK` with `{ "message": "Two-factor login was reset.", "code": 200, "body": null }`.
 
 ## Validation Errors
 

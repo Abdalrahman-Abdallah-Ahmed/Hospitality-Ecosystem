@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Enums\UserRole;
+use App\Http\Resources\HotelGroupResource;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\StaffRole;
@@ -51,7 +52,7 @@ it('lists only the hotels an admin can reach', function () {
         ->assertOk();
 
     expect(collect($response->json('body.data'))->pluck('id')->all())->toBe([$own->id])
-        ->and($response->json('body.data.0'))->toHaveKey('branding');
+        ->and($response->json('body.data.0'))->toHaveKey('housekeeping_team_id');
 });
 
 it('lists an empty page for an admin with no hotels', function () {
@@ -233,6 +234,29 @@ it('ignores owner and account on a tenant hotel update', function () {
     expect($fresh->hotel_group_id)->toBe($account);
 });
 
+it('never writes settings sent on a tenant hotel update', function () {
+    $admin = User::factory()->role(UserRole::ADMIN)->create();
+    $hotel = hotelFor($admin);
+    $before = $hotel->fresh()->settings;
+
+    $this->withHeaders(hotelApiHeaders())->actingAs($admin, 'sanctum')
+        ->putJson("/api/hotel/{$hotel->id}", [
+            'name' => 'Renamed',
+            'settings' => ['general' => ['branding' => ['logo_path' => 'settings/hotel/other/x.png']]],
+        ])
+        ->assertOk();
+
+    expect($hotel->fresh()->settings)->toBe($before);
+});
+
+it('leaves the account settings out of the account record', function () {
+    $admin = User::factory()->role(UserRole::ADMIN)->create();
+    $group = hotelFor($admin)->hotelGroup;
+    $group->forceFill(['settings' => ['credit_budget' => ['hotel_limits' => ['x' => 1]]]])->save();
+
+    expect(HotelGroupResource::make($group)->resolve())->not->toHaveKey('settings');
+});
+
 it('refuses a slug a soft-deleted hotel holds, without a server error', function () {
     $admin = User::factory()->role(UserRole::ADMIN)->create();
     $hotel = hotelFor($admin);
@@ -244,4 +268,42 @@ it('refuses a slug a soft-deleted hotel holds, without a server error', function
         ->assertJsonValidationErrors(['slug']);
 
     expect($hotel->fresh()->slug)->not->toBe('gone');
+});
+
+// Spec 039: the settings moved to /api/settings (FR-007, quickstart Q7).
+
+it('refuses each moved setting on the hotel record, naming its section', function (string $field, mixed $value, string $section) {
+    $admin = User::factory()->role(UserRole::ADMIN)->create();
+    $hotel = hotelFor($admin);
+
+    $this->withHeaders(hotelApiHeaders())->actingAs($admin, 'sanctum')
+        ->putJson("/api/hotel/{$hotel->id}", [$field => $value, 'name' => 'Renamed'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors([$field])
+        ->assertJsonPath("errors.{$field}.0", __('settings.errors.moved_field', ['field' => $field, 'section' => __("settings.sections.{$section}.label")]));
+
+    expect($hotel->fresh()->name)->toBe('Grand Harbor Hotel');
+})->with([
+    ['branding', ['primary_color' => '#000000'], 'general'],
+    ['currency', 'EUR', 'general'],
+    ['timezone', 'Europe/Paris', 'general'],
+    ['ai_preferences', ['tone' => 'warm'], 'ai_concierge'],
+    ['proactive_settings', ['enabled' => true], 'ai_concierge'],
+    ['guest_memories_enabled', false, 'operations'],
+    ['inspection_required', true, 'operations'],
+    ['housekeeping_team_id', null, 'operations'],
+    ['cleaning_task_category_id', null, 'operations'],
+    ['inspection_task_category_id', null, 'operations'],
+    ['maintenance_team_id', null, 'operations'],
+    ['maintenance_task_category_id', null, 'operations'],
+]);
+
+it('no longer returns the moved settings on the hotel record', function () {
+    $admin = User::factory()->role(UserRole::ADMIN)->create();
+    $hotel = hotelFor($admin);
+
+    $body = $this->withHeaders(hotelApiHeaders())->actingAs($admin, 'sanctum')
+        ->getJson("/api/hotel/{$hotel->id}")->assertOk()->json('body');
+
+    expect(array_intersect_key($body, array_flip(['branding', 'ai_preferences', 'proactive_settings'])))->toBe([]);
 });

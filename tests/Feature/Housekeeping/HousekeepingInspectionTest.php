@@ -21,7 +21,7 @@ beforeEach(function () {
 
 function turnInspectionOn($test, $hotel): void
 {
-    hkPut($test, adminOfHotel($hotel), "/api/hotel/{$hotel->id}", ['inspection_required' => true])->assertOk();
+    hkPatch($test, adminOfHotel($hotel), '/api/settings/hotel/operations', ['values' => ['inspection_required' => true]])->assertOk();
 }
 
 function inspectionTaskFor($room): ?Task
@@ -103,7 +103,7 @@ it('keeps open inspections working after inspection is turned off', function () 
     hkSetTaskStatus($this, adminOfHotel($hotel), $cleaning, 'completed')->assertOk();
     $inspection = inspectionTaskFor($room);
 
-    hkPut($this, adminOfHotel($hotel), "/api/hotel/{$hotel->id}", ['inspection_required' => false])->assertOk();
+    hkPatch($this, adminOfHotel($hotel), '/api/settings/hotel/operations', ['values' => ['inspection_required' => false]])->assertOk();
 
     fdPost($this, adminOfHotel($hotel), "/api/task/{$inspection->id}/inspection", ['result' => 'pass'])->assertOk();
     expect($room->fresh()->housekeeping_status)->toBe(HousekeepingStatusesEnum::INSPECTED);

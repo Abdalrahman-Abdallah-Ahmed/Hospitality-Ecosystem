@@ -36,6 +36,14 @@ class UserResource extends JsonResource
                 $this->resource->relationLoaded('staffRole'),
                 fn () => array_map(fn (Permission $permission) => $permission->value, $this->permissions()),
             ),
+            // The language of the user's notices (spec 039): their own choice,
+            // and the one in effect. Only where permissions are, so a listing
+            // never looks up a home hotel per user.
+            'locale_choice' => $this->locale,
+            'locale' => $this->when(
+                $this->resource->relationLoaded('staffRole'),
+                fn () => $this->resource->preferredLocale(),
+            ),
             'team' => TeamResource::make($this->whenLoaded('team')),
             'hotel' => HotelResource::make($this->whenLoaded('hotel')),
             'created_at' => $this->created_at,

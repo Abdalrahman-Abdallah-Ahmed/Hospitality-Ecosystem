@@ -21,6 +21,7 @@
         "laravel/tinker": "^3.0",
         "maatwebsite/excel": "^3.1",
         "mpdf/mpdf": "^8.2",
+        "pragmarx/google2fa": "^9.1",
         "resend/resend-php": "^1.15",
         "sentry/sentry-laravel": "^4.29",
         "smalot/pdfparser": "^2.12"

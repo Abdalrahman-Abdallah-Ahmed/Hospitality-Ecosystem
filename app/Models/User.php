@@ -9,10 +9,13 @@ use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
 use App\Services\Metering\MeteringService;
+use App\Services\Notifications\NotificationChannels;
 use App\Support\Impersonation\CurrentImpersonation;
+use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
 use Database\Factories\UserFactory;
 use DateTimeInterface;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,8 +29,8 @@ use Laravel\Sanctum\HasApiTokens;
 use Laravel\Sanctum\NewAccessToken;
 
 #[Fillable(['name', 'email', 'password', 'role', 'phone_number', 'team_id', 'hotel_id', 'hotel_group_id', 'group_role', 'staff_role_id'])]
-#[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
+class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
     use Filterable, HasApiTokens, HasFactory, HasUuids, Notifiable {
@@ -50,6 +53,10 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => UserRole::class,
             'group_role' => GroupRole::class,
+            // Spec 039: written by App\Services\Auth\TwoFactor only, never fillable.
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -230,20 +237,69 @@ class User extends Authenticatable
     /**
      * Whether this user gets a notice kind by email (spec 037, FR-014 –
      * FR-016): never for a kind with no mail channel, always for a mandatory
-     * one, otherwise their own choice or the kind's default. Reads the loaded
+     * one, otherwise their own choice or the default: the hotel's when one is
+     * given, as delivery applies it, else the platform's. Reads the loaded
      * relation, so a fan-out does not query once per user.
      */
-    public function wantsEmail(NotificationKind $kind): bool
+    public function wantsEmail(NotificationKind $kind, ?Hotel $hotel = null): bool
     {
-        if (! $kind->hasMail()) {
-            return false;
+        return app(NotificationChannels::class)->email($this, $kind, $hotel);
+    }
+
+    /**
+     * The user's quiet hours as "H:i" times, or null when none are set
+     * (spec 039, FR-031).
+     *
+     * @return array{start: string, end: string}|null
+     */
+    public function quietHours(): ?array
+    {
+        if (! $this->quiet_hours_start || ! $this->quiet_hours_end) {
+            return null;
         }
 
-        if ($kind->mandatory()) {
-            return true;
+        return [
+            'start' => substr((string) $this->quiet_hours_start, 0, 5),
+            'end' => substr((string) $this->quiet_hours_end, 0, 5),
+        ];
+    }
+
+    /**
+     * Ends every sign-in of the user except the one this request came with,
+     * and never a support session (spec 039). Returns how many ended.
+     */
+    public function revokeOtherSessions(): int
+    {
+        return $this->tokens()
+            ->whereNull('impersonator_id')
+            ->when(currentTokenId($this), fn ($query, int $current) => $query->whereKeyNot($current))
+            ->delete();
+    }
+
+    /** Two-factor login is on: enrolled and confirmed (spec 039). */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null;
+    }
+
+    public function devices(): HasMany
+    {
+        return $this->hasMany(UserDevice::class);
+    }
+
+    /**
+     * The language of this user's staff notices (spec 039, FR-052): their own
+     * choice, else their home hotel's default, else the platform's.
+     */
+    public function preferredLocale(): string
+    {
+        if ($this->locale) {
+            return $this->locale;
         }
 
-        return $this->notificationPreferences->firstWhere('kind', $kind)?->email ?? $kind->emailByDefault();
+        $home = $this->hotel_id ? Hotel::withTrashed()->find($this->hotel_id) : null;
+
+        return $home ? (string) HotelSettings::for($home)->get('general.language') : (string) config('app.locale');
     }
 
     /**

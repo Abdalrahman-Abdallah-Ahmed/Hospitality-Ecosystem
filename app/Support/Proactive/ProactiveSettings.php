@@ -3,12 +3,13 @@
 namespace App\Support\Proactive;
 
 use App\Enums\ProactiveTrigger;
+use App\Support\TimeWindow;
 use Carbon\CarbonInterface;
 
 /**
- * A hotel's proactive messaging settings (SPEC-073, R15), stored in
- * hotels.proactive_settings. Every value the hotel never set takes its
- * default, and the default is off.
+ * A hotel's proactive messaging settings (SPEC-073, R15), the AI concierge
+ * settings' `proactive` field (spec 039): the hotel's values over the
+ * account's. Every value neither set takes its default, and the default is off.
  *
  * Times are hotel-local "H:i" strings.
  */
@@ -166,15 +167,7 @@ final class ProactiveSettings
      */
     public function inQuietHours(CarbonInterface $local): bool
     {
-        $now = $local->format('H:i');
-
-        if ($this->quietStart === $this->quietEnd) {
-            return false;
-        }
-
-        return $this->quietStart < $this->quietEnd
-            ? $now >= $this->quietStart && $now < $this->quietEnd
-            : $now >= $this->quietStart || $now < $this->quietEnd;
+        return TimeWindow::contains($this->quietStart, $this->quietEnd, $local->format('H:i'));
     }
 
     /**

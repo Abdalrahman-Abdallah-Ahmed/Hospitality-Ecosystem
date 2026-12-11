@@ -24,6 +24,9 @@ enum Permission: string
     case ACTIVITY_CATEGORIES_UPDATE = 'activity_categories.update';
     case ACTIVITY_CATEGORIES_DELETE = 'activity_categories.delete';
 
+    case AI_CONCIERGE_SETTINGS_VIEW = 'ai_concierge_settings.view';
+    case AI_CONCIERGE_SETTINGS_UPDATE = 'ai_concierge_settings.update';
+
     case AI_INSIGHTS_VIEW = 'ai_insights.view';
     case AI_INSIGHTS_GENERATE = 'ai_insights.generate';
 
@@ -39,6 +42,9 @@ enum Permission: string
     case CONVERSATIONS_VIEW = 'conversations.view';
 
     case DASHBOARD_VIEW = 'dashboard.view';
+
+    case GENERAL_SETTINGS_VIEW = 'general_settings.view';
+    case GENERAL_SETTINGS_UPDATE = 'general_settings.update';
 
     case GUESTS_VIEW = 'guests.view';
     case GUESTS_CREATE = 'guests.create';
@@ -58,6 +64,9 @@ enum Permission: string
     case HOTEL_POLICIES_UPDATE = 'hotel_policies.update';
     case HOTEL_POLICIES_DELETE = 'hotel_policies.delete';
 
+    case INVOICE_SETTINGS_VIEW = 'invoice_settings.view';
+    case INVOICE_SETTINGS_UPDATE = 'invoice_settings.update';
+
     case KNOWLEDGE_DOCUMENTS_VIEW = 'knowledge_documents.view';
     case KNOWLEDGE_DOCUMENTS_CREATE = 'knowledge_documents.create';
     case KNOWLEDGE_DOCUMENTS_UPDATE = 'knowledge_documents.update';
@@ -68,6 +77,12 @@ enum Permission: string
     case KNOWLEDGE_BASE_ARTICLES_CREATE = 'knowledge_base_articles.create';
     case KNOWLEDGE_BASE_ARTICLES_UPDATE = 'knowledge_base_articles.update';
     case KNOWLEDGE_BASE_ARTICLES_DELETE = 'knowledge_base_articles.delete';
+
+    case NOTIFICATION_SETTINGS_VIEW = 'notification_settings.view';
+    case NOTIFICATION_SETTINGS_UPDATE = 'notification_settings.update';
+
+    case OPERATIONS_SETTINGS_VIEW = 'operations_settings.view';
+    case OPERATIONS_SETTINGS_UPDATE = 'operations_settings.update';
 
     case RECOMMENDATIONS_VIEW = 'recommendations.view';
     case RECOMMENDATIONS_UPDATE = 'recommendations.update';
@@ -124,6 +139,9 @@ enum Permission: string
     case TRANSACTIONS_IMPORT = 'transactions.import';
     case TRANSACTIONS_REVERSE = 'transactions.reverse';
 
+    case VOUCHER_SETTINGS_VIEW = 'voucher_settings.view';
+    case VOUCHER_SETTINGS_UPDATE = 'voucher_settings.update';
+
     case VOUCHER_TEMPLATES_VIEW = 'voucher_templates.view';
     case VOUCHER_TEMPLATES_CREATE = 'voucher_templates.create';
     case VOUCHER_TEMPLATES_UPDATE = 'voucher_templates.update';
@@ -167,6 +185,9 @@ enum Permission: string
      *   never defaults: both are protected guest data, which regular staff must
      *   not receive automatically (constitution, Conversations and Guest
      *   Memories).
+     * - Settings sections are never defaults: they change how the hotel runs
+     *   and what the AI tells guests, so a hotel grants them on purpose
+     *   (spec 039).
      * - Exporting reservations, activities, bookings or guests is never a
      *   default, not even with the matching view permission: an export takes
      *   guest data out of the system in bulk (spec 021).

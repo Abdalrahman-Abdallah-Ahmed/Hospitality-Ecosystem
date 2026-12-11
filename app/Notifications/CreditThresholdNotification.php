@@ -9,6 +9,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * An account has used 80 % of its period's AI credits, or has none left
@@ -38,7 +39,7 @@ class CreditThresholdNotification extends Notification implements ShouldQueue
     {
         return (new MailMessage)
             ->subject($this->title())
-            ->greeting("Hello, {$notifiable->name}.")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line($this->body());
     }
 
@@ -61,13 +62,22 @@ class CreditThresholdNotification extends Notification implements ShouldQueue
         return 'credits.threshold';
     }
 
+    // 80 and 100 keep their own texts; any other level the owner chose uses
+    // the general one (spec 039).
     private function title(): string
     {
-        return __("billing.credits_threshold_{$this->threshold}_title");
+        return $this->text('title');
     }
 
     private function body(): string
     {
-        return __("billing.credits_threshold_{$this->threshold}_body");
+        return $this->text('body');
+    }
+
+    private function text(string $part): string
+    {
+        $own = "billing.credits_threshold_{$this->threshold}_{$part}";
+
+        return Lang::has($own) ? __($own) : __("billing.credits_threshold_{$part}", ['percent' => $this->threshold]);
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Stay;
 use App\Models\Task;
+use App\Services\Concierge\StaffHours;
 use App\Support\Audit\EventLogger;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +75,8 @@ class GuestRequestService
                     'reservation_id' => ($reservation?->isActive() ? $reservation : Reservation::activeFor($hotel, $guest))?->id,
                     'title' => $title,
                     'description' => $reason,
+                    // The hotel's handoff team, when it set one (spec 039).
+                    'assigned_to_team_id' => app(StaffHours::class)->handoffTeamId($hotel),
                     'created_by' => CreatedBy::AI,
                     'status' => TaskStatus::PENDING,
                     'priority' => Priority::HIGH,

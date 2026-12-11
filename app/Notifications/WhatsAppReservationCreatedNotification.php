@@ -62,7 +62,7 @@ class WhatsAppReservationCreatedNotification extends Notification implements Sho
 
         $mail = (new MailMessage)
             ->subject("New WhatsApp reservation {$reservation->reservation_id}")
-            ->greeting("Hello {$notifiable->name},")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line("A reservation was created through WhatsApp at {$this->hotelName()}.")
             ->line("**Reservation:** {$reservation->reservation_id}")
             ->line('**Guest:** '.trim("{$guest->first_name} {$guest->last_name} ({$guest->phone_number})"))

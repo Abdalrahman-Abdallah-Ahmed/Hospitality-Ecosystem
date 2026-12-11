@@ -64,7 +64,7 @@ class HousekeepingRoutingNotification extends Notification implements ShouldQueu
 
         return (new MailMessage)
             ->subject("Unassigned task at {$this->hotel->name}: {$this->task->title}")
-            ->greeting("Hello {$notifiable->name},")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line("An automatic task \"{$this->task->title}\" {$problem}, so nobody was told about it.")
             ->line('Check the housekeeping and maintenance teams in the hotel settings, and add staff to those teams.');
     }

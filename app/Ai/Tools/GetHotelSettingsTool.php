@@ -6,6 +6,8 @@ use App\Ai\Tools\Contracts\ReadsData;
 use App\Models\Hotel;
 use App\Models\TaskCategory;
 use App\Models\Team;
+use App\Support\Settings\HotelSettings;
+use App\Support\Settings\SettingsSection;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -52,7 +54,11 @@ class GetHotelSettingsTool implements ReadsData, Tool
             'inspection_task_category' => $this->categoryName($hotel->inspection_task_category_id),
             'maintenance_team' => $this->teamName($hotel->maintenance_team_id),
             'maintenance_task_category' => $this->categoryName($hotel->maintenance_task_category_id),
-            'ai_preferences' => $this->withoutSecrets((array) ($hotel->ai_preferences ?? [])),
+            // The AI concierge settings as they apply to this hotel (spec 039).
+            'ai_concierge' => $this->withoutSecrets(array_map(
+                fn (array $field) => $field['value'],
+                HotelSettings::for($hotel)->section(SettingsSection::AI_CONCIERGE),
+            )),
         ], JSON_UNESCAPED_UNICODE);
     }
 

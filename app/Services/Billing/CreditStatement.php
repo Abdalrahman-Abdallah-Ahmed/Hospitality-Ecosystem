@@ -125,10 +125,13 @@ class CreditStatement
     /** When the current period started: its plan or trial grant, else the account's first credit. */
     public function periodStart(string $accountId): CarbonInterface
     {
+        if ($started = CreditBalance::query()->find($accountId)?->period_started_at) {
+            return $started;
+        }
+
         $first = CreditEntry::query()->where('hotel_group_id', $accountId)->min('occurred_at');
 
-        return CreditBalance::query()->find($accountId)?->period_started_at
-            ?? ($first !== null ? Carbon::parse($first) : now());
+        return $first !== null ? Carbon::parse($first) : now();
     }
 
     /** @return array<string, mixed>|null */
