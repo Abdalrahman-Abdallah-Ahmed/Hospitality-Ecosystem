@@ -56,6 +56,8 @@ class EvaluateProactiveTriggersJob implements ShouldQueue
             // A read-only account sends no proactive messages (spec 034, FR-015).
             ->whereNotIn('hotel_group_id', Subscription::query()->readOnly()->select('hotel_group_id'))
             ->when($this->hotelId, fn ($query) => $query->whereKey($this->hotelId))
+            // Settings inherit from the account (spec 039): one query, not one per hotel.
+            ->with('hotelGroup')
             ->get()
             ->filter(fn (Hotel $hotel) => $hotel->proactiveSettings()->enabled);
 

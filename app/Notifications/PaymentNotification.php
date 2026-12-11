@@ -42,7 +42,7 @@ class PaymentNotification extends Notification implements ShouldQueue
     {
         return (new MailMessage)
             ->subject(__("billing.payment_{$this->kind}_notice_title"))
-            ->greeting("Hello, {$notifiable->name}.")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line(__("billing.payment_{$this->kind}_notice_body"));
     }
 

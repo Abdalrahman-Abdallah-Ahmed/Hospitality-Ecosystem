@@ -183,14 +183,18 @@ it('shows staff, roles and effective permissions without a single secret', funct
         ->and($raw)->not->toContain('token');
 });
 
-it('shows only allow-listed hotel settings, dropping anything that looks like a secret', function () {
+it('shows only allow-listed hotel settings, never a stored value outside the catalogue', function () {
     $s = aatSeed();
-    $s['hotel']->update(['ai_preferences' => ['tone' => 'warm', 'api_key' => 'sk-live-123', 'nested' => ['webhook_secret' => 'x', 'emoji' => false]]]);
+    // Spec 039: only catalogue fields are read; a stray stored key never reaches the AI.
+    $s['hotel']->forceFill(['settings' => ['ai_concierge' => [
+        'proactive' => ['enabled' => true],
+        'api_key' => 'sk-live-123',
+    ]]])->save();
 
     $settings = aatCall(aatTool($s['admin'], 'GetHotelSettingsTool'), []);
 
-    expect($settings)->toHaveKeys(['name', 'timezone', 'currency', 'inspection_required', 'housekeeping_team'])
-        ->and($settings['ai_preferences'])->toBe(['tone' => 'warm', 'nested' => ['emoji' => false]])
+    expect($settings)->toHaveKeys(['name', 'timezone', 'currency', 'inspection_required', 'housekeeping_team', 'ai_concierge'])
+        ->and($settings['ai_concierge']['proactive']['enabled'])->toBeTrue()
         ->and(json_encode($settings))->not->toContain('sk-live-123');
 });
 

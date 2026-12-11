@@ -1377,10 +1377,14 @@ function rapGuestSays(PitchTurn $turn, Reservation $reservation, string $action)
  */
 function rapProactiveOn(Hotel $hotel, array $settings = []): Hotel
 {
-    $hotel->forceFill(['proactive_settings' => ProactiveSettings::merge(
+    // Spec 039: the hotel's own proactive values, in its settings JSON,
+    // replacing whatever it had (the defaults with these changes).
+    $stored = (array) ($hotel->settings ?? []);
+    $stored['ai_concierge']['proactive'] = ProactiveSettings::merge(
         ProactiveSettings::defaults(),
         ['enabled' => true, ...$settings],
-    )])->save();
+    );
+    $hotel->forceFill(['settings' => $stored])->save();
 
     return $hotel->fresh();
 }

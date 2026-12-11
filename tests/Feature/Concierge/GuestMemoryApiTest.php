@@ -110,9 +110,9 @@ it('lets an admin switch memories off for the hotel, audited, and keeps the pane
     cmaMemory($guest);
     $admin = cmaAdmin($hotel);
 
-    cmaRequest($this, $admin, 'PUT', "/api/hotel/{$hotel->id}", ['guest_memories_enabled' => false])
+    cmaRequest($this, $admin, 'PATCH', '/api/settings/hotel/operations', ['values' => ['guest_memories_enabled' => false]])
         ->assertOk()
-        ->assertJsonPath('body.guest_memories_enabled', false);
+        ->assertJsonPath('body.guest_memories_enabled.value', false);
 
     $event = EventLog::query()->where('event_type', 'hotel.guest_memories_toggled')->sole();
 
@@ -120,12 +120,16 @@ it('lets an admin switch memories off for the hotel, audited, and keeps the pane
         ->and(cmaRequest($this, $admin, 'GET', "/api/guest/{$guest->id}/memories")->assertOk()->json('body.guest_memories_enabled'))->toBeFalse();
 });
 
-it('keeps the switch from employees, whatever their role grants', function () {
+it('keeps the switch from employees whose role does not grant the Operations settings (spec 039)', function () {
     $hotel = cmaHotel();
+    $uri = '/api/settings/hotel/operations';
+    $without = array_values(array_filter(Permission::cases(), fn (Permission $p) => $p !== Permission::OPERATIONS_SETTINGS_UPDATE));
 
-    cmaRequest($this, cmaEmployee($hotel, Permission::cases()), 'PUT', "/api/hotel/{$hotel->id}", ['guest_memories_enabled' => false])->assertForbidden();
-
+    cmaRequest($this, cmaEmployee($hotel, $without), 'PATCH', $uri, ['values' => ['guest_memories_enabled' => false]])->assertForbidden();
     expect($hotel->fresh()->guest_memories_enabled)->toBeTrue();
+
+    cmaRequest($this, cmaEmployee($hotel, [Permission::OPERATIONS_SETTINGS_UPDATE]), 'PATCH', $uri, ['values' => ['guest_memories_enabled' => false]])->assertOk();
+    expect($hotel->fresh()->guest_memories_enabled)->toBeFalse();
 });
 
 it('lets employees see or delete memories only when their role grants it', function () {

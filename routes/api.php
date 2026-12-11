@@ -9,8 +9,11 @@ use App\Http\Controllers\AiPlatform\AiActivityController;
 use App\Http\Controllers\AiPlatform\AiAdvisorController;
 use App\Http\Controllers\AiPlatform\AiInsightsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterUserController;
+use App\Http\Controllers\Auth\SessionController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\Billing\CreditController;
 use App\Http\Controllers\Billing\CreditEntryController;
 use App\Http\Controllers\Billing\GatewayWebhookController;
@@ -25,15 +28,19 @@ use App\Http\Controllers\Concierge\GuestContactPreferenceController;
 use App\Http\Controllers\Concierge\GuestController;
 use App\Http\Controllers\Concierge\GuestMemoryController;
 use App\Http\Controllers\Concierge\WhatsAppController;
+use App\Http\Controllers\Core\AccountSettingsController;
 use App\Http\Controllers\Core\DashboardController;
 use App\Http\Controllers\Core\HealthController;
 use App\Http\Controllers\Core\HistoryController;
 use App\Http\Controllers\Core\HotelController;
 use App\Http\Controllers\Core\HotelPolicyController;
+use App\Http\Controllers\Core\HotelSettingsController;
 use App\Http\Controllers\Core\HotelSetupController;
 use App\Http\Controllers\Core\NotificationController;
 use App\Http\Controllers\Core\NotificationPreferenceController;
 use App\Http\Controllers\Core\PermissionController;
+use App\Http\Controllers\Core\PersonalSettingsController;
+use App\Http\Controllers\Core\SettingsLogoController;
 use App\Http\Controllers\Core\StaffRoleController;
 use App\Http\Controllers\Core\UserController;
 use App\Http\Controllers\Finance\TransactionController;
@@ -81,6 +88,8 @@ Route::get('/health', HealthController::class)->middleware('throttle:30,1');
 Route::middleware('api.key')->group(function () {
     Route::post('/register', [RegisterUserController::class, 'apiStore'])->middleware('throttle:register');
     Route::post('/login', [AuthenticatedSessionController::class, 'apiLogin'])->middleware('throttle:login')->name('login');
+    // The second step of a two-factor login (spec 039).
+    Route::post('/login/two-factor', [AuthenticatedSessionController::class, 'apiLoginTwoFactor'])->middleware('throttle:login');
     Route::post('/forgot-password', [PasswordResetController::class, 'request'])->middleware('throttle:forgot-password');
     Route::post('/reset-password', [PasswordResetController::class, 'store'])->middleware('throttle:login');
     Route::post('/pair', [WhatsAppController::class, 'pair'])->middleware('throttle:pair');
@@ -91,10 +100,10 @@ Route::middleware('api.key')->group(function () {
     // subscription_active (spec 034) refuses writes for a read-only account; a
     // route that must keep working then opts out and is listed in
     // SubscriptionRouteInventoryTest.
-    Route::middleware(['auth:sanctum', 'throttle:api', 'tenant', 'not_suspended', 'hotel_choice', 'no_super_admin', 'subscription_active'])->group(function () {
+    Route::middleware(['auth:sanctum', 'two_factor_enrolled', 'throttle:api', 'tenant', 'not_suspended', 'hotel_choice', 'no_super_admin', 'subscription_active'])->group(function () {
         // A suspended user, or one with a stale X-Hotel-Id, can still end their
         // session, and so can a super admin.
-        Route::post('/logout', [AuthenticatedSessionController::class, 'apiLogout'])->withoutMiddleware(['not_suspended', 'hotel_choice', 'no_super_admin', 'subscription_active']);
+        Route::post('/logout', [AuthenticatedSessionController::class, 'apiLogout'])->withoutMiddleware(['two_factor_enrolled', 'not_suspended', 'hotel_choice', 'no_super_admin', 'subscription_active']);
         // loadMissing keeps the current hotel EnsureNotSuspended may have set. A
         // super admin reads it too, so the client can route them to their area.
         Route::get('/user', function (Request $request) {
@@ -106,7 +115,21 @@ Route::middleware('api.key')->group(function () {
             }
 
             return apiResponse('Authenticated user fetched successfully.', 200, $body);
-        })->withoutMiddleware('no_super_admin');
+        })->withoutMiddleware(['no_super_admin', 'two_factor_enrolled']);
+
+        // The caller's own security (spec 039). Never in a support session, and
+        // always open to a read-only account. Enrolling is all an enrol-only
+        // token can do.
+        Route::middleware('not_impersonating')->withoutMiddleware('subscription_active')->group(function () {
+            Route::put('/user/password', [PasswordController::class, 'update']);
+            Route::get('/user/sessions', [SessionController::class, 'index']);
+            Route::delete('/user/sessions', [SessionController::class, 'destroyOthers']);
+            Route::delete('/user/sessions/{session}', [SessionController::class, 'destroy']);
+            Route::post('/user/two-factor', [TwoFactorController::class, 'store'])->withoutMiddleware('two_factor_enrolled');
+            Route::post('/user/two-factor/confirm', [TwoFactorController::class, 'confirm'])->withoutMiddleware('two_factor_enrolled');
+            Route::post('/user/two-factor/recovery-codes', [TwoFactorController::class, 'regenerate']);
+            Route::delete('/user/two-factor', [TwoFactorController::class, 'destroy']);
+        });
         // A device belongs to the user's home hotel, whichever hotel they're working in.
         Route::post('/connect', [WhatsAppController::class, 'connect'])->withoutMiddleware('hotel_choice')->middleware('not_impersonating');
         Route::get('/check-paired', [WhatsAppController::class, 'checkPaired'])->withoutMiddleware('hotel_choice');
@@ -148,6 +171,26 @@ Route::middleware('api.key')->group(function () {
         // only; a read-only account may still change them, a support session not.
         Route::get('/notification-preferences', [NotificationPreferenceController::class, 'index']);
         Route::put('/notification-preferences', [NotificationPreferenceController::class, 'update'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
+
+        // Settings (spec 039): the hotel the request works in, by section and
+        // permission; the account level, read by its admins and written by the
+        // owner. SettingsPolicy decides; the controllers 404 a section or level
+        // that does not exist, after the middleware (so a super admin gets 403).
+        // The caller's own settings; a read-only account may still change
+        // them, a support session not.
+        Route::get('/settings/me', [PersonalSettingsController::class, 'show']);
+        Route::patch('/settings/me', [PersonalSettingsController::class, 'update'])->withoutMiddleware('subscription_active')->middleware('not_impersonating');
+        Route::get('/settings/hotel', [HotelSettingsController::class, 'index']);
+        Route::get('/settings/hotel/{section}', [HotelSettingsController::class, 'show']);
+        Route::patch('/settings/hotel/{section}', [HotelSettingsController::class, 'update']);
+        Route::get('/settings/account', [AccountSettingsController::class, 'index']);
+        Route::get('/settings/account/{section}', [AccountSettingsController::class, 'show']);
+        // The two-factor rule: refused to a support session before anything else (FR-041).
+        Route::patch('/settings/account/security', [AccountSettingsController::class, 'update'])
+            ->defaults('section', 'security')->middleware('not_impersonating');
+        Route::patch('/settings/account/{section}', [AccountSettingsController::class, 'update']);
+        Route::post('/settings/{level}/{section}/logo', [SettingsLogoController::class, 'store']);
+        Route::delete('/settings/{level}/{section}/logo', [SettingsLogoController::class, 'destroy']);
 
         // List exports (spec 021). Each sits above its resource routes so
         // `export` is never bound as a record id.
@@ -274,6 +317,7 @@ Route::middleware('api.key')->group(function () {
         // never set a lasting password (spec 027).
         Route::resource('/users', UserController::class)->except(['edit', 'create'])
             ->middlewareFor(['store', 'update', 'destroy'], 'not_impersonating');
+        Route::delete('/users/{user}/two-factor', [UserController::class, 'resetTwoFactor'])->middleware('not_impersonating');
         Route::get('/permissions', [PermissionController::class, 'index']);
         Route::resource('/staff-roles', StaffRoleController::class)->except(['edit', 'create'])
             ->middlewareFor(['store', 'update', 'destroy'], 'not_impersonating');

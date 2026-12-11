@@ -16,6 +16,7 @@ use App\Support\Import\Reservations\DraftRejected;
 use App\Support\Import\Reservations\ImportOutcomeRecorder;
 use App\Support\Import\Reservations\ReservationImportCompleter;
 use App\Support\Import\Reservations\ReservationImportWriter;
+use App\Support\Imports\ReservationImportContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -100,7 +101,8 @@ class WriteReservationImportJob implements HasHotel, ShouldQueue
     {
         try {
             // One summary event per import instead of one per record (FR-032).
-            $result = EventLogger::withoutRecording(fn () => $writer->write($draft->payload, $hotel));
+            // Marked as an import: it sends no automatic voucher emails (spec 039).
+            $result = ReservationImportContext::run(fn () => EventLogger::withoutRecording(fn () => $writer->write($draft->payload, $hotel)));
         } catch (Throwable $e) {
             Log::warning('Reservation import could not save a reservation.', [
                 'reservation_import_id' => $draft->reservation_import_id,

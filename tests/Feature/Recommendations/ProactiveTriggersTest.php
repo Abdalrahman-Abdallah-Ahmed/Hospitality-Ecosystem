@@ -155,6 +155,9 @@ it('looks at many guests with a fixed number of queries', function () {
         return count(DB::getQueryLog());
     };
 
+    // Warm up once: the hotel's account is loaded the first time its
+    // settings are read (spec 039), whatever the number of guests.
+    $count();
     $withTwelve = $count();
     rapInHouseStay($hotel);
     rapInHouseStay($hotel);

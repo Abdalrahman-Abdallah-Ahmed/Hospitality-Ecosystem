@@ -21,7 +21,6 @@ class HotelGroupResource extends JsonResource
             'country_code' => $this->country_code,
             'default_currency' => $this->default_currency,
             'default_timezone' => $this->default_timezone,
-            'settings' => $this->settings,
             'is_active' => $this->is_active,
             'hotels' => HotelResource::collection($this->whenLoaded('hotels')),
             'created_at' => $this->created_at,

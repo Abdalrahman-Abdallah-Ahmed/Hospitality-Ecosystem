@@ -46,12 +46,25 @@ enum NotificationKind: string
     case BILLING_STATEMENT = 'billing.statement';
     case ACCOUNT_SUPPORT_SESSION = 'account.support_session';
 
+    // Spec 039: the hotel's AI concierge reached its daily message cap.
+    case AI_CAP_NEAR = 'ai_cap.near';
+    case AI_CAP_REACHED = 'ai_cap.reached';
+
+    // Spec 039: a hotel reached the monthly credit limit its owner set.
+    case CREDIT_LIMIT_NEAR = 'credit_limit.near';
+    case CREDIT_LIMIT_REACHED = 'credit_limit.reached';
+
+    // Spec 039: the user's own account security.
+    case ACCOUNT_LOGIN_ALERT = 'account.login_alert';
+    case ACCOUNT_TWO_FACTOR_RESET = 'account.two_factor_reset';
+
     /** Hotel notices concern one hotel; account notices concern the whole account. */
     public function scope(): string
     {
         return match ($this) {
             self::BILLING_TRIAL_ENDING, self::BILLING_STANDING, self::BILLING_PAYMENT, self::CREDITS_THRESHOLD,
-            self::ACCOUNT_ADMIN_CHANGED, self::BILLING_STATEMENT, self::ACCOUNT_SUPPORT_SESSION => 'account',
+            self::ACCOUNT_ADMIN_CHANGED, self::BILLING_STATEMENT, self::ACCOUNT_SUPPORT_SESSION,
+            self::ACCOUNT_LOGIN_ALERT, self::ACCOUNT_TWO_FACTOR_RESET => 'account',
             default => 'hotel',
         };
     }
@@ -86,7 +99,7 @@ enum NotificationKind: string
             self::TASK_ASSIGNED, self::TASK_OVERDUE, self::IMPORT_FAILED, self::IMPORT_COMPLETED,
             self::VOUCHER_EMAIL_FAILED, self::KNOWLEDGE_BLOCKED, self::KNOWLEDGE_FAILED,
             self::TASK_COMPLETED, self::ACCOUNT_ACCESS_CHANGED, self::ACCOUNT_ADMIN_CHANGED,
-            self::ACCOUNT_SUPPORT_SESSION => true,
+            self::ACCOUNT_SUPPORT_SESSION, self::ACCOUNT_LOGIN_ALERT, self::ACCOUNT_TWO_FACTOR_RESET => true,
             default => false,
         };
     }
@@ -98,7 +111,7 @@ enum NotificationKind: string
             self::IMPORT_COMPLETED, self::KNOWLEDGE_FAILED, self::INSIGHTS_READY,
             self::SUMMARY_ARRIVALS_WITHOUT_ROOM, self::SUMMARY_PROACTIVE_SKIPPED,
             self::TASK_COMPLETED, self::ACCOUNT_ACCESS_CHANGED => ['database'],
-            self::BILLING_STATEMENT, self::ACCOUNT_SUPPORT_SESSION => ['mail'],
+            self::BILLING_STATEMENT, self::ACCOUNT_SUPPORT_SESSION, self::ACCOUNT_LOGIN_ALERT => ['mail'],
             default => ['database', 'mail'],
         };
     }
@@ -123,7 +136,20 @@ enum NotificationKind: string
     {
         return match ($this) {
             self::BILLING_TRIAL_ENDING, self::BILLING_STANDING, self::BILLING_PAYMENT, self::CREDITS_THRESHOLD,
-            self::ACCOUNT_ADMIN_CHANGED, self::ACCOUNT_SUPPORT_SESSION => true,
+            self::ACCOUNT_ADMIN_CHANGED, self::ACCOUNT_SUPPORT_SESSION,
+            self::ACCOUNT_LOGIN_ALERT, self::ACCOUNT_TWO_FACTOR_RESET => true,
+            default => false,
+        };
+    }
+
+    /**
+     * Email that goes out even in the recipient's quiet hours (spec 039,
+     * FR-033): mandatory notices and the ones that need someone now.
+     */
+    public function passesQuietHours(): bool
+    {
+        return $this->mandatory() || match ($this) {
+            self::GUEST_ESCALATED, self::AI_CAP_REACHED, self::CREDIT_LIMIT_REACHED => true,
             default => false,
         };
     }
@@ -171,9 +197,12 @@ enum NotificationKind: string
 
         return match ($this) {
             self::BILLING_TRIAL_ENDING, self::BILLING_PAYMENT, self::BILLING_STATEMENT => $user->isOwner(),
-            self::BILLING_STANDING, self::CREDITS_THRESHOLD, self::ACCOUNT_ADMIN_CHANGED => $user->isOwner() || $user->isAdmin(),
+            self::BILLING_STANDING, self::CREDITS_THRESHOLD, self::ACCOUNT_ADMIN_CHANGED,
+            self::AI_CAP_NEAR, self::AI_CAP_REACHED,
+            self::CREDIT_LIMIT_NEAR, self::CREDIT_LIMIT_REACHED => $user->isOwner() || $user->isAdmin(),
             self::ACCOUNT_ACCESS_CHANGED => $user->isEmployee(),
-            self::TASK_ASSIGNED, self::TASK_OVERDUE, self::TASK_COMPLETED, self::ACCOUNT_SUPPORT_SESSION => true,
+            self::TASK_ASSIGNED, self::TASK_OVERDUE, self::TASK_COMPLETED, self::ACCOUNT_SUPPORT_SESSION,
+            self::ACCOUNT_LOGIN_ALERT, self::ACCOUNT_TWO_FACTOR_RESET => true,
             // The uploader of an import, or of a knowledge document.
             self::IMPORT_FAILED, self::IMPORT_COMPLETED => $user->hasPermission(Permission::RESERVATIONS_IMPORT),
             self::KNOWLEDGE_BLOCKED, self::KNOWLEDGE_FAILED => $user->hasPermission(Permission::KNOWLEDGE_DOCUMENTS_CREATE)

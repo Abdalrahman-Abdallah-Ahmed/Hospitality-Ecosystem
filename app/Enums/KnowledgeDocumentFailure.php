@@ -4,6 +4,7 @@ namespace App\Enums;
 
 use App\Exceptions\AiRefusedException;
 use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\HotelCreditLimitReachedException;
 use App\Exceptions\SubscriptionInactiveException;
 
 /**
@@ -42,7 +43,7 @@ enum KnowledgeDocumentFailure: string
     {
         return match (true) {
             $refusal instanceof SubscriptionInactiveException => self::SUBSCRIPTION_INACTIVE,
-            $refusal instanceof CreditsExhaustedException => self::CREDITS_EXHAUSTED,
+            $refusal instanceof CreditsExhaustedException, $refusal instanceof HotelCreditLimitReachedException => self::CREDITS_EXHAUSTED,
             default => self::USAGE_LIMIT_REACHED,
         };
     }

@@ -7,6 +7,7 @@ use App\Enums\EscalationRequestType;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
+use App\Services\Concierge\StaffHours;
 use App\Services\GuestRequestService;
 use App\Support\Pitching\PitchTurn;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -52,9 +53,19 @@ class EscalateToHumanTool implements Tool, WritesData
         // Nothing may be pitched in the reply to a guest who needed a human.
         $this->pitchTurn?->markBlockingRequest();
 
-        return $created
+        $result = $created
             ? 'A staff member has been notified and will follow up with the guest directly.'
             : "Staff already have this guest's request for a person; the new detail was added to it.";
+
+        // Out of the hotel's working hours staff follow up later (spec 039, FR-013).
+        $hours = app(StaffHours::class);
+
+        if (! $hours->available($this->hotel)) {
+            $locale = $this->guest->preferred_language === 'ar' ? 'ar' : 'en';
+            $result .= "\nafter_hours_message: ".$hours->afterHoursMessage($this->hotel, $locale);
+        }
+
+        return $result;
     }
 
     /**

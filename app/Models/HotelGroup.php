@@ -29,11 +29,11 @@ class HotelGroup extends Model
         'country_code',
         'default_currency',
         'default_timezone',
-        'settings',
         'is_active',
     ];
 
     protected $casts = [
+        // Not fillable: written only through SettingsWriter (spec 039).
         'settings' => 'array',
         'is_active' => 'boolean',
         'suspended_at' => 'datetime',

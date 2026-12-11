@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureNotImpersonating;
 use App\Http\Middleware\EnsureNotSuspended;
 use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\EnsureTwoFactorEnrolled;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\UseChosenHotel;
 use App\Http\Middleware\VerifyWhatsAppWebhookSignature;
@@ -51,6 +52,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'subscription_active' => EnsureSubscriptionActive::class,
             'hotel_choice' => UseChosenHotel::class,
             'not_impersonating' => EnsureNotImpersonating::class,
+            // Spec 039: an enrol-only token reaches only the two-factor enrolment routes.
+            'two_factor_enrolled' => EnsureTwoFactorEnrolled::class,
             'no_super_admin' => DenySuperAdmin::class,
             'super_admin' => EnsureSuperAdmin::class,
             'feature' => EnsureFeatureEnabled::class,

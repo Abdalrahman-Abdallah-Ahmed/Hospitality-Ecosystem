@@ -19,6 +19,7 @@ use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Models\Stay;
+use App\Services\Concierge\DailyAiMessageCap;
 use App\Services\Metering\MeteringService;
 use App\Services\Pitching\PitchCoordinator;
 use App\Services\Pitching\PitchEligibilityService;
@@ -210,6 +211,9 @@ class SendProactiveMessageJob implements HasHotel, ShouldQueue
             metadata: ['trigger' => $message->trigger->value],
             actorKind: ActorKind::SYSTEM,
         ));
+
+        // A counted message: tell the admins when the daily cap is near or reached (spec 039).
+        $metering->safely(fn () => app(DailyAiMessageCap::class)->afterSend($hotel));
     }
 
     /**

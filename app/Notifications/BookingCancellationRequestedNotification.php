@@ -65,7 +65,7 @@ class BookingCancellationRequestedNotification extends Notification implements S
 
         return (new MailMessage)
             ->subject($this->title())
-            ->greeting("Hello {$notifiable->name},")
+            ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
             ->line('A guest has asked to cancel a booking. It stays as it is until someone approves or declines the request.')
             ->line('Guest: '.trim(($guest?->first_name ?? '').' '.($guest?->last_name ?? '')))
             ->line("Booking: {$booking?->item_name}, reference {$booking?->reference}")

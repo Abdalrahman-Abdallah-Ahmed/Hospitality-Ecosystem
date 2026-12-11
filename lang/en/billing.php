@@ -47,4 +47,9 @@ return [
     'payment_received_notice_title' => 'Payment received',
     'payment_received_notice_body' => 'Thank you. We have received your payment.',
     'published' => 'Published catalogue entries cannot be changed. Create a new version.',
+
+    // Spec 039.
+    'hotel_credit_limit' => 'This hotel has used its monthly AI credit limit. The account owner can raise it.',
+    'credits_threshold_title' => ':percent% of your AI credits are used',
+    'credits_threshold_body' => 'Your account has used :percent% of the AI credits available this period. The owner can buy a top-up or change plan to avoid an interruption.',
 ];

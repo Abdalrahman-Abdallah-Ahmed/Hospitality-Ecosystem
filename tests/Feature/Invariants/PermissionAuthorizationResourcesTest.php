@@ -122,6 +122,32 @@ it('lets an employee read a resource only when their role grants it', function (
     'activity export' => ['/api/activity/export', Permission::ACTIVITIES_EXPORT],
     'booking export' => ['/api/booking/export', Permission::BOOKINGS_EXPORT],
     'guest export' => ['/api/guest/export', Permission::GUESTS_EXPORT],
+    'general settings' => ['/api/settings/hotel/general', Permission::GENERAL_SETTINGS_VIEW],
+    'operations settings' => ['/api/settings/hotel/operations', Permission::OPERATIONS_SETTINGS_VIEW],
+    'ai concierge settings' => ['/api/settings/hotel/ai_concierge', Permission::AI_CONCIERGE_SETTINGS_VIEW],
+    'invoice settings' => ['/api/settings/hotel/invoice', Permission::INVOICE_SETTINGS_VIEW],
+    'voucher settings' => ['/api/settings/hotel/vouchers', Permission::VOUCHER_SETTINGS_VIEW],
+    'notification settings' => ['/api/settings/hotel/notifications', Permission::NOTIFICATION_SETTINGS_VIEW],
+]);
+
+it('lets an employee change a settings section only when their role grants it (spec 039)', function (string $section, array $values, Permission $view, Permission $update) {
+    $hotel = hotelForPermissions();
+    $uri = "/api/settings/hotel/{$section}";
+
+    $this->withHeaders(permissionApiHeaders())->actingAs(employeeWithPermissions($hotel, [$view]), 'sanctum')
+        ->patchJson($uri, ['values' => $values])->assertForbidden();
+
+    $this->withHeaders(permissionApiHeaders())->actingAs(employeeWithPermissions($hotel, [$view, $update]), 'sanctum')
+        ->patchJson($uri, ['values' => $values])->assertOk();
+
+    expect(Permission::employeeDefaults())->not->toContain($view)->not->toContain($update);
+})->with([
+    'general' => ['general', ['language' => 'ar'], Permission::GENERAL_SETTINGS_VIEW, Permission::GENERAL_SETTINGS_UPDATE],
+    'operations' => ['operations', ['inspection_required' => true], Permission::OPERATIONS_SETTINGS_VIEW, Permission::OPERATIONS_SETTINGS_UPDATE],
+    'ai concierge' => ['ai_concierge', ['tone' => 'formal'], Permission::AI_CONCIERGE_SETTINGS_VIEW, Permission::AI_CONCIERGE_SETTINGS_UPDATE],
+    'invoice' => ['invoice', ['number_prefix' => 'INV-'], Permission::INVOICE_SETTINGS_VIEW, Permission::INVOICE_SETTINGS_UPDATE],
+    'vouchers' => ['vouchers', ['auto_send_on_confirmation' => true], Permission::VOUCHER_SETTINGS_VIEW, Permission::VOUCHER_SETTINGS_UPDATE],
+    'notifications' => ['notifications', ['kinds' => ['task.completed' => ['enabled' => false]]], Permission::NOTIFICATION_SETTINGS_VIEW, Permission::NOTIFICATION_SETTINGS_UPDATE],
 ]);
 
 it('does not let viewing a list export it, and gives no export by default (spec 021)', function () {
@@ -162,7 +188,7 @@ it('never gives employees without a role the housekeeping or out-of-order permis
 
 it('lets an employee run housekeeping and maintenance actions only when their role grants it', function (string $action, Permission $permission) {
     [$hotel, $room, $cleaning] = hkVacatedRoom($this);
-    hkPut($this, adminOfHotel($hotel), "/api/hotel/{$hotel->id}", ['inspection_required' => true])->assertOk();
+    hkPatch($this, adminOfHotel($hotel), '/api/settings/hotel/operations', ['values' => ['inspection_required' => true]])->assertOk();
     hkSetTaskStatus($this, adminOfHotel($hotel), $cleaning, 'completed')->assertOk();
     $inspection = Task::where('housekeeping_kind', 'inspection')->sole();
 

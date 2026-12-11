@@ -22,7 +22,9 @@ A staff notice goes to the users who **hold the permission to act on it** in the
 - Suspended users and super admins never receive hotel notices.
 - One event sends at most one notice per user and channel.
 - Notice text never contains guest conversation text, guest memory contents, card data or credentials.
-- Notices are sent in English. Every text also exists in Arabic, for when users get a language setting.
+- Notices are sent in the recipient's language (spec 039): their own choice, else their home hotel's default language, else English. Every text exists in English and Arabic. The greeting is translated; the detail lines of some richer emails (task, booking, reservation notices) are still English only.
+- A hotel can turn a notice kind off, and set whether it emails users who have not chosen. The account owner can set both for every hotel. Mandatory notices can't be turned off. See [settings-api-documentation.md](settings-api-documentation.md#notifications).
+- Each user can set quiet hours with no notice emails. Mandatory notices, `guest.escalated`, `ai_cap.reached` and `credit_limit.reached` are emailed anyway. See [settings-api-documentation.md](settings-api-documentation.md#personal-settings).
 
 ## Notice kinds
 
@@ -50,6 +52,12 @@ A staff notice goes to the users who **hold the permission to act on it** in the
 | `account.access_changed` | The employee's staff role, or its permissions, changed | The employee | inbox | — |
 | `account.admin_changed` | A user becomes or stops being an admin, an admin is removed, or the owner role moves | The owner and the user concerned | inbox, email | **no** |
 | `account.support_session` | Platform support starts a session as the user | The user | email only | **no** |
+| `ai_cap.near` | The hotel's AI concierge reached 80 % of its daily message cap (*spec 039*) | The hotel's admins and the account owner | inbox, email | yes |
+| `ai_cap.reached` | The cap is reached: guests are handed to staff until tomorrow (*spec 039*) | The hotel's admins and the account owner | inbox, email (also in quiet hours) | yes |
+| `credit_limit.near` | A hotel reached 80 % of the monthly credit limit its owner set (*spec 039*) | The hotel's admins and the account owner | inbox, email | yes |
+| `credit_limit.reached` | The hotel's limit is reached: its AI has stopped (*spec 039*) | The hotel's admins and the account owner | inbox, email (also in quiet hours) | yes |
+| `account.login_alert` | The account signed in from a new device (*spec 039*) | The user | email only | **no** |
+| `account.two_factor_reset` | Someone allowed to edit the user turned off their two-factor login (*spec 039*) | The user | inbox, email | **no** |
 | `billing.trial_ending` | The trial ends soon, or has ended | The owner | inbox, email | **no** |
 | `billing.standing` | Grace, billing suspension, expiry, restored | The owner and the account's admins | inbox, email | **no** |
 | `billing.payment` | An order was paid | The owner | inbox, email | **no** |
@@ -114,7 +122,7 @@ The kinds the user can receive with their current role and permissions, in the c
 }
 ```
 
-`email` is `null` for a kind that is never emailed. The inbox always receives every inbox kind, whatever `email` says.
+`email` is `null` for a kind that is never emailed. `email` and `email_default` are read against the hotel the request works in, so a hotel's `email_default` setting shows here as it applies to delivery. The inbox always receives every inbox kind, whatever `email` says.
 
 ## PUT /notification-preferences → 200
 

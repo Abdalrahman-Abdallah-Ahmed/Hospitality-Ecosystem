@@ -41,13 +41,10 @@ class HospitalitySeeder extends Seeder
             'whatsapp_number' => '+201000000000',
             'email' => 'info@grandharbor.test',
             'phone' => '+20212345678',
-            'branding' => [
-                'primary_color' => '#1d4ed8',
-                'secondary_color' => '#f59e0b',
-            ],
-            'ai_preferences' => [
-                'tone' => 'warm',
-                'priority' => 'revenue',
+            // Spec 039: inheritable settings live in `settings`, by section.
+            'settings' => [
+                'general' => ['branding' => ['primary_color' => '#1d4ed8', 'secondary_color' => '#f59e0b']],
+                'ai_concierge' => ['tone' => 'friendly'],
             ],
             'is_active' => true,
         ]);

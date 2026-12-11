@@ -11,12 +11,14 @@ use App\Http\Resources\UserResource;
 use App\Models\Hotel;
 use App\Models\User;
 use App\Notifications\AccessChangedNotification;
+use App\Services\Auth\TwoFactor;
 use App\Services\Notifications\StaffNotices;
 use App\Services\Superadmin\UserAdministration;
 use App\Support\Audit\EventLogger;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
@@ -174,6 +176,26 @@ class UserController extends Controller
         $user->delete();
 
         return apiResponse('User deleted successfully.', 200);
+    }
+
+    /**
+     * Turn off another user's two-factor login, for one who lost their
+     * authenticator and recovery codes (spec 039, FR-039). Whoever may edit the
+     * user may: an admin for employees, the owner alone for admins.
+     */
+    public function resetTwoFactor(Request $request, User $user, TwoFactor $twoFactor): JsonResponse
+    {
+        $this->authorize('update', $user);
+
+        // Your own two-factor is turned off with your password, and only when
+        // the account does not require it: DELETE /api/user/two-factor.
+        if ($user->is($request->user())) {
+            return apiResponse(__('settings.errors.two_factor_reset_self'), 403);
+        }
+
+        $twoFactor->reset($user, $request->user());
+
+        return apiResponse('Two-factor login was reset.', 200);
     }
 
     /**

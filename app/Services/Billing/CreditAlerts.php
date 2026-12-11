@@ -4,14 +4,17 @@ namespace App\Services\Billing;
 
 use App\Models\CreditAlert;
 use App\Models\CreditBalance;
+use App\Models\HotelGroup;
 use App\Notifications\CreditThresholdNotification;
 use App\Support\Billing\AccountRecipients;
+use App\Support\Settings\AccountSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 /**
- * The 80 % and 100 % credit notices (spec 035, FR-024). Called by
+ * The credit notices (spec 035, FR-024): at each of the owner's alert levels
+ * (spec 039, FR-048; 80 % when none is set) and at 100 %. Called by
  * CreditLedger inside its lock, after every write that moves the balance.
  *
  * "Once per threshold per period" is a unique row in credit_alerts, so two
@@ -36,9 +39,14 @@ class CreditAlerts
             $this->send($balance, 100, $left);
         }
 
-        // The period's debits are summed only while the 80 % notice is due.
-        if (! in_array(80, $sent, true) && $this->pastEightyPercent($balance, $left)) {
-            $this->send($balance, 80, $left);
+        // The period's debits are summed once, and only while a level is still due.
+        $due = array_diff($this->levels($balance), $sent);
+        $used = $due === [] ? 0 : $this->balances->usedInPeriod($balance);
+
+        foreach ($due as $level) {
+            if ($this->pastPercent($used, $left, $level)) {
+                $this->send($balance, $level, $left);
+            }
         }
     }
 
@@ -52,7 +60,7 @@ class CreditAlerts
         $sent = $this->sent($balance);
         $left = $this->left($balance);
         $lifted = (in_array(100, $sent, true) && $left > 0)
-            || (in_array(80, $sent, true) && ! $this->pastEightyPercent($balance, $left));
+            || $this->liftedBelowLevel($balance, $sent, $left);
 
         if ($lifted) {
             $balance->forceFill(['alert_arm' => $balance->alert_arm + 1])->save();
@@ -70,17 +78,43 @@ class CreditAlerts
             ->all();
     }
 
+    /** @param list<int> $sent */
+    private function liftedBelowLevel(CreditBalance $balance, array $sent, int $left): bool
+    {
+        $told = array_intersect($this->levels($balance), $sent);
+
+        if ($told === []) {
+            return false;
+        }
+
+        $used = $this->balances->usedInPeriod($balance);
+
+        return collect($told)->contains(fn (int $level) => ! $this->pastPercent($used, $left, $level));
+    }
+
+    /**
+     * The owner's alert levels, below 100 (spec 039, FR-048).
+     *
+     * @return list<int>
+     */
+    private function levels(CreditBalance $balance): array
+    {
+        $account = HotelGroup::find($balance->hotel_group_id);
+        $levels = $account ? AccountSettings::for($account)->get('credit_budget.alert_levels') : null;
+
+        return $levels ? array_map('intval', $levels) : [80];
+    }
+
     /**
      * What the period had is what it used plus what is left, so grants and
      * expiries in the period move it without being tracked separately. With
-     * nothing available there is no 80 % to speak of; only 0 applies.
+     * nothing available there is no percentage to speak of; only 0 applies.
      */
-    private function pastEightyPercent(CreditBalance $balance, int $left): bool
+    private function pastPercent(int $used, int $left, int $percent): bool
     {
-        $used = $this->balances->usedInPeriod($balance);
         $available = $used + $left;
 
-        return $available > 0 && $used * 100 >= 80 * $available;
+        return $available > 0 && $used * 100 >= $percent * $available;
     }
 
     /**

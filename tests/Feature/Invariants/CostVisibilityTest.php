@@ -239,6 +239,8 @@ function cvSeed(): array
             'reservationImportPreview' => $importPreview->id,
             'room' => $room->id,
             'room_type' => $type->id,
+            // Spec 039: a settings section by name; the AI concierge one shows usage.
+            'section' => 'ai_concierge',
             'staff_role' => StaffRole::query()->where('hotel_id', $hotel->id)->value('id'),
             'stay' => $stay->id,
             'task' => $task->id,

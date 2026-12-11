@@ -188,6 +188,11 @@ class CreditLedger
             ]);
 
             $this->alerts->afterSpend($balance);
+
+            // The hotel's own limit (spec 039), told once the debit is committed.
+            if ($event->hotel_id) {
+                DB::afterCommit(fn () => app(HotelCreditBudget::class)->afterSpend($event->hotel_group_id, $event->hotel_id));
+            }
         });
     }
 

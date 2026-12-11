@@ -8,6 +8,7 @@ use App\Models\Concerns\RecordsImpersonatedWrites;
 use App\Services\Metering\MeteringService;
 use App\Support\Housekeeping\HotelOperationalDefaults;
 use App\Support\Proactive\ProactiveSettings;
+use App\Support\Settings\HotelSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -37,8 +38,6 @@ class Hotel extends Model
         'whatsapp_number',
         'email',
         'phone',
-        'branding',
-        'ai_preferences',
         'is_active',
         // Where automatic housekeeping and maintenance tasks go, read by id.
         // HotelOperationalDefaults fills the empty ones for every hotel.
@@ -48,19 +47,16 @@ class Hotel extends Model
         'maintenance_team_id',
         'maintenance_task_category_id',
         'inspection_required',
-        // Read through proactiveSettings(); validated by HotelController.
-        'proactive_settings',
         // Guest memories on or off for this hotel (SPEC-084 FR-032).
         'guest_memories_enabled',
     ];
 
     protected $casts = [
-        'branding' => 'array',
-        'ai_preferences' => 'array',
         'is_active' => 'boolean',
         'inspection_required' => 'boolean',
         'inspection_required_since' => 'datetime',
-        'proactive_settings' => 'array',
+        // Not fillable: written only through SettingsWriter (spec 039).
+        'settings' => 'array',
         'guest_memories_enabled' => 'boolean',
         'suspended_at' => 'datetime',
     ];
@@ -139,12 +135,12 @@ class Hotel extends Model
     }
 
     /**
-     * The proactive messaging settings, with every unset value at its
-     * default (off).
+     * The proactive messaging settings: the hotel's own values over the
+     * account's, over the defaults (off), spec 039.
      */
     public function proactiveSettings(): ProactiveSettings
     {
-        return ProactiveSettings::fromArray($this->proactive_settings);
+        return ProactiveSettings::fromArray(HotelSettings::for($this)->get('ai_concierge.proactive'));
     }
 
     public function users(): HasMany

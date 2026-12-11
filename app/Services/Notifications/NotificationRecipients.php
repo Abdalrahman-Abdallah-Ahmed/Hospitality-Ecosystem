@@ -70,6 +70,27 @@ class NotificationRecipients
     }
 
     /**
+     * The hotel's admins and the account owner, for notices that only they act
+     * on whatever a staff role grants (spec 039: the AI cap and credit limit).
+     *
+     * @return Collection<int, User>
+     */
+    public function adminsAndOwner(string $hotelId): Collection
+    {
+        $hotel = Hotel::withTrashed()->find($hotelId);
+
+        if (! $hotel) {
+            return collect();
+        }
+
+        $admins = $this->eligible($hotel->admins());
+        $owner = AccountRecipients::owner($hotel->hotel_group_id);
+        $owners = $owner ? $this->eligible(User::query()->whereKey($owner->getKey())) : collect();
+
+        return $admins->merge($owners)->unique(fn (User $user) => $user->getKey())->values();
+    }
+
+    /**
      * A named person (assignee, uploader, requester, creator), kept only
      * while they still reach the hotel (FR-002).
      *

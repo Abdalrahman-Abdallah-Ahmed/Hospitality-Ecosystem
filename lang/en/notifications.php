@@ -87,4 +87,26 @@ return [
 
     'account_support_session_title' => 'A support session started on your account',
     'account_support_session_body' => 'Platform support started a session as you at :time. It lasts up to 30 minutes, and every action in it is recorded.',
+
+    // Spec 039: the AI concierge's daily message cap.
+    'ai_cap_near_title' => 'The AI concierge is close to its daily limit',
+    'ai_cap_near_body' => 'The AI concierge at :hotel has sent :used of its :cap messages for today.',
+    'ai_cap_reached_title' => 'The AI concierge reached its daily limit',
+    'ai_cap_reached_body' => 'The AI concierge at :hotel has sent its :cap messages for today. Guests who write now are handed to staff until tomorrow, or until the limit is raised.',
+
+    // Spec 039: a hotel's monthly credit limit.
+    'credit_limit_near_title' => ':hotel is close to its monthly credit limit',
+    'credit_limit_near_body' => ':hotel has used :used of its :limit AI credits for this period.',
+    'credit_limit_reached_title' => ':hotel reached its monthly credit limit',
+    'credit_limit_reached_body' => ':hotel has used its :limit AI credits for this period. Its AI has stopped and guests are handed to staff until the next period, or until the owner raises the limit.',
+
+    // Spec 039: the mail greeting, in the recipient's language.
+    'greeting' => 'Hello :name,',
+
+    // Spec 039: account security.
+    'login_alert_title' => 'New sign-in to your account',
+    'login_alert_body' => 'Your account was signed in from a new device: :device, from IP :ip, at :time. If this was not you, change your password and sign out your other sessions.',
+    'unknown_device' => 'an unknown device',
+    'two_factor_reset_title' => 'Your two-factor login was reset',
+    'two_factor_reset_body' => ':name turned off two-factor login for your account. Set it up again from your security settings.',
 ];

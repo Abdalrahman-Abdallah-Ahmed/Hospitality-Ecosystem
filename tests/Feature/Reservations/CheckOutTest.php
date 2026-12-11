@@ -205,17 +205,18 @@ it('lets an admin choose the housekeeping team and cleaning category, and checks
     $inactive = Team::create(['hotel_id' => $hotel->id, 'name' => 'Old', 'is_active' => false]);
     $otherTeam = Team::create(['hotel_id' => $hotel->id, 'name' => 'Engineering', 'is_active' => true]);
     $foreignTeam = Team::create(['hotel_id' => $otherHotel->id, 'name' => 'Theirs', 'is_active' => true]);
-    $put = fn ($user, array $payload) => $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($user, 'sanctum')->putJson("/api/hotel/{$hotel->id}", $payload);
+    $put = fn ($user, array $values) => $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($user, 'sanctum')
+        ->patchJson('/api/settings/hotel/operations', ['values' => $values]);
 
     $put(adminOfHotel($hotel), ['housekeeping_team_id' => $team->id, 'cleaning_task_category_id' => $category->id])
         ->assertOk()
-        ->assertJsonPath('body.housekeeping_team_id', $team->id)
-        ->assertJsonPath('body.cleaning_task_category_id', $category->id);
+        ->assertJsonPath('body.housekeeping_team_id.value', $team->id)
+        ->assertJsonPath('body.cleaning_task_category_id.value', $category->id);
 
     $put(adminOfHotel($hotel), ['housekeeping_team_id' => $foreignTeam->id])->assertForbidden();
     $put(adminOfHotel($hotel), ['housekeeping_team_id' => $inactive->id, 'cleaning_task_category_id' => null])->assertUnprocessable();
     $put(adminOfHotel($hotel), ['housekeeping_team_id' => $otherTeam->id])->assertUnprocessable();
-    $put(fdEmployee($hotel, Permission::cases()), ['housekeeping_team_id' => null])->assertForbidden();
+    $put(fdEmployee($hotel, array_values(array_filter(Permission::cases(), fn (Permission $p) => $p !== Permission::OPERATIONS_SETTINGS_UPDATE))), ['housekeeping_team_id' => null])->assertForbidden();
 
     expect($hotel->fresh()->housekeeping_team_id)->toBe($team->id);
 });

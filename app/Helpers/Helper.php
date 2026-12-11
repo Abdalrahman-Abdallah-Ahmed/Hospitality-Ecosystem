@@ -4,6 +4,7 @@ use App\Models\Hotel;
 use App\Models\User;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Laravel\Sanctum\PersonalAccessToken;
 
 function apiAuth()
 {
@@ -59,4 +60,15 @@ function invalidRelation(Hotel $hotel, array $relations): ?string
 function resolveHotel(User $user): ?Hotel
 {
     return $user->hotel;
+}
+
+/**
+ * The id of the personal access token the request came with, or null for a
+ * first-party session (Sanctum's TransientToken), spec 039.
+ */
+function currentTokenId(User $user): ?int
+{
+    $token = $user->currentAccessToken();
+
+    return $token instanceof PersonalAccessToken ? (int) $token->getKey() : null;
 }

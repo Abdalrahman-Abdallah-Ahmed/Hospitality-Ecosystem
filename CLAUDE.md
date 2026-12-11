@@ -93,10 +93,12 @@ ones.** When adding one:
 3. Decide whether employees without a role should get any of them. Normally they
    don't: only add a case to `employeeDefaults()` on purpose, and explain why there.
 4. Leave a resource out of the enum only if it must stay admin-only whatever a
-   role grants (users, staff roles, hotel settings, AI advisor, credits). Anything
-   that could let an employee raise their own access belongs in that group. The
-   one exception is `hotels.view`, which lists an employee's hotels as a short
-   record with no settings.
+   role grants (users, staff roles, the hotel record, account settings including
+   the credit budget and the two-factor rule, AI advisor, credits). Anything that
+   could let an employee raise their own access belongs in that group. The one
+   exception is `hotels.view`, which lists an employee's hotels as a short record
+   with no settings. Hotel settings sections (spec 039) do have permissions
+   (`<section>_settings.view|update`): none of them can raise anyone's access.
 5. Add its endpoints to the permission reference in
    `docs/staff-roles-api-documentation.md` and to the dataset in
    `tests/Feature/Invariants/PermissionAuthorizationResourcesTest.php`.
@@ -185,6 +187,13 @@ or edits a user. A model that is not audited but that a session can write uses
 
 ### Conventions
 
+- **Settings** (spec 039): every section and field is declared in
+  `App\Support\Settings\SettingsCatalog`. Read a hotel's or an account's values
+  only through `HotelSettings::for()` / `AccountSettings::for()` (account value, then
+  the hotel's own, for inheritable fields), and write them only through
+  `App\Services\Settings\SettingsWriter`, which validates, audits
+  (`settings_updated`) and runs the section's handler. Never read the `settings`
+  JSON of `hotels` or `hotel_groups` directly.
 - **Responses**: always `apiResponse(string $message, int $code, mixed $body)`
   from `app/Helpers/Helper.php`. It unwraps Resources and returns
   `{ message, code, body }`. Do not hand-roll `response()->json()` in controllers.

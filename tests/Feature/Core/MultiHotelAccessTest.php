@@ -235,14 +235,16 @@ it('keeps listing every hotel, with one chosen', function () {
         ->and($ids(spRequest($this, $admin, 'GET', '/api/hotel', headers: mhChoose($b))))->toEqualCanonicalizing([$a->id, $b->id]);
 });
 
-it('checks a hotel\'s own team settings against that hotel, with another chosen', function () {
+it('checks a hotel\'s own team settings against the chosen hotel only', function () {
     [$a, $b, , $owner] = mhAccount();
     $teamId = $b->fresh()->housekeeping_team_id;
+    $uri = '/api/settings/hotel/operations';
 
     expect($teamId)->not->toBeNull();
 
-    spRequest($this, $owner, 'PUT', "/api/hotel/{$b->id}", ['housekeeping_team_id' => $teamId], mhChoose($a))->assertOk();
-    spRequest($this, $owner, 'PUT', "/api/hotel/{$b->id}", ['housekeeping_team_id' => $a->fresh()->housekeeping_team_id], mhChoose($a))->assertForbidden();
+    spRequest($this, $owner, 'PATCH', $uri, ['values' => ['housekeeping_team_id' => $teamId]], mhChoose($b))->assertOk();
+    spRequest($this, $owner, 'PATCH', $uri, ['values' => ['housekeeping_team_id' => $a->fresh()->housekeeping_team_id]], mhChoose($b))->assertForbidden();
+    expect($b->fresh()->housekeeping_team_id)->toBe($teamId);
 });
 
 it('manages the staff of the chosen hotel', function () {

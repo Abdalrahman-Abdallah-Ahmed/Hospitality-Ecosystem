@@ -98,12 +98,12 @@ it('still routes work to a renamed default team', function () {
 it('checks the default settings an admin chooses', function () {
     $hotel = avHotel();
     $other = avHotel();
-    $put = fn (array $payload) => hkPut($this, adminOfHotel($hotel), "/api/hotel/{$hotel->id}", $payload);
+    $patch = fn (array $values) => hkPatch($this, adminOfHotel($hotel), '/api/settings/hotel/operations', ['values' => $values]);
 
-    $put(['maintenance_task_category_id' => $hotel->cleaning_task_category_id])->assertUnprocessable();
-    $put(['maintenance_team_id' => $other->maintenance_team_id])->assertForbidden();
+    $patch(['maintenance_task_category_id' => $hotel->cleaning_task_category_id])->assertUnprocessable();
+    $patch(['maintenance_team_id' => $other->maintenance_team_id])->assertForbidden();
 
-    $put(['inspection_required' => true])->assertOk()->assertJsonPath('body.inspection_required', true);
+    $patch(['inspection_required' => true])->assertOk()->assertJsonPath('body.inspection_required.value', true);
     expect($hotel->fresh()->inspection_required_since)->not->toBeNull();
 });
 

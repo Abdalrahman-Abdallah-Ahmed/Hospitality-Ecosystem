@@ -8,8 +8,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | Each hotel switches proactive messaging on and sets its own quiet hours,
-    | caps and timing in hotels.proactive_settings (App\Support\Proactive\
-    | ProactiveSettings). These are the platform-wide mechanics.
+    | caps and timing in its AI concierge settings (spec 039, read through
+    | App\Support\Proactive\ProactiveSettings). These are the platform-wide
+    | mechanics.
     |
     */
 

@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Services\Billing\Gateway\Drivers\FakeGateway;
 use App\Support\Ai\AiRun;
+use App\Support\Imports\ReservationImportContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -19,6 +20,7 @@ abstract class TestCase extends BaseTestCase
         // TenantContext is process-static; without this, tenant scoping set by
         // one test's authenticated request would leak into the next test.
         TenantContext::reset();
+        ReservationImportContext::reset();
 
         // So is the AI run in progress (SPEC-083): a test that throws inside
         // one must not leave the next test's writes attributed to it.
