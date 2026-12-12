@@ -18,6 +18,7 @@ use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Responses\AgentResponse;
 use LogicException;
+use RuntimeException;
 
 /**
  * One turn of the admin advisor, for the chat endpoint and the WhatsApp staff
@@ -122,6 +123,16 @@ class AdvisorTurn
             $pending = $this->pendingBlock($response->pendingApprovals->all(), CarbonImmutable::now(), $locale);
 
             return new AdvisorTurnResult($conversationId, $this->confirmationPrompt($pending, $locale), $pending);
+        }
+
+        // A turn that ran out of steps can end with no text: the admin is told
+        // so rather than shown a blank reply (spec 040).
+        if (trim((string) $response->text) === '') {
+            report(new RuntimeException('The advisor returned an empty reply.'));
+
+            return new AdvisorTurnResult($conversationId, $locale === 'ar'
+                ? 'لم أتمكن من إكمال هذا الطلب. حاول مرة أخرى، أو اطلب أشياء أقل في كل مرة.'
+                : 'I could not finish that request. Please try again, or ask for fewer things at once.');
         }
 
         return new AdvisorTurnResult($conversationId, (string) $response->text);

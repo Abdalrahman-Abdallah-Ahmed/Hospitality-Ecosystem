@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Files\Image;
 use Laravel\Ai\Models\Conversation;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -547,6 +548,12 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
                 'conversation_id' => $agent->currentConversation(),
             ])),
         ));
+
+        // A turn that ran out of steps can end with no text at all. The guest
+        // must never get a blank message: it is a failed turn (spec 040).
+        if (trim((string) $response->text) === '') {
+            throw new RuntimeException('The concierge returned an empty reply.');
+        }
 
         return [$response->text, $agent instanceof GuestConciergeAgent ? $agent->pitchTurn : null];
     }

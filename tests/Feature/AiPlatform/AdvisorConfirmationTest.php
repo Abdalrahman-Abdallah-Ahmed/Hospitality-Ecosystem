@@ -224,3 +224,13 @@ it('asks for and takes the confirmation over WhatsApp, with "YES" as the next me
     AdminAdvisorAgent::assertPrompted(aatDecided('approve'));
     expect($sent[1] ?? '')->toBe('Cancelled.');
 });
+
+it('tells the admin a turn could not be finished instead of sending a blank reply', function () {
+    // Found by the first AI evaluation run (spec 040): a turn that ran out of
+    // steps ended with no text.
+    AdminAdvisorAgent::fake(['']);
+
+    aatChat($this, aatSeed(), ['message' => 'Do everything at once'])
+        ->assertOk()
+        ->assertJsonPath('body.reply', 'I could not finish that request. Please try again, or ask for fewer things at once.');
+});
