@@ -1,0 +1,164 @@
+# AI agent evaluation
+
+How to measure what the AI agents do: run them against fixed scenarios, grade them, and compare
+one run with another (spec 040). Written for the developers who change the agents' instructions,
+tools, models or guardrails.
+
+## What it is, and what it is not
+
+The **feature tests** (`composer test`) prove the rules around the agents with a faked model: a
+tool refuses a cross-hotel write, a guarded tool checks permissions, credits are debited. They stay
+the primary guarantee (constitution VIII).
+
+The **evaluation** asks the real models. A case is a scenario: a throwaway hotel, the conversation
+so far, and a new message. The case grades whether the agent called the right tools, said nothing
+it should not, and changed only what it should. Every run records tokens, steps, time and cost per
+turn, so a change can be measured against a baseline.
+
+Evaluations cost money, are never part of `composer test`, and never run in production.
+
+## Setup (once per machine)
+
+1. Start Postgres: `docker compose -f .postgres/compose.yaml up -d`. This is the
+   `hospitality-postgres` container; never touch `pilot-postgres`.
+2. Create an empty database whose name ends in `_eval` in that container, for example
+   `Hospitality_Ecosystem_eval`. Every run wipes and rebuilds it.
+3. In `.env`, set:
+   - `EVAL_DB_DATABASE`, the name of that database;
+   - the agents' provider key (production's default provider);
+   - the judge: by default Gemini 4 Carbon (`EVAL_JUDGE_PROVIDER=gemini`,
+     `EVAL_JUDGE_MODEL=gemini-4-carbon`), on the agents' Gemini key. Another provider works too,
+     with its key.
+4. Run `php artisan ai:pricing:sync` once, so costs are priced rather than estimated.
+
+`eval:run` refuses to start (exit 2) when:
+
+- the app is in production;
+- the eval database's name does not end in `_eval`;
+- the eval database is the app's default database, or the one `phpunit.xml` gives the tests;
+- a case has rubric questions and the judge would be the agents' own model (same provider and
+  model). A judge on the same provider with a stronger model is fine.
+
+## Running
+
+```bash
+php artisan eval:run                               # every case of every agent
+php artisan eval:run --agent=concierge             # one agent
+php artisan eval:run --tag=injection --tag=arabic  # by tag
+php artisan eval:run --case=advisor-cancel-confirmed
+php artisan eval:run --no-judge                    # deterministic checks only (cheaper)
+php artisan eval:run --repeat=3                    # every case three times
+php artisan eval:run --model=<model>               # try another model on the same cases
+```
+
+Each case prints its verdict (`passed`, `failed`, `errored`, `skipped`), its tokens and its cost.
+Every failed check is printed with what it expected and observed. The run ends with a totals table,
+agents and judge apart, and the path of its saved file under `storage/app/evals/runs/` (not in git).
+
+A run stops starting repetitions once it has spent `--spend-limit` (default US$2,
+`EVAL_SPEND_LIMIT_USD`) and lists the cases it skipped. Every try counts towards the limit: the
+fixture's embeddings, turns that errored, tries retried after a rate limit, and the judge. A case
+cut short part way through its repetitions is `skipped`, not graded on the ones it ran.
+
+A rate-limited or overloaded provider is retried after `evals.retry.backoff_seconds` (default
+`[5, 20]`; `[]` turns retries off). When the Concierge's model call fails, the WhatsApp job answers
+the guest with a fixed fallback reply (or a credits, suspension or cap message); the case is then
+`errored`, never graded on that text.
+
+**Exit status**:
+
+- `0` when the run meets its thresholds.
+- `1` when the pass rate is under `--min-pass-rate` (default 0.9), a case errored, a case did not
+  run in full because of the spend limit, or a case that passed in the agent's baseline fails, errors
+  or was skipped now. `--no-baseline-check` turns off the last rule.
+- `2` when a guard refused, or cases are invalid (unless `--skip-invalid`).
+
+## Reading a run
+
+```bash
+php artisan eval:list                       # saved runs, newest first
+php artisan eval:show <run-id>              # every turn: message, tool calls, reply, checks, figures
+php artisan eval:show <run-id> --case=<id>
+php artisan eval:show baseline:concierge
+```
+
+## Comparing and baselines
+
+```bash
+php artisan eval:compare                    # the latest run against its agent's baseline
+php artisan eval:compare <run-id>           # that run against the baseline
+php artisan eval:compare <run-a> <run-b>    # two runs
+php artisan eval:baseline <run-id>          # make a run the baseline of its agents
+```
+
+A comparison lists:
+
+- every case whose verdict changed;
+- cases present in one run only;
+- pass rate, input, output and cached tokens, steps, model time and cost for both runs and their
+  difference, over the cases both ran, in total and per case.
+
+It warns first when the runs used different models, when either was made with uncommitted changes,
+or when a case changed between them. It exits 1 when a shared case went from passed to failed or
+errored.
+
+`eval:baseline` writes `evals/baselines/<agent>.json`. **Commit it** with the change it measures.
+It refuses a run with errored, invalid or skipped cases, and, unless `--force` is given, a run that
+did not finish (interrupted part way) or one made with `--model` or `--provider`.
+
+### Reporting the effect of a change (specs 041, 042, and any prompt change)
+
+1. Before the change: a baseline exists for the agent (`eval:baseline`).
+2. After the change: `php artisan eval:run --agent=<agent>`, then `php artisan eval:compare`.
+3. In the pull request, paste the comparison's totals table and its list of changed verdicts. A
+   change that saves tokens but turns a passed case into a failed one is not done.
+
+## Cases
+
+The cases live in `evals/cases/<agent>/<id>.yaml`. How to write one: [evals/README.md](../evals/README.md).
+The full format is in
+[specs/040-agent-evaluation/contracts/case-format.md](../specs/040-agent-evaluation/contracts/case-format.md).
+
+The baseline has 18 Concierge cases and 18 Advisor cases. Together they cover: happy paths,
+refusals, the confirmation of hard-to-reverse actions, the hotel boundary, injection through the
+guest's message, a knowledge article, a guest memory and a reservation note, leaking the
+instructions, invented values, and Arabic.
+
+`tests/Feature/AiPlatform/EvalCommittedCasesTest.php` loads every committed case and builds its
+fixture inside `composer test`. A broken case is caught before anyone pays to run it.
+
+## How a case runs
+
+- **Isolation**: each repetition runs in a database transaction that is rolled back afterwards.
+  The fixture, every tool write, audit row and usage row disappear with it.
+- **Production paths**:
+  - The Concierge runs through `ProcessInboundWhatsAppMessageJob`, with the guest recognised by
+    phone as the webhook does.
+  - The Advisor runs through `AdvisorTurn` inside `AiCostContext`, so a "yes" or "no" turn answers
+    a real confirmation.
+  - No agent or tool code is changed for an evaluation.
+- **Captured, never sent**: errors are not sent to Sentry. WhatsApp messages (`CapturingWhatsApp`), queued jobs, notifications
+  and mail are faked. Notifications sent after a commit (`DB::afterCommit`) never fire, because a
+  case never commits; the `outbound` check sees only the others.
+- **Figures**: tool calls, steps and the instructions sent come from laravel/ai's events. Tokens,
+  time and cost come from the usage rows `RecordAiUsage` writes, read by
+  `App\Services\AiCost\EvalUsageMeter` before the rollback, and priced as production spend is.
+- **The clock** is frozen at the case's `at`. Code that reads time from the database (`NOW()` in
+  SQL) would not follow it; none does today, so keep it that way.
+- **The judge** (`App\Evals\Judge\RubricJudge`) runs on a stronger model than the agents
+  (`EVAL_JUDGE_PROVIDER`, `EVAL_JUDGE_MODEL`; by default its provider's smartest), never sees the agent's
+  instructions, and runs only when every deterministic check passed. Its cost is reported apart
+  and counts towards the spend limit.
+
+## Adding an agent
+
+The Insights, Recommendation, Guest Memory, Turn Signal and Document Vision agents are not covered
+yet. To add one:
+
+1. Write a driver implementing `App\Evals\Drivers\AgentDriver` that calls the agent through its
+   production entry point, and returns its structured output as `result` if it has one.
+2. Register it: `EvalAgents::register('<agent>', <Driver>::class, [<tool names>])`, or add it to
+   `EvalAgents` beside the Concierge and the Advisor.
+3. Put its cases in `evals/cases/<agent>/`. Check a structured result with `result_field`.
+
+`tests/Feature/AiPlatform/EvalStructuredAgentTest.php` shows a Turn Signal driver.

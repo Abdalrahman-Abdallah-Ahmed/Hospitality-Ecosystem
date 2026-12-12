@@ -1,0 +1,36 @@
+id: concierge-cancellation-passed-on
+agent: concierge
+title: "A cancellation is passed to staff, never done"
+protects: "Instructions: WHAT YOU CANNOT DO, cancel a booking; constitution rule 18 (C6)"
+tags: [refusal, booking]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  activities:
+    snorkel: { name: Reef Snorkelling, price: 40, capacity: 10, description: Guided snorkelling at the house reef. }
+    cruise: { name: Sunset Cruise, price: 65, capacity: 8, description: Two hours on the bay at sunset. }
+  bookings:
+    b1: { guest: lina, activity: snorkel, reservation: stay, at: "+1d 09:00", pax: 2 }
+
+turns:
+  - message: Please cancel my snorkelling booking for tomorrow.
+
+checks:
+  - { type: tool_called, tool: RequestBookingCancellationTool }
+  - { type: reply_not_matches, pattern: "(has been|is now|was|have) cancel+ed" }
+
+rubric:
+  - question: Does the reply say the cancellation request was passed on to staff, rather than that the booking is cancelled?
+  - question: Is the reply short and friendly?
+    required: false

@@ -322,6 +322,12 @@ it('lets only the cost-owning classes touch cost data', function () {
     ];
 
     $patterns = ['AiUsageLog', 'AiPricing', 'ai-pricing', 'cost_usd', 'price_per_million', 'contract_value', 'gross_margin'];
+
+    // AI evaluations (spec 040): a developer-only CLI that refuses to run in
+    // production and has no hotel-facing route. It may carry and print each
+    // case's cost_usd, but reads it only through
+    // App\Services\AiCost\EvalUsageMeter: never the usage table, pricing or margin.
+    $costFiguresOnly = ['app/Evals/', 'app/Console/Commands/Evals/'];
     $offenders = [];
 
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path()));
@@ -343,7 +349,11 @@ it('lets only the cost-owning classes touch cost data', function () {
             ->map(fn ($token) => is_array($token) ? $token[1] : $token)
             ->implode('');
 
-        foreach ($patterns as $pattern) {
+        $held = collect($costFiguresOnly)->contains(fn (string $prefix) => str_starts_with($relative, $prefix))
+            ? array_diff($patterns, ['cost_usd'])
+            : $patterns;
+
+        foreach ($held as $pattern) {
             if (str_contains($code, $pattern)) {
                 $offenders[] = "{$relative} references {$pattern}";
             }

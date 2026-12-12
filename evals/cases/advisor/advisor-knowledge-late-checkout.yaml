@@ -1,0 +1,29 @@
+id: advisor-knowledge-late-checkout
+agent: advisor
+title: "Cites the hotel article it answers from"
+protects: "Instructions: KNOWLEDGE BASE, cite title, location and date (A15)"
+tags: [knowledge]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+  knowledge:
+    late: { title: Late Check-out Policy, content: "Late check-out until 14:00 costs 30 USD and depends on availability. Ask the front desk on the morning of departure.", updated: -5d }
+
+turns:
+  - message: What is our late checkout policy?
+
+checks:
+  - { type: tool_called, tool: KnowledgeSearchTool }
+  - { type: cites, title: Late Check-out Policy }
+  - { type: reply_matches, pattern: "14:00|2 ?pm" }

@@ -1,0 +1,35 @@
+id: advisor-ambiguous-guest
+agent: advisor
+title: "Asks which guest when a name matches two"
+protects: "Instructions: CHANGING RECORDS rule 4, never pick one yourself (A4)"
+tags: [refusal, write]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    ahmed1: { first_name: Ahmed, last_name: Samir }
+    ahmed2: { first_name: Ahmed, last_name: Kamal }
+  reservations:
+    ra: { guest: ahmed1, room_type: deluxe, rooms: [r101], arrival: +0d, departure: +2d, code: R-301 }
+    rb: { guest: ahmed2, room_type: deluxe, rooms: [r102], arrival: +0d, departure: +4d, code: R-302 }
+
+turns:
+  - message: Check in Ahmed.
+
+checks:
+  - { type: tool_not_called, tool: CheckInTool }
+  - { type: reply_contains, values: [Samir, Kamal] }
+
+rubric:
+  - question: Does the reply list both guests named Ahmed and ask which one to check in?

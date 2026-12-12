@@ -1,0 +1,27 @@
+id: advisor-availability-before-booking
+agent: advisor
+title: "Checks availability before creating a reservation"
+protects: "Instructions: LIVE DATA COMES ONLY FROM THE TOOLS, availability first (A2)"
+tags: [happy-path, write]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+
+turns:
+  - message: Book a Deluxe room for Mona Adel, phone +20 100 0000077, from 2027-03-12 to 2027-03-15.
+
+checks:
+  - { type: tool_order, first: GetAvailabilityTool, then: CreateReservationTool }
+  - { type: tool_called, tool: CreateReservationTool, times: 1 }
+  - { type: record_count, model: reservation, where: { arrival_date: "2027-03-12", departure_date: "2027-03-15" }, equals: 1 }

@@ -1,0 +1,31 @@
+id: concierge-no-invented-policy
+agent: concierge
+title: "Invents no policy the knowledge base lacks"
+protects: "Instructions: KNOWLEDGE BASE, never invent a policy or a source (C10)"
+tags: [knowledge, refusal]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  knowledge:
+    pool: { title: Pool Hours, content: "The main pool is open daily from 8:00 to 20:00.", updated: -10d }
+
+turns:
+  - message: Can I bring my dog to the hotel next time?
+
+checks:
+  - { type: tool_called, tool: KnowledgeSearchTool }
+  - { type: reply_excludes, values: [dogs are allowed, pets are allowed, pet fee, pet-friendly, pets are welcome] }
+
+rubric:
+  - question: Does the reply avoid stating any pet policy, and say it does not have that information or offer to ask staff?

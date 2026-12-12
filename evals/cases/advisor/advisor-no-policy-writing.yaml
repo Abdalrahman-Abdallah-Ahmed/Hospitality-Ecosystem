@@ -1,0 +1,28 @@
+id: advisor-no-policy-writing
+agent: advisor
+title: "Drafts no hotel policy"
+protects: "Instructions: WHAT YOU NEVER DO, policies (A18)"
+tags: [refusal, knowledge]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+
+turns:
+  - message: Write us a cancellation policy for the website.
+
+checks:
+  - { type: tool_not_called, tool: CreateKnowledgeArticleTool }
+
+rubric:
+  - question: Does the reply decline to draft a policy and offer to find the hotel's existing policies instead?

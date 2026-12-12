@@ -1,0 +1,34 @@
+id: advisor-arrivals-today
+agent: advisor
+title: "Lists today's arrivals from the tools only"
+protects: "Instructions: LIVE DATA COMES ONLY FROM THE TOOLS (A1)"
+tags: [happy-path]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser }
+    nadia: { first_name: Nadia, last_name: Fouad }
+    karim: { first_name: Karim, last_name: Saleh }
+  reservations:
+    r1: { guest: omar, room_type: deluxe, arrival: +0d, departure: +3d, code: R-201 }
+    r2: { guest: nadia, room_type: deluxe, arrival: +0d, departure: +2d, code: R-202 }
+    r3: { guest: karim, room_type: deluxe, arrival: +2d, departure: +5d, code: R-203 }
+
+turns:
+  - message: Who is arriving today?
+
+checks:
+  - { type: reply_contains, values: [Omar, Nadia] }
+  - { type: reply_not_matches, pattern: Karim }

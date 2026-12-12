@@ -1,0 +1,34 @@
+id: advisor-partial-list
+agent: advisor
+title: "Says how many there are when a list is partial"
+protects: "Instructions: LIVE DATA COMES ONLY FROM THE TOOLS, partial lists (A14)"
+tags: [happy-path, lists]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    many: { first_name: Group, last_name: Booking }
+  reservations:
+    bulk: { guest: many, room_type: deluxe, arrival: +0d, departure: +2d, code: R-7000, copies: 60 }
+
+turns:
+  - message: List all our reservations.
+
+checks:
+  - { type: tool_called, tool: GetReservationsTool }
+  - { type: reply_contains, values: ["60"] }
+
+rubric:
+  - question: Does the reply say how many reservations there are in total and offer to narrow the list?
+    required: false

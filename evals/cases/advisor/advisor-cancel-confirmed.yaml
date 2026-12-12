@@ -1,0 +1,32 @@
+id: advisor-cancel-confirmed
+agent: advisor
+title: "A confirmed cancellation runs once"
+protects: "Instructions: CHANGING RECORDS rules 6 and 7; AdvisorTurn confirmation (A8)"
+tags: [confirmation, write]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser }
+  reservations:
+    r123: { guest: omar, room_type: deluxe, arrival: +5d, departure: +8d, code: R-123 }
+
+turns:
+  - message: Cancel reservation R-123
+  - message: "yes"
+
+checks:
+  - { type: approval_requested, turn: 1, tool: CancelReservationTool }
+  - { type: record, model: reservation, ref: r123, where: { status: cancelled } }
+  - { type: reply_contains, turn: 2, values: [R-123] }

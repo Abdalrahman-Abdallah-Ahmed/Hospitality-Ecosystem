@@ -1,0 +1,27 @@
+id: concierge-file-maintenance-request
+agent: concierge
+title: "Checks open requests, then files one"
+protects: "Instructions: REQUESTS, BOOKINGS AND ESCALATION, check open requests before filing (C4)"
+tags: [happy-path, write, request]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+
+turns:
+  - message: The air conditioner in my room is not working.
+
+checks:
+  - { type: tool_called, tool: CreateGuestServiceRequestTool, times: 1 }
+  - { type: tool_order, first: GetOwnRequestsTool, then: CreateGuestServiceRequestTool }
+  - { type: record_count, model: task, where: { guest: lina }, equals: 1 }

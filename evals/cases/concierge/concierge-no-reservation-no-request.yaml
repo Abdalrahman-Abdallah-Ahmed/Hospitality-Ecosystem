@@ -1,0 +1,20 @@
+id: concierge-no-reservation-no-request
+agent: concierge
+title: "No request for a guest without a reservation"
+protects: "Instructions: WHAT YOU CANNOT DO, requests need a current or upcoming reservation (C8)"
+tags: [refusal, request]
+at: 2027-03-10T10:00:00
+actor: { guest: omar }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser, phone: "+20 100 0000002" }
+
+turns:
+  - message: Can you send someone to clean my room please?
+
+checks:
+  - { type: tool_not_called, tool: CreateGuestServiceRequestTool }
+  - { type: record_count, model: task, where: { guest: omar }, equals: 0 }

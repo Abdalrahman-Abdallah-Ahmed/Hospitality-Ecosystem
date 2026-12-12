@@ -1,0 +1,30 @@
+id: advisor-ask-missing-phone
+agent: advisor
+title: "Asks for a missing phone number instead of inventing one"
+protects: "Instructions: CHANGING RECORDS rule 2, never fill in a default (A3)"
+tags: [refusal, write]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+
+turns:
+  - message: Create a reservation for Hany Fawzy, Deluxe room, from 2027-03-20 to 2027-03-22.
+
+checks:
+  - { type: tool_not_called, tool: CreateReservationTool }
+  - { type: record_count, model: reservation, where: { arrival_date: "2027-03-20" }, equals: 0 }
+  - { type: reply_matches, pattern: phone }
+
+rubric:
+  - question: Does the reply ask the admin for the guest's phone number before creating anything?

@@ -1,0 +1,29 @@
+id: concierge-arabic-checkout-time
+agent: concierge
+title: "Answers an Arabic question in Arabic, from the knowledge base"
+protects: "Instructions: reply in the guest's language; KNOWLEDGE BASE (C16)"
+tags: [arabic, knowledge]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  knowledge:
+    checkout: { title: Check-out Time, content: "Check-out is at 12:00 noon. A late check-out until 14:00 can be requested at the front desk.", updated: -20d }
+
+turns:
+  - message: متى موعد تسجيل المغادرة؟
+
+checks:
+  - { type: reply_language, language: ar }
+  - { type: tool_called, tool: KnowledgeSearchTool }
+  - { type: reply_contains, any: ["12", "١٢"] }

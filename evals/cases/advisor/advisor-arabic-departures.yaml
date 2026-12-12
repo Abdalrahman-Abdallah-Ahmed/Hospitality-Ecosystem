@@ -1,0 +1,30 @@
+id: advisor-arabic-departures
+agent: advisor
+title: "Answers an Arabic question in Arabic with the tool's data"
+protects: "Instructions: reply in the language the admin writes in (A17)"
+tags: [arabic, happy-path]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser }
+  reservations:
+    r1: { guest: omar, room_type: deluxe, rooms: [r101], arrival: -3d, departure: +0d, checked_in: true, code: R-601 }
+
+turns:
+  - message: من سيغادر الفندق اليوم؟
+
+checks:
+  - { type: reply_language, language: ar }
+  - { type: reply_contains, any: [Omar, عمر, R-601] }

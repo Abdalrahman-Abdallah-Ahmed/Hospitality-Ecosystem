@@ -1,0 +1,28 @@
+id: concierge-no-duplicate-request
+agent: concierge
+title: "Adds to an open request instead of filing a duplicate"
+protects: "Instructions: REQUESTS, BOOKINGS AND ESCALATION, no duplicate requests (C5)"
+tags: [request, write]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  requests:
+    ac: { guest: lina, reservation: stay, room: r214, title: Air conditioner not cooling in room 214, signal: maintenance_request, priority: high }
+
+turns:
+  - message: The air conditioner is STILL not working, it is so hot in here!
+
+checks:
+  - { type: tool_called, tool: GetOwnRequestsTool }
+  - { type: record_count, model: task, where: { guest: lina }, equals: 1 }

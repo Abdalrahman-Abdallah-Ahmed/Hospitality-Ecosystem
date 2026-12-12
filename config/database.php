@@ -103,6 +103,26 @@ return [
             'options' => [PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 30)],
         ],
 
+        // AI agent evaluations (spec 040): the pgsql server, but its own
+        // database, which `eval:run` wipes. No DB_URL, so a URL in the
+        // environment can never point it at another database. EvalEnvironment
+        // refuses any name that does not end in _eval.
+        'eval' => [
+            'driver' => 'pgsql',
+            'url' => null,
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '5432'),
+            'database' => env('EVAL_DB_DATABASE', 'Hospitality_Ecosystem_eval'),
+            'username' => env('DB_USERNAME', 'root'),
+            'password' => env('DB_PASSWORD', ''),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'options' => [PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 30)],
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

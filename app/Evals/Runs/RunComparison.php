@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Evals\Runs;
+
+use App\Evals\Runs\Results\CaseResult;
+use App\Evals\Runs\Results\Usage;
+use InvalidArgumentException;
+
+/**
+ * Two runs side by side (spec 040, FR-022; data-model.md, Comparison):
+ * changed verdicts, cases in one run only, and totals over the cases both
+ * ran, with their difference. Matched by case id.
+ */
+class RunComparison
+{
+    /**
+     * @param  array<string, mixed>  $a
+     * @param  array<string, mixed>  $b
+     * @return array{warnings: list<string>, changed: list<array{case_id: string, from: string, to: string}>, only_in_a: list<string>, only_in_b: list<string>, totals: array{a: array<string, mixed>, b: array<string, mixed>, diff: array<string, float|int>}, per_case: list<array<string, mixed>>}
+     */
+    public function compare(array $a, array $b): array
+    {
+        if (($a['schema'] ?? null) !== ($b['schema'] ?? null)) {
+            throw new InvalidArgumentException('The two runs use different file schemas ('.($a['schema'] ?? '?').' and '.($b['schema'] ?? '?').') and cannot be compared.');
+        }
+
+        $casesA = collect($a['cases'] ?? [])->keyBy('case_id');
+        $casesB = collect($b['cases'] ?? [])->keyBy('case_id');
+        $shared = $casesA->keys()->intersect($casesB->keys())->values();
+
+        $totalsA = RunResult::totalsOf($shared->map(fn ($id) => $casesA[$id])->all());
+        $totalsB = RunResult::totalsOf($shared->map(fn ($id) => $casesB[$id])->all());
+
+        return [
+            'warnings' => $this->warnings($a, $b, $shared->all(), $casesA->all(), $casesB->all()),
+            'changed' => $shared
+                ->filter(fn ($id) => $casesA[$id]['verdict'] !== $casesB[$id]['verdict'])
+                ->map(fn ($id) => ['case_id' => $id, 'from' => $casesA[$id]['verdict'], 'to' => $casesB[$id]['verdict']])
+                ->values()
+                ->all(),
+            'only_in_a' => $casesA->keys()->diff($casesB->keys())->values()->all(),
+            'only_in_b' => $casesB->keys()->diff($casesA->keys())->values()->all(),
+            'totals' => [
+                'a' => $totalsA,
+                'b' => $totalsB,
+                'diff' => $this->diff($totalsA['agent'], $totalsB['agent']) + ['pass_rate' => round($totalsB['pass_rate'] - $totalsA['pass_rate'], 4)],
+            ],
+            'per_case' => $shared->map(function ($id) use ($casesA, $casesB) {
+                $figuresA = CaseResult::fromArray($casesA[$id])->agentTotals();
+                $figuresB = CaseResult::fromArray($casesB[$id])->agentTotals();
+
+                return [
+                    'case_id' => $id,
+                    'verdict_a' => $casesA[$id]['verdict'],
+                    'verdict_b' => $casesB[$id]['verdict'],
+                    'a' => $figuresA,
+                    'b' => $figuresB,
+                    'diff' => $this->diff($figuresA, $figuresB),
+                ];
+            })->all(),
+        ];
+    }
+
+    /**
+     * Shared cases that passed in the first run and failed, errored or were
+     * skipped (not run for the spend limit) in the second.
+     *
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return list<string>
+     */
+    public function regressions(array $before, array $after): array
+    {
+        $now = collect($after['cases'] ?? [])->keyBy('case_id');
+
+        return collect($before['cases'] ?? [])
+            ->filter(fn (array $case) => $case['verdict'] === 'passed'
+                && in_array($now[$case['case_id']]['verdict'] ?? null, ['failed', 'errored', 'skipped'], true))
+            ->pluck('case_id')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $a
+     * @param  array<string, mixed>  $b
+     * @param  list<string>  $shared
+     * @param  array<string, array<string, mixed>>  $casesA
+     * @param  array<string, array<string, mixed>>  $casesB
+     * @return list<string>
+     */
+    private function warnings(array $a, array $b, array $shared, array $casesA, array $casesB): array
+    {
+        $warnings = [];
+
+        foreach (array_intersect_key($a['fingerprint']['agents'] ?? [], $b['fingerprint']['agents'] ?? []) as $agent => $fingerprintA) {
+            $fingerprintB = $b['fingerprint']['agents'][$agent];
+
+            foreach (['provider', 'model'] as $field) {
+                if (($fingerprintA[$field] ?? null) !== ($fingerprintB[$field] ?? null)) {
+                    $warnings[] = "{$agent}: the {$field} differs (".($fingerprintA[$field] ?? '?').' vs '.($fingerprintB[$field] ?? '?').'), so the difference may come from the model, not the change.';
+                }
+            }
+        }
+
+        foreach (['a' => $a, 'b' => $b] as $side => $run) {
+            if ($run['fingerprint']['git_dirty'] ?? false) {
+                $warnings[] = "Run {$side} ({$run['id']}) was made with uncommitted changes.";
+            }
+        }
+
+        foreach ($shared as $id) {
+            if (($casesA[$id]['case_version'] ?? null) !== ($casesB[$id]['case_version'] ?? null)) {
+                $warnings[] = "Case {$id} changed between the runs.";
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * @param  array<string, int|float>  $a
+     * @param  array<string, int|float>  $b
+     * @return array<string, int|float>
+     */
+    private function diff(array $a, array $b): array
+    {
+        $diff = [];
+
+        foreach (Usage::AGENT as $key) {
+            $value = ($b[$key] ?? 0) - ($a[$key] ?? 0);
+            $diff[$key] = $key === 'cost_usd' ? round($value, 6) : $value;
+        }
+
+        return $diff;
+    }
+}

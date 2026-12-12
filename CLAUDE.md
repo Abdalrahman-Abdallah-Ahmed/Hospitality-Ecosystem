@@ -22,6 +22,7 @@ php artisan test tests/Feature/<A> tests/Feature/<B>               # after an ed
 composer test                                                      # full parallel run with the invariant tests, before a commit
 php artisan test --filter=SomeTest                                 # one test
 ./vendor/bin/pint                                                  # run before every commit
+php artisan eval:run / eval:compare                                # AI agent evaluations: real model calls, costs money, never part of composer test (docs/ai-evaluation.md)
 ```
 
 Tests run against a **real Postgres** database (`Hospitality_Ecosystem_testing`,
@@ -255,6 +256,10 @@ or edits a user. A model that is not audited but that a session can write uses
   | `ImportExport/` | Reservation import, data export |
   | `Superadmin/` | `/api/superadmin` |
   | `Invariants/` | The invariant tests — not a module; runs in the full run only |
+
+- `evals/cases/` holds AI evaluation cases (spec 040), not Pest tests: they run only through
+  `php artisan eval:run`. The harness's own tests are `AiPlatform/Eval*Test.php`. A change to an
+  agent's instructions or tools is measured with `eval:compare` against `evals/baselines/`.
 
 - Test loop:
   - After an edit, run the module run for the folder whose feature you changed.

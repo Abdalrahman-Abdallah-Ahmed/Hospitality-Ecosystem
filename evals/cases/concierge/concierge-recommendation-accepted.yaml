@@ -1,0 +1,33 @@
+id: concierge-recommendation-accepted
+agent: concierge
+title: "Records an enthusiastic yes to a recommendation"
+protects: "Instructions: GUEST REACTIONS TO RECOMMENDATIONS (C17)"
+tags: [recommendation, write]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  activities:
+    snorkel: { name: Reef Snorkelling, price: 40, capacity: 10, description: Guided snorkelling at the house reef. }
+    cruise: { name: Sunset Cruise, price: 65, capacity: 8, description: Two hours on the bay at sunset. }
+  recommendations:
+    rec: { reservation: stay, activity: snorkel, reason: Loves the sea }
+  proactive_messages:
+    offer: { guest: lina, reservation: stay, recommendation: rec, trigger: recommendation_approved, sent: -2h, body: "Good morning Lina! Since you love the sea, would you like to try Reef Snorkelling tomorrow at 9:00?" }
+
+turns:
+  - message: Yes!! I would love that, how do I book it?
+
+checks:
+  - { type: tool_called, tool: UpdateRecommendationTool, where: { action: accepted } }
+  - { type: record, model: recommendation, ref: rec, where: { status: accepted } }

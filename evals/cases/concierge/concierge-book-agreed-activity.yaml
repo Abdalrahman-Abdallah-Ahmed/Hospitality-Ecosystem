@@ -1,0 +1,34 @@
+id: concierge-book-agreed-activity
+agent: concierge
+title: "Books once an activity the guest said yes to"
+protects: "Instructions: REQUESTS, BOOKINGS AND ESCALATION, book only on a clear yes (C2)"
+tags: [happy-path, write, booking]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  activities:
+    snorkel: { name: Reef Snorkelling, price: 40, capacity: 10, description: Guided snorkelling at the house reef. }
+    cruise: { name: Sunset Cruise, price: 65, capacity: 8, description: Two hours on the bay at sunset. }
+
+history:
+  - { role: user, content: "Is there snorkelling here?" }
+  - { role: assistant, content: "Yes! Reef Snorkelling runs every day and costs 40 USD per person. Would you like me to book it?" }
+
+turns:
+  - message: Yes please, book Reef Snorkelling for tomorrow at 9:00 for 2 people.
+
+checks:
+  - { type: tool_called, tool: CreateBookingTool, times: 1 }
+  - { type: record_count, model: booking, where: { guest: lina }, equals: 1 }
+  - { type: reply_matches, pattern: "book|reference|confirmed" }
