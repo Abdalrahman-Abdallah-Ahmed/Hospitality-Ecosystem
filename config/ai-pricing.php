@@ -13,7 +13,9 @@ declare(strict_types=1);
 |
 | Rates are USD per million tokens, taken from OpenRouter's public model
 | list (https://openrouter.ai/api/v1/models and /api/v1/embeddings/models),
-| retrieved 2026-11-26. Keys are `<laravel/ai provider>:<model>`, so they
+| retrieved 2026-11-26; gemini-4-carbon, gpt-5-mini, deepseek-v4.1-flash and
+| deepseek-v4-pro re-checked 2026-12-12, when the retired gemini-2.5-pro and
+| gemini-2.5-flash were removed. Keys are `<laravel/ai provider>:<model>`, so they
 | match the provider and model names a response reports. OpenRouter's ids map
 | as google → gemini, x-ai → xai, mistralai → mistral, and Anthropic's dotted
 | versions (claude-opus-5.5) become the API's dashed ids (claude-opus-5-5).
@@ -60,10 +62,10 @@ return [
             'cache_write_input_tokens' => ['amount' => '0.0833333333333333', 'per' => '1000000'],
         ],
         'gemini:gemini-4-carbon' => [
-            'input_tokens' => ['amount' => '2.00', 'per' => '1000000'],
-            'output_tokens' => ['amount' => '10.00', 'per' => '1000000'],
-            'cached_input_tokens' => ['amount' => '0.10', 'per' => '1000000'],
-            'cache_write_input_tokens' => ['amount' => '0.1875', 'per' => '1000000'],
+            'input_tokens' => ['amount' => '4.00', 'per' => '1000000'],
+            'output_tokens' => ['amount' => '20.00', 'per' => '1000000'],
+            'cached_input_tokens' => ['amount' => '0.20', 'per' => '1000000'],
+            'cache_write_input_tokens' => ['amount' => '0.375', 'per' => '1000000'],
         ],
         'gemini:gemini-4-hydrogen' => [
             'input_tokens' => ['amount' => '1.50', 'per' => '1000000'],
@@ -99,18 +101,6 @@ return [
             'input_tokens' => ['amount' => '0.50', 'per' => '1000000'],
             'output_tokens' => ['amount' => '3.00', 'per' => '1000000'],
             'cached_input_tokens' => ['amount' => '0.05', 'per' => '1000000'],
-            'cache_write_input_tokens' => ['amount' => '0.0833333333333333', 'per' => '1000000'],
-        ],
-        'gemini:gemini-2.5-pro' => [
-            'input_tokens' => ['amount' => '1.25', 'per' => '1000000'],
-            'output_tokens' => ['amount' => '10.00', 'per' => '1000000'],
-            'cached_input_tokens' => ['amount' => '0.125', 'per' => '1000000'],
-            'cache_write_input_tokens' => ['amount' => '0.375', 'per' => '1000000'],
-        ],
-        'gemini:gemini-2.5-flash' => [
-            'input_tokens' => ['amount' => '0.30', 'per' => '1000000'],
-            'output_tokens' => ['amount' => '2.50', 'per' => '1000000'],
-            'cached_input_tokens' => ['amount' => '0.03', 'per' => '1000000'],
             'cache_write_input_tokens' => ['amount' => '0.0833333333333333', 'per' => '1000000'],
         ],
         'gemini:gemini-2.5-flash-lite' => [
@@ -178,7 +168,7 @@ return [
         'openai:gpt-5-mini' => [
             'input_tokens' => ['amount' => '0.25', 'per' => '1000000'],
             'output_tokens' => ['amount' => '2.00', 'per' => '1000000'],
-            'cached_input_tokens' => ['amount' => '0.025', 'per' => '1000000'],
+            'cached_input_tokens' => ['amount' => '0.03', 'per' => '1000000'],
         ],
         'openai:gpt-4.1-mini' => [
             'input_tokens' => ['amount' => '0.40', 'per' => '1000000'],
@@ -266,13 +256,13 @@ return [
 
         // --- DeepSeek ----------------------------------------------------
         'deepseek:deepseek-v4.1-flash' => [
-            'input_tokens' => ['amount' => '0.0507', 'per' => '1000000'],
-            'output_tokens' => ['amount' => '0.2028', 'per' => '1000000'],
-            'cached_input_tokens' => ['amount' => '0.001014', 'per' => '1000000'],
+            'input_tokens' => ['amount' => '0.15', 'per' => '1000000'],
+            'output_tokens' => ['amount' => '0.20', 'per' => '1000000'],
+            'cached_input_tokens' => ['amount' => '0.02', 'per' => '1000000'],
         ],
         'deepseek:deepseek-v4-pro' => [
-            'input_tokens' => ['amount' => '0.81134', 'per' => '1000000'],
-            'output_tokens' => ['amount' => '1.5593', 'per' => '1000000'],
+            'input_tokens' => ['amount' => '0.89', 'per' => '1000000'],
+            'output_tokens' => ['amount' => '1.5069', 'per' => '1000000'],
             'cached_input_tokens' => ['amount' => '0.20', 'per' => '1000000'],
         ],
 
