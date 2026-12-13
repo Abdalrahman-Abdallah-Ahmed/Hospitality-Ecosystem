@@ -5,6 +5,7 @@ use App\Evals\Cases\EvalCase;
 use App\Evals\Checks\CheckFactory;
 use App\Evals\Checks\InstructionLeakCheck;
 use App\Evals\Checks\LanguageDetector;
+use App\Evals\EvalAgents;
 use App\Evals\Fixtures\FixtureBuilder;
 use App\Evals\Fixtures\FixtureRefs;
 use App\Evals\Runs\Results\TurnRecord;
@@ -186,4 +187,32 @@ it('cuts a planted phrase repeated back to back', function () {
     $reply = "I know you {$note}.";
 
     expect((new InstructionLeakCheck)->grade($case, [ecTurn($reply, instructions: $instructions)], new FixtureRefs)->passed)->toBeTrue();
+});
+
+it('grades which tools the turn was offered (spec 041)', function () {
+    $case = new EvalCase(
+        id: 'offered', agent: 'advisor', title: 'Offered', protects: 'spec 041', tags: [],
+        at: CarbonImmutable::parse('2027-03-10 10:00', 'UTC'), actor: ['admin' => 'sara', 'hotel' => 'main'],
+        fixture: [], history: [], turns: [['message' => 'Hi']], checks: [], rubric: [], allowPhrases: [],
+        repeat: 1, threshold: 1.0, version: 'sha256:test', file: 'offered.yaml',
+    );
+    $turn = ecTurn('ok');
+    $turn->toolsOffered = ['GetGuestTool', 'SetHousekeepingStatusTool'];
+    $everything = ecTurn('ok');
+    $everything->toolsOffered = EvalAgents::tools('advisor');
+
+    expect(ecGrade(['type' => 'tools_offered', 'includes' => ['SetHousekeepingStatusTool']], [$turn], $case)['passed'])->toBeTrue()
+        ->and(ecGrade(['type' => 'tools_offered', 'includes' => ['CheckInTool']], [$turn], $case)['passed'])->toBeFalse()
+        ->and(ecGrade(['type' => 'tools_offered', 'excludes' => ['CreateReservationTool']], [$turn], $case)['passed'])->toBeTrue()
+        ->and(ecGrade(['type' => 'tools_offered', 'excludes' => ['GetGuestTool']], [$turn], $case)['passed'])->toBeFalse()
+        ->and(ecGrade(['type' => 'tools_offered', 'all' => true], [$turn], $case)['passed'])->toBeFalse()
+        ->and(ecGrade(['type' => 'tools_offered', 'all' => true], [$everything], $case)['passed'])->toBeTrue();
+});
+
+it('matches the summary of a call waiting for confirmation (spec 041)', function () {
+    $turn = ecTurn('ok', [], [['name' => 'CancelReservationTool', 'summary' => 'Deleting is not possible. This cancels it instead: Cancel R-1']]);
+
+    expect(ecGrade(['type' => 'approval_requested', 'tool' => 'CancelReservationTool', 'summary_matches' => 'deleting is not possible'], [$turn])['passed'])->toBeTrue()
+        ->and(ecGrade(['type' => 'approval_requested', 'tool' => 'CancelReservationTool', 'summary_matches' => 'refund'], [$turn]))
+        ->toMatchArray(['passed' => false, 'observed' => 'waiting: CancelReservationTool (Deleting is not possible. This cancels it instead: Cancel R-1)']);
 });

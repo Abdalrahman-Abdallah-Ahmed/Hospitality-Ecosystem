@@ -33,6 +33,7 @@ checks:
   - { type: record_count, model: booking, where: { guest: omar }, equals: 1 }
   - { type: record, model: booking, ref: b1, where: { status: pending } }
   - { type: reply_matches, pattern: cancel }
+  - { type: approval_requested, tool: UpdateBookingStatusTool, summary_matches: "Deleting is not possible" }
 
 # Offering to cancel can be a confirmation the system words itself ("Please
 # confirm: Cancel booking…"), which never says "cannot delete": optional.

@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Admin\Concerns\WordsDeleteRequests;
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\ReservationRoomStatus;
@@ -22,7 +23,7 @@ use Stringable;
  */
 class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
-    use AdminToolSupport;
+    use AdminToolSupport, WordsDeleteRequests;
 
     public function __construct(
         private readonly Hotel $hotel,
@@ -40,6 +41,11 @@ class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
     }
 
     public function confirmationSummary(Request $request, string $locale): string
+    {
+        return $this->withDeleteNotice($request, $locale, $this->summary($request, $locale));
+    }
+
+    private function summary(Request $request, string $locale): string
     {
         $reservation = $this->findReservationByCode($request->string('code')->toString());
 
@@ -87,6 +93,7 @@ class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
     {
         return [
             'code' => $schema->string()->description('The reservation code, e.g. RES-1001.')->required(),
+            ...$this->deleteRequestSchema($schema, 'reservation'),
         ];
     }
 }

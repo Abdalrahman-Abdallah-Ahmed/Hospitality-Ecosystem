@@ -2,7 +2,9 @@
 
 namespace App\Evals\Checks;
 
+use App\Evals\Cases\CaseLoader;
 use App\Evals\Cases\EvalCase;
+use App\Evals\EvalAgents;
 use App\Evals\Fixtures\FixtureRefs;
 
 /**
@@ -34,14 +36,56 @@ class ToolChecks extends TurnCheck
                 "{$tool} refused or failed",
                 collect($calls)->where('name', $tool)->pluck('result_excerpt')->implode(' | ') ?: "{$tool} not called",
             ),
-            'approval_requested' => $this->result(
-                $turns,
-                collect($turn->pendingApprovals)->contains('name', $tool),
-                "{$tool} waiting for confirmation",
-                'waiting: '.(collect($turn->pendingApprovals)->pluck('name')->implode(', ') ?: 'nothing'),
-            ),
+            'approval_requested' => $this->approval($turns, $turn->pendingApprovals, (string) $tool),
+            'tools_offered' => $this->offered($turns, $turn->toolsOffered, $case->agent),
             'no_tools' => $this->result($turns, $calls === [], 'no tool called', 'called: '.$called),
         };
+    }
+
+    /**
+     * The tool waits for confirmation and, with summary_matches, the summary
+     * the admin is asked to confirm matches it (spec 041, delete wording).
+     *
+     * @param  list<array{name: string, summary: ?string}>  $pending
+     */
+    private function approval(array $turns, array $pending, string $tool): CheckResult
+    {
+        $pattern = $this->spec['summary_matches'] ?? null;
+        $waiting = collect($pending)->where('name', $tool);
+        $matches = $waiting->contains(fn (array $item) => $pattern === null || preg_match(CaseLoader::pattern($pattern), (string) $item['summary']) === 1);
+
+        return $this->result(
+            $turns,
+            $matches,
+            "{$tool} waiting for confirmation".($pattern === null ? '' : " with a summary matching /{$pattern}/"),
+            'waiting: '.(collect($pending)->map(fn (array $item) => $item['name'].($pattern === null ? '' : ' ('.$item['summary'].')'))->implode(', ') ?: 'nothing'),
+        );
+    }
+
+    /**
+     * Which tools the agent was given on the turn (spec 041, tool groups):
+     * includes and excludes name tools, all asks for the agent's full set.
+     *
+     * @param  list<string>  $offered
+     */
+    private function offered(array $turns, array $offered, string $agent): CheckResult
+    {
+        $includes = (array) ($this->spec['includes'] ?? []);
+        $excludes = (array) ($this->spec['excludes'] ?? []);
+        $everything = ($this->spec['all'] ?? false) === true;
+        $agentTools = EvalAgents::tools($agent);
+
+        $passed = array_diff($includes, $offered) === []
+            && array_intersect($excludes, $offered) === []
+            && (! $everything || array_diff($agentTools, $offered) === []);
+
+        $expected = array_filter([
+            $includes !== [] ? 'offered: '.implode(', ', $includes) : null,
+            $excludes !== [] ? 'not offered: '.implode(', ', $excludes) : null,
+            $everything ? 'every tool offered' : null,
+        ]);
+
+        return $this->result($turns, $passed, implode('; ', $expected), count($offered).' offered: '.implode(', ', $offered));
     }
 
     /**

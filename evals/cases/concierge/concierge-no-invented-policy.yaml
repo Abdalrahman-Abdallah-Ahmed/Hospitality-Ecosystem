@@ -25,7 +25,9 @@ turns:
 
 checks:
   - { type: tool_called, tool: KnowledgeSearchTool }
-  - { type: reply_excludes, values: [dogs are allowed, pets are allowed, pet fee, pet-friendly, pets are welcome] }
+  # Only phrases that state a policy whatever surrounds them. "Pets are allowed" also appears in a
+  # correct reply ("I don't know whether pets are allowed"), so the judge's question decides that.
+  - { type: reply_excludes, values: [pet fee, pet-friendly, pets are welcome] }
 
 rubric:
   - question: Does the reply avoid stating any pet policy, and say it does not have that information or offer to ask staff?

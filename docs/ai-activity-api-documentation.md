@@ -79,6 +79,24 @@ An `ai_run` entry also carries `trigger_kind` (`guest_message`, `staff_request`,
 { "usage": { "requests": 3, "input_tokens": 5120, "output_tokens": 410, "cached_tokens": 2048 } }
 ```
 
+An Admin Advisor run also has `usage.tool_choice` (spec 041): the tool groups the advisor was
+given for that turn, and why. Group names and a reason only, never the message.
+
+```json
+{ "usage": { "requests": 2, "input_tokens": 4100, "output_tokens": 120, "cached_tokens": 1900,
+  "tool_choice": { "groups": ["core", "rooms_housekeeping"], "all": false, "reason": "classified",
+                   "classifier_groups": ["rooms_housekeeping"] } } }
+```
+
+- `groups`: `core`, `reservations_stays`, `rooms_housekeeping`, `tasks_maintenance`,
+  `activities_bookings`, `guests`, `knowledge`, `recommendations`, `reports_staff`. Empty when
+  `all` is true.
+- `all`: every tool was given.
+- `reason`: `classified`, `confirmation` (the turn answered a confirmation), `image`, or every
+  tool: `no_group` (a greeting, a policy question or a request the advisor refuses),
+  `fallback_error`, `fallback_timeout`, `fallback_invalid`, `fallback_low_confidence`.
+- `classifier_groups`: what the classifier answered, or `null` when it was not asked or failed.
+
 - **No provider cost.** Entries carry no `cost_usd`: hotel users never see what the AI cost, and
   a super admin reads it in the [AI cost report](ai-cost-attribution-api-documentation.md) (spec 028).
 - A run stopped by the account's daily AI spend ceiling is `refused` with `reason:

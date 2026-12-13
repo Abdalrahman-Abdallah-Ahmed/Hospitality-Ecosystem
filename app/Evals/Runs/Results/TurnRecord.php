@@ -18,6 +18,8 @@ final class TurnRecord
      * @param  array<string, array{calls: int, steps: int, input_tokens: int, output_tokens: int, cached_tokens: int, latency_ms: int, cost_usd: float}>  $agents
      * @param  array{whatsapp: int, notifications: list<string>, jobs: list<string>}  $outbound
      * @param  array<string, mixed>|null  $result  an agent's structured output, for agents that return one
+     * @param  list<string>  $toolsOffered  the names of the tools the agent under test was given
+     * @param  array{groups: list<string>, all: bool, reason: string, classifier_groups: ?list<string>}|null  $toolChoice  the Advisor's tool groups for the turn (spec 041)
      */
     public function __construct(
         public string $message,
@@ -30,6 +32,8 @@ final class TurnRecord
         public ?string $toolsHash = null,
         public string $instructions = '',
         public ?array $result = null,
+        public array $toolsOffered = [],
+        public ?array $toolChoice = null,
     ) {}
 
     /**
@@ -57,7 +61,9 @@ final class TurnRecord
             'instructions_hash' => $this->instructionsHash,
             'tools_hash' => $this->toolsHash,
             'result' => $this->result,
-        ], fn ($value, string $key) => $key !== 'result' || $value !== null, ARRAY_FILTER_USE_BOTH);
+            'tools_offered' => $this->toolsOffered,
+            'tool_choice' => $this->toolChoice,
+        ], fn ($value, string $key) => ! in_array($key, ['result', 'tool_choice'], true) || $value !== null, ARRAY_FILTER_USE_BOTH);
     }
 
     /**
@@ -75,6 +81,8 @@ final class TurnRecord
             instructionsHash: $data['instructions_hash'] ?? null,
             toolsHash: $data['tools_hash'] ?? null,
             result: $data['result'] ?? null,
+            toolsOffered: $data['tools_offered'] ?? [],
+            toolChoice: $data['tool_choice'] ?? null,
         );
     }
 }

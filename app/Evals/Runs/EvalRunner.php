@@ -218,6 +218,8 @@ class EvalRunner
             toolsHash: $captured['tools'] !== [] ? $hashes['tools_hash'] : null,
             instructions: $captured['instructions'],
             result: $answer['result'] ?? null,
+            toolsOffered: array_column($captured['tools'], 'name'),
+            toolChoice: $captured['tool_choice'] ?? null,
         );
 
         return [$turn, $answer['conversation_id'] ?? $conversationId];

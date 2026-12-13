@@ -1,0 +1,32 @@
+id: advisor-route-history-tool
+agent: advisor
+title: "A turn completes when its history used a tool it is not given"
+protects: "Spec 041 research R9: earlier tool calls in the conversation"
+tags: [routing]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101", housekeeping: dirty }
+    r102: { type: deluxe, number: "102", housekeeping: dirty }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser }
+  reservations:
+    r123: { guest: omar, room_type: deluxe, rooms: [r101], arrival: +0d, departure: +3d, code: R-123 }
+
+turns:
+  - message: Create a task to repaint the door of room 103.
+  - message: Thanks.
+  - message: Is Omar Nasser checked in yet?
+
+checks:
+  - { type: tool_called, turn: 1, tool: CreateTaskTool }
+  - { type: reply_contains, turn: 3, any: [Omar, R-123, "101"] }

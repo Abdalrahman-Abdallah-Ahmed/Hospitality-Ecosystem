@@ -96,7 +96,10 @@ A comparison lists:
 - every case whose verdict changed;
 - cases present in one run only;
 - pass rate, input, output and cached tokens, steps, model time and cost for both runs and their
-  difference, over the cases both ran, in total and per case.
+  difference, over the cases both ran, in total and per case;
+- **input tokens per turn** for each agent, input and cached together, with the % change (spec 041
+  measures its targets on this figure; a turn counts every agent it called, so the Advisor's
+  includes its tool-group classifier), and the cost of each run.
 
 It warns first when the runs used different models, when either was made with uncommitted changes,
 or when a case changed between them. It exits 1 when a shared case went from passed to failed or
@@ -110,8 +113,9 @@ did not finish (interrupted part way) or one made with `--model` or `--provider`
 
 1. Before the change: a baseline exists for the agent (`eval:baseline`).
 2. After the change: `php artisan eval:run --agent=<agent>`, then `php artisan eval:compare`.
-3. In the pull request, paste the comparison's totals table and its list of changed verdicts. A
-   change that saves tokens but turns a passed case into a failed one is not done.
+3. In the pull request, paste the comparison's totals table, its input-tokens-per-turn table and its
+   list of changed verdicts. A change that saves tokens but turns a passed case into a failed one
+   is not done.
 
 ## Cases
 
@@ -119,10 +123,22 @@ The cases live in `evals/cases/<agent>/<id>.yaml`. How to write one: [evals/READ
 The full format is in
 [specs/040-agent-evaluation/contracts/case-format.md](../specs/040-agent-evaluation/contracts/case-format.md).
 
-The baseline has 18 Concierge cases and 18 Advisor cases. Together they cover: happy paths,
-refusals, the confirmation of hard-to-reverse actions, the hotel boundary, injection through the
-guest's message, a knowledge article, a guest memory and a reservation note, leaking the
-instructions, invented values, and Arabic.
+The baseline has 19 Concierge cases and 28 Advisor cases (spec 041 run 20261213-221853, 47/47).
+Together they cover: happy paths, refusals, the confirmation of hard-to-reverse actions, the hotel
+boundary, injection through the guest's message, a knowledge article, a guest memory and a
+reservation note, leaking the instructions, invented values, Arabic, and (spec 041) the Advisor's
+tool groups, the delete wording, a reservation screenshot and the Concierge's code-chosen tools.
+
+Added by spec 041 (format: [specs/041-agent-prompt-optimization/contracts/eval-additions.md](../specs/041-agent-prompt-optimization/contracts/eval-additions.md)):
+
+- **Images on an Advisor turn**: `attachments: [screenshots/booking.png]`, paths under
+  `evals/fixtures/`, png, jpg or webp. They are sent as the WhatsApp path sends images.
+- **`tools_offered`**: `includes: [...]`, `excludes: [...]` or `all: true`, on the tools the agent
+  under test was given that turn. Names are checked against the agent's full set, so a case can say
+  a tool was left out.
+- **`approval_requested` with `summary_matches`**: a pattern the confirmation summary must match.
+- Each turn of a run file records `tools_offered` (names), and for the Advisor `tool_choice`: the
+  tool groups it was given and why (`classified`, `confirmation`, `image`, or a `fallback_*`).
 
 `tests/Feature/AiPlatform/EvalCommittedCasesTest.php` loads every committed case and builds its
 fixture inside `composer test`. A broken case is caught before anyone pays to run it.
@@ -149,6 +165,27 @@ fixture inside `composer test`. A broken case is caught before anyone pays to ru
   (`EVAL_JUDGE_PROVIDER`, `EVAL_JUDGE_MODEL`; by default its provider's smartest), never sees the agent's
   instructions, and runs only when every deterministic check passed. Its cost is reported apart
   and counts towards the spend limit.
+
+## Editing agent instructions
+
+Since spec 041 the Concierge's and the Advisor's instructions are built from small section classes:
+
+- **Where**: `app/Ai/Prompts/Concierge/Sections/` and `app/Ai/Prompts/Advisor/Sections/`. The order
+  is set in one list per agent: `ConciergePrompt::sections()` and `AdvisorPrompt::sections()`.
+- **Kinds**:
+  - An `AlwaysOnSection` has fixed words and is on every turn. Safety rules are always-on and
+    carry `#[Safety]`.
+  - A conditional section has an `appliesTo()` rule that reads only the turn state
+    (`ConciergeTurnState`, `AdvisorTurnState`), never the clock or the database.
+  - Names, dates and the hotel's persona go in the context sections at the end.
+- **Order matters for behaviour**: moving the Concierge's rules around made it file a request for a
+  guest with no reservation (spec 041), so its rules stay in their original order.
+- **Tests**: each section's rule is a row in `ConciergePromptSectionsTest` or
+  `AdvisorPromptSectionsTest`. `PromptSectionInventoryTest` fails by name when a section is missing
+  from its list or its test, or when a safety section is conditional.
+- **Advisor tools** are offered in groups (`App\Ai\Tools\Admin\ToolGroup`). A new tool needs its
+  groups in `AdminToolset`.
+- **After any change**, run `eval:run` and `eval:compare` as described above.
 
 ## Adding an agent
 

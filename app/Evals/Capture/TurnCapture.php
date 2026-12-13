@@ -2,6 +2,7 @@
 
 namespace App\Evals\Capture;
 
+use App\Events\AdvisorToolsChosen;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Event;
 use Laravel\Ai\Contracts\HasTools;
@@ -65,6 +66,9 @@ class TurnCapture
     /** @var list<array{name: string, description: string, schema: array<string, mixed>}> */
     private array $tools = [];
 
+    /** @var array<string, mixed>|null The Advisor's tool groups for the turn (spec 041). */
+    private ?array $toolChoice = null;
+
     /**
      * @param  class-string  $agentClass  the agent under test
      */
@@ -79,10 +83,11 @@ class TurnCapture
         $this->pending = [];
         $this->instructions = null;
         $this->tools = [];
+        $this->toolChoice = null;
     }
 
     /**
-     * @return array{agents: array<string, array{calls: int, steps: int, provider: ?string, model: ?string}>, tool_calls: list<array{name: string, arguments: array<string, mixed>, ok: bool, result_excerpt: string}>, pending: list<array{name: string, summary: ?string}>, instructions: string, tools: list<array{name: string, description: string, schema: array<string, mixed>}>}
+     * @return array{agents: array<string, array{calls: int, steps: int, provider: ?string, model: ?string}>, tool_calls: list<array{name: string, arguments: array<string, mixed>, ok: bool, result_excerpt: string}>, pending: list<array{name: string, summary: ?string}>, instructions: string, tools: list<array{name: string, description: string, schema: array<string, mixed>}>, tool_choice: array<string, mixed>|null}
      */
     public function stop(): array
     {
@@ -94,6 +99,7 @@ class TurnCapture
             'pending' => $this->pending,
             'instructions' => (string) $this->instructions,
             'tools' => $this->tools,
+            'tool_choice' => $this->toolChoice,
         ];
     }
 
@@ -104,6 +110,12 @@ class TurnCapture
         }
 
         $this->listening = true;
+
+        Event::listen(AdvisorToolsChosen::class, function (AdvisorToolsChosen $event) {
+            if ($this->active) {
+                $this->toolChoice = $event->choice->toArray();
+            }
+        });
 
         Event::listen(PromptingAgent::class, function (PromptingAgent $event) {
             if (! $this->active) {

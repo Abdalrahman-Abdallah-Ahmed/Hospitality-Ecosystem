@@ -113,9 +113,11 @@ class EvalAgents
         return self::$agents ??= [
             'concierge' => [
                 'driver' => ConciergeDriver::class,
-                // The pitch tool is added only on a turn that may pitch, so it is named here.
+                // Every tool the Concierge can be given (a turn's facts choose among
+                // them, spec 041). The pitch tool is added only on a turn that may
+                // pitch, so it is named here.
                 'tools' => fn () => self::namesOf([
-                    ...GuestConciergeAgent::make(guest: new Guest, hotel: new Hotel, reservation: new Reservation)->tools(),
+                    ...GuestConciergeAgent::make(guest: new Guest, hotel: new Hotel, reservation: new Reservation)->allTools(),
                     PitchActivityTool::class,
                 ]),
                 'actor' => ['guest' => 'guests'],

@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Admin\Concerns\WordsDeleteRequests;
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\BookingStatus;
@@ -24,7 +25,7 @@ use Stringable;
  */
 class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
-    use AdminToolSupport;
+    use AdminToolSupport, WordsDeleteRequests;
 
     private const STATUSES = ['confirmed', 'realised', 'no_show', 'cancelled'];
 
@@ -53,9 +54,9 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
         $date = $booking?->scheduled_date?->toDateString() ?? '?';
         $pax = $booking?->pax ?? '?';
 
-        return $locale === 'ar'
+        return $this->withDeleteNotice($request, $locale, $locale === 'ar'
             ? "إلغاء الحجز {$reference}: {$activity} للضيف {$guest} بتاريخ {$date}، عدد الأشخاص {$pax}."
-            : "Cancel booking {$reference}: {$activity} for {$guest} on {$date}, {$pax} pax.";
+            : "Cancel booking {$reference}: {$activity} for {$guest} on {$date}, {$pax} pax.");
     }
 
     public function handle(Request $request): Stringable|string
@@ -104,6 +105,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
             'status' => $schema->string()->enum(self::STATUSES)->required(),
             'reason' => $schema->string()->description('Required to cancel: why.'),
             'realised_at' => $schema->string()->description('When the guest attended, if not now (ISO 8601).'),
+            ...$this->deleteRequestSchema($schema, 'booking (only with status cancelled)'),
         ];
     }
 }

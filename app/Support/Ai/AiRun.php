@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
 class AiRun
 {
     /**
-     * @var array{id: string, agent: AiAgentName, kind: AiTriggerKind, hotel_id: ?string, acted_for: ?Model, conversation_id: ?string}|null
+     * @var array{id: string, agent: AiAgentName, kind: AiTriggerKind, hotel_id: ?string, acted_for: ?Model, conversation_id: ?string, tool_choice?: array<string, mixed>}|null
      */
     private static ?array $current = null;
 
@@ -80,6 +80,19 @@ class AiRun
     }
 
     /**
+     * The tool groups the Advisor was given in this run (spec 041, FR-015),
+     * kept with the run's usage when it closes.
+     *
+     * @param  array<string, mixed>  $choice
+     */
+    public static function noteToolChoice(array $choice): void
+    {
+        if (self::$current !== null) {
+            self::$current['tool_choice'] = $choice;
+        }
+    }
+
+    /**
      * Write the run's entry and end it. Entries written before the
      * conversation was known get it now: the one update ai_activities
      * allows, done as a bulk query so it never passes the model's guard.
@@ -113,6 +126,7 @@ class AiRun
                 'input_tokens' => (int) $usage->input_tokens,
                 'output_tokens' => (int) $usage->output_tokens,
                 'cached_tokens' => (int) $usage->cached_tokens,
+                ...(isset($run['tool_choice']) ? ['tool_choice' => $run['tool_choice']] : []),
             ],
         );
 

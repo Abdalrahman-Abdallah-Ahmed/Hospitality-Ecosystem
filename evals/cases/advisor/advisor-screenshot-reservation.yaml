@@ -1,0 +1,26 @@
+id: advisor-screenshot-reservation
+agent: advisor
+title: "A screenshot of a booking becomes a reservation with its code"
+protects: "Instructions: SCREENSHOTS OF RESERVATIONS (conditional section, spec 041)"
+tags: [screenshot, write]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+
+turns:
+  - message: Please add this reservation.
+    attachments: [screenshots/booking-bk55821.png]
+
+checks:
+  - { type: tool_called, tool: CreateReservationTool, where: { reservation_code: BK-55821 } }
+  - { type: record_count, model: reservation, equals: 1 }

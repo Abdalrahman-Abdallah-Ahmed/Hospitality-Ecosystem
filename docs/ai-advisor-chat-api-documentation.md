@@ -86,6 +86,7 @@ This endpoint returns `403` to a super admin's [impersonation token](superadmin-
 - `body.reply`: free-form text, in the admin's language (English or Arabic). Render it as a chat bubble; do not parse it.
 - `body.pending_confirmation`: `null` unless hard-to-reverse actions are waiting. Then:
   - `items` lists at most 10 actions; each `summary` is written by the tool from the stored records, not by the model, so it is exactly what will run;
+  - when the admin asked to **delete** a reservation or a booking, the advisor offers its cancellation and the `summary` starts with "Deleting is not possible. This cancels it instead:" (Arabic: "لا يمكن الحذف. سيتم الإلغاء بدلًا من ذلك:"), followed by the usual summary (spec 041);
   - `expires_at` is 10 minutes after the pause;
   - `locale` is `ar` when the admin wrote in Arabic, otherwise `en`.
 
@@ -181,7 +182,7 @@ Writes go through the same services as the staff endpoints, with the same rules 
 
 ### Never
 
-- No delete of any kind — the advisor offers to cancel instead.
+- No delete of any kind — the advisor offers to cancel instead, and the confirmation says deleting is not possible.
 - No guest message text (*removed 2026-10-10*, SPEC-082 FR-033). The advisor no longer has
   the guest-messages tool, for anyone, admins included; asked what guests wrote, it points to
   the [conversation viewer](conversations-api-documentation.md) in the dashboard.

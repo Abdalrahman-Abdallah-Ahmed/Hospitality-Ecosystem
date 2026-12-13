@@ -60,11 +60,32 @@ const GUEST_TOOLS = [
 it('gives the Concierge exactly the guest tool set', function () {
     [, $hotel] = gsHotel();
     $guest = gsGuest($hotel);
-    $agent = new GuestConciergeAgent($guest, $hotel, gsInHouse($hotel, $guest));
+    $reservation = gsInHouse($hotel, $guest);
+    $agent = new GuestConciergeAgent($guest, $hotel, $reservation);
+    $guestTools = collect(GUEST_TOOLS)->sort()->values()->all();
 
-    $tools = collect(toolClasses($agent->tools()))->sort()->values()->all();
+    // Every tool it can be given, whatever the turn's facts (spec 041, FR-016).
+    expect(collect(toolClasses($agent->allTools()))->sort()->values()->all())->toBe($guestTools);
 
-    expect($tools)->toBe(collect(GUEST_TOOLS)->sort()->values()->all());
+    // A guest whose facts unlock every tool gets exactly that set: a booking
+    // to cancel and a recommendation they were offered.
+    $activity = rapActivity($hotel, 'Snorkeling');
+    abBook($hotel, $activity, now($hotel->timezone)->addDay()->toDateString(), 1, ['guest_id' => $guest->id, 'reservation_id' => $reservation->id]);
+    rapRecommendation($reservation, $activity, 'sent', ['delivered_at' => now()]);
+    $unlocked = new GuestConciergeAgent($guest, $hotel, $reservation);
+
+    expect(collect(toolClasses($unlocked->tools()))->sort()->values()->all())->toBe($guestTools);
+});
+
+it('never gives a turn a guest tool outside the guest tool set', function () {
+    [, $hotel] = gsHotel();
+    $guest = gsGuest($hotel);
+
+    foreach ([null, gsInHouse($hotel, $guest)] as $reservation) {
+        $agent = new GuestConciergeAgent($guest, $hotel, $reservation);
+
+        expect(array_diff(toolClasses($agent->tools()), GUEST_TOOLS))->toBe([]);
+    }
 });
 
 arch('guest tools never reach check-in, check-out, no-shows or room assignment')

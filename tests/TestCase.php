@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Ai\Agents\AdvisorToolRouterAgent;
 use App\Services\Billing\Gateway\Drivers\FakeGateway;
 use App\Support\Ai\AiRun;
 use App\Support\Imports\ReservationImportContext;
@@ -34,6 +35,11 @@ abstract class TestCase extends BaseTestCase
         // unfaked call succeeds (and costs money); on CI it fails with a 403.
         // Failing it everywhere keeps the two in step.
         Http::preventStrayRequests();
+
+        // The Advisor's tool-group classifier runs before every Advisor turn
+        // (spec 041). Unless a test fakes it, it answers "unsure", so the
+        // Advisor gets every tool, as it did before tool groups.
+        AdvisorToolRouterAgent::fake(fn () => ['groups' => [], 'confidence' => 'low']);
     }
 
     protected function refreshApplication()

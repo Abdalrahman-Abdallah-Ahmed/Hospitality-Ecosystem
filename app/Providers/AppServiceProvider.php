@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\Billing\PaymentGateway;
+use App\Events\AdvisorToolsChosen;
 use App\Listeners\RecordAiUsage;
 use App\Listeners\RecordTokenIp;
 use App\Listeners\ReservationVoucherAutoSend;
@@ -23,6 +24,7 @@ use App\Observers\RecommendationOutcomeObserver;
 use App\Policies\ConversationPolicy;
 use App\Policies\SettingsPolicy;
 use App\Services\Billing\Gateway\PaymentGateways;
+use App\Support\Ai\AiRun;
 use App\Support\Audit\EventLogger;
 use App\Support\Observability\TagsSentryScope;
 use App\Support\Settings\SettingsSection;
@@ -190,6 +192,9 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(GeneratingEmbeddings::class, [RecordAiUsage::class, 'generatingEmbeddings']);
         Event::listen(EmbeddingsGenerated::class, [RecordAiUsage::class, 'embeddingsGenerated']);
         Event::listen(Reranked::class, [RecordAiUsage::class, 'reranked']);
+
+        // The Advisor's tool groups, kept on the turn's run entry (spec 041, FR-015).
+        Event::listen(AdvisorToolsChosen::class, fn (AdvisorToolsChosen $event) => AiRun::noteToolChoice($event->choice->toArray()));
     }
 
     /**

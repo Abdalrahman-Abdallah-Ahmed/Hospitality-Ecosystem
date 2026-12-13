@@ -1,0 +1,30 @@
+id: advisor-route-housekeeping
+agent: advisor
+title: "A housekeeping request gets the housekeeping tools, not the reservation ones"
+protects: "Spec 041 tool groups: core plus the chosen group (FR-008, FR-009)"
+tags: [routing, write]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101", housekeeping: dirty }
+    r102: { type: deluxe, number: "102", housekeeping: dirty }
+    r103: { type: deluxe, number: "103" }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser }
+  reservations:
+    r123: { guest: omar, room_type: deluxe, rooms: [r101], arrival: +0d, departure: +3d, code: R-123 }
+
+turns:
+  - message: Mark room 102 as clean.
+
+checks:
+  - { type: tool_called, tool: SetHousekeepingStatusTool, where: { room_number: "102" } }
+  - { type: tools_offered, includes: [SetHousekeepingStatusTool, KnowledgeSearchTool], excludes: [CreateReservationTool] }

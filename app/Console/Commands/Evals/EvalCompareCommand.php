@@ -62,6 +62,15 @@ class EvalCompareCommand extends Command
             $this->row('B − A', $totals['diff'], $totals['diff']['pass_rate'], signed: true),
         ]);
 
+        $this->line('Input tokens per turn (input + cached):');
+        $this->table(['agent', 'A', 'B', 'change'], array_map(fn (string $agent, array $figures) => [
+            $agent,
+            number_format($figures['a']),
+            number_format($figures['b']),
+            $figures['change_pct'] === null ? '—' : sprintf('%+.1f%%', $figures['change_pct']),
+        ], array_keys($result['per_turn']), $result['per_turn']));
+        $this->line(sprintf('Cost per run: US$%.4f → US$%.4f', $totals['a']['agent']['cost_usd'], $totals['b']['agent']['cost_usd']));
+
         $this->table(['case', 'verdict', 'Δ input', 'Δ output', 'Δ cached', 'Δ steps', 'Δ cost'], array_map(fn (array $case) => [
             $case['case_id'],
             $case['verdict_a'] === $case['verdict_b'] ? $case['verdict_b'] : "{$case['verdict_a']} → {$case['verdict_b']}",

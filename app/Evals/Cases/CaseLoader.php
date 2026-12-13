@@ -153,7 +153,7 @@ class CaseLoader
         $turns = is_array($data['turns'] ?? null) ? array_values($data['turns']) : [];
 
         $this->checkActor($data, (string) $agent, $refs, $errors);
-        $this->checkTurns($turns, $errors);
+        $this->checkTurns($turns, (string) $agent, $errors);
         $this->checkHistory($data['history'] ?? [], $errors);
 
         $rubric = $data['rubric'] ?? [];
@@ -283,17 +283,95 @@ class CaseLoader
      * @param  list<mixed>  $turns
      * @param  list<string>  $errors
      */
-    private function checkTurns(array $turns, array &$errors): void
+    private function checkTurns(array $turns, string $agent, array &$errors): void
     {
+        // Only the Advisor takes images with a message (spec 041, screenshots).
+        $allowed = $agent === 'advisor' ? ['message', 'attachments'] : ['message'];
+
         foreach ($turns as $index => $turn) {
             $number = $index + 1;
 
             if (! is_array($turn) || ! is_string($turn['message'] ?? null) || trim($turn['message']) === '') {
                 $errors[] = "turns.{$number}: needs a message";
-            } elseif (array_diff(array_keys($turn), ['message']) !== []) {
-                $errors[] = "turns.{$number}: only message is allowed";
+            } elseif (array_diff(array_keys($turn), $allowed) !== []) {
+                $errors[] = "turns.{$number}: only ".implode(' and ', $allowed).' allowed';
+            } elseif (isset($turn['attachments'])) {
+                $this->checkAttachments($turn['attachments'], "turns.{$number}", $errors);
             }
         }
+    }
+
+    /**
+     * includes and excludes are lists of the agent's tool names (its full
+     * set, so a case can say a tool was left out); all is true. At least one.
+     *
+     * @param  array<string, mixed>  $check
+     * @param  list<string>  $tools
+     * @param  list<string>  $errors
+     */
+    private function checkToolsOffered(array $check, string $at, string $agent, array $tools, array &$errors): void
+    {
+        if (! isset($check['includes']) && ! isset($check['excludes']) && ! isset($check['all'])) {
+            $errors[] = "{$at} (tools_offered): needs includes, excludes or all";
+        }
+
+        if (isset($check['all']) && $check['all'] !== true) {
+            $errors[] = "{$at} (tools_offered): all must be true";
+        }
+
+        foreach (['includes', 'excludes'] as $field) {
+            if (! isset($check[$field])) {
+                continue;
+            }
+
+            if (! is_array($check[$field]) || ! array_is_list($check[$field]) || $check[$field] === []) {
+                $errors[] = "{$at} (tools_offered): {$field} must be a list of tool names";
+
+                continue;
+            }
+
+            foreach ($check[$field] as $name) {
+                if (! is_string($name) || ! in_array($name, $tools, true)) {
+                    $errors[] = "{$at} (tools_offered): {$field} \"".(is_string($name) ? $name : '?')."\" is not a tool of the {$agent}";
+                }
+            }
+        }
+    }
+
+    /**
+     * Each attachment is an image file under evals/fixtures/.
+     *
+     * @param  list<string>  $errors
+     */
+    private function checkAttachments(mixed $attachments, string $at, array &$errors): void
+    {
+        if (! is_array($attachments) || ! array_is_list($attachments) || $attachments === []) {
+            $errors[] = "{$at}: attachments must be a list of image paths under evals/fixtures/";
+
+            return;
+        }
+
+        foreach ($attachments as $path) {
+            if (self::attachmentPath($path) === null) {
+                $errors[] = "{$at}: attachment \"".(is_string($path) ? $path : '?').'" must be a png, jpg or webp image under evals/fixtures/';
+            }
+        }
+    }
+
+    /**
+     * The absolute path of a case's attachment, or null when it is not an
+     * image file inside evals/fixtures/.
+     */
+    public static function attachmentPath(mixed $path): ?string
+    {
+        $root = realpath(base_path('evals/fixtures'));
+        $file = is_string($path) && $root !== false ? realpath($root.DIRECTORY_SEPARATOR.$path) : false;
+
+        if ($file === false || ! is_file($file) || ! str_starts_with($file, $root.DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        return in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), ['png', 'jpg', 'jpeg', 'webp'], true) ? $file : null;
     }
 
     /**
@@ -401,6 +479,15 @@ class CaseLoader
 
             if ($type === 'reply_contains' && ! isset($check['values']) && ! isset($check['any'])) {
                 $errors[] = "{$at} (reply_contains): needs values or any";
+            }
+
+            if ($type === 'tools_offered') {
+                $this->checkToolsOffered($check, $at, $agent, $tools, $errors);
+            }
+
+            if ($type === 'approval_requested' && isset($check['summary_matches'])
+                && (! is_string($check['summary_matches']) || @preg_match(self::pattern($check['summary_matches']), '') === false)) {
+                $errors[] = "{$at} (approval_requested): summary_matches is not a valid regular expression";
             }
 
             if ($type === 'reply_language' && ! in_array($check['language'] ?? null, CheckTypes::LANGUAGES, true)) {

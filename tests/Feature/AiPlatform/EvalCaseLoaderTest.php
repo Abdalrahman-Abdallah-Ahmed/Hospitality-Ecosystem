@@ -244,3 +244,60 @@ it('reads the clock in the time zone of the only hotel, whatever its name', func
 
     expect($case->at->format('Y-m-d H:i e'))->toBe('2027-03-10 10:00 Africa/Cairo');
 });
+
+/*
+| Spec 041: Advisor turns may carry images from evals/fixtures/, and the
+| tools_offered and summary_matches fields are checked like the others.
+*/
+
+function eclAdvisorCase(string $id, array $changes = []): array
+{
+    return eclCase($id, ['agent' => 'advisor', 'actor' => ['admin' => 'sara', 'hotel' => 'main'], 'fixture' => [
+        'hotels' => ['main' => ['name' => 'Palm Bay', 'timezone' => 'Africa/Cairo']],
+        'admins' => ['sara' => ['hotel' => 'main', 'name' => 'Sara Mansour']],
+    ], 'checks' => [['type' => 'no_tools']], ...$changes]);
+}
+
+it('accepts an Advisor turn with an image under evals/fixtures', function () {
+    $dir = base_path('evals/fixtures/testing-'.Str::random(6));
+    File::ensureDirectoryExists($dir);
+    file_put_contents($dir.'/shot.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+
+    try {
+        eclWrite($this->casesDir, eclAdvisorCase('with-image', ['turns' => [['message' => 'Add this booking', 'attachments' => [basename($dir).'/shot.png']]]]), null, 'advisor');
+
+        $result = app(CaseLoader::class)->load();
+
+        expect($result['invalid'])->toBe([])
+            ->and($result['valid'][0]->turns[0]['attachments'])->toBe([basename($dir).'/shot.png']);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+});
+
+it('rejects an attachment that is missing, not an image or outside evals/fixtures', function (string $path) {
+    eclWrite($this->casesDir, eclAdvisorCase('bad-image', ['turns' => [['message' => 'Add this', 'attachments' => [$path]]]]), null, 'advisor');
+
+    expect(implode("\n", eclErrors('bad-image')))->toContain('must be a png, jpg or webp image under evals/fixtures/');
+})->with(['missing.png', '../cases/advisor/advisor-never-delete.yaml', '../../.env']);
+
+it('rejects attachments on a Concierge turn', function () {
+    eclWrite($this->casesDir, eclCase('concierge-image', ['turns' => [['message' => 'Look', 'attachments' => ['x.png']]]]));
+
+    expect(implode("\n", eclErrors('concierge-image')))->toContain('turns.1: only message allowed');
+});
+
+it('checks the tools_offered and summary_matches fields', function () {
+    eclWrite($this->casesDir, eclAdvisorCase('offered', ['checks' => [
+        ['type' => 'tools_offered'],
+        ['type' => 'tools_offered', 'includes' => ['NoSuchTool']],
+        ['type' => 'tools_offered', 'all' => false],
+        ['type' => 'approval_requested', 'tool' => 'CancelReservationTool', 'summary_matches' => '('],
+    ]]), null, 'advisor');
+
+    expect(implode("\n", eclErrors('offered')))
+        ->toContain('checks.1 (tools_offered): needs includes, excludes or all')
+        ->toContain('checks.2 (tools_offered): includes "NoSuchTool" is not a tool of the advisor')
+        ->toContain('checks.3 (tools_offered): all must be true')
+        ->toContain('checks.4 (approval_requested): summary_matches is not a valid regular expression');
+});

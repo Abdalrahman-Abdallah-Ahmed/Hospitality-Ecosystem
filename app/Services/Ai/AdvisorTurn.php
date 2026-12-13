@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decision;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Files\Image;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Responses\AgentResponse;
 use LogicException;
@@ -55,7 +56,10 @@ class AdvisorTurn
     private const DECLINE_WORDS = ['no', 'n', 'nope', 'cancel', 'stop', 'dont', 'don t', 'do not',
         'لا', 'إلغاء', 'الغاء', 'لا تفعل'];
 
-    public function __construct(private readonly ConversationStore $conversations) {}
+    public function __construct(
+        private readonly ConversationStore $conversations,
+        private readonly AdvisorToolRouter $router,
+    ) {}
 
     /**
      * Exception to the four-argument limit: the arguments are the chat
@@ -108,9 +112,14 @@ class AdvisorTurn
         $locale = $message !== '' ? self::localeOf($message) : self::localeOf(implode(' ', $pause['pending'] ?? []));
         $conversationId ??= $this->startConversation($admin, $message);
 
-        $agent = AdminAdvisorAgent::make(user: $admin, locale: $locale)->continue($conversationId, $admin);
-
         $answer = $pause !== null ? ($decision ?? self::classify($message)) : null;
+
+        // The tool groups this turn needs (spec 041): every tool whenever the
+        // choice cannot be trusted, and the paused tools on a confirmation.
+        $hasImage = collect($attachments)->contains(fn ($attachment) => $attachment instanceof Image);
+        $toolChoice = $this->router->choose($conversationId, $message, $pause, $answer !== null, $hasImage);
+        $agent = AdminAdvisorAgent::make(user: $admin, locale: $locale, hasImage: $hasImage, toolChoice: $toolChoice)
+            ->continue($conversationId, $admin);
         $response = $this->limitBatch($agent, $this->respond($agent, $pause, $answer, $message, $attachments));
 
         if ($response === null) {

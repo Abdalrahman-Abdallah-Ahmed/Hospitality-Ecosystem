@@ -55,7 +55,11 @@ function aiToolsByAgent(): array
     rapPitchingOn();
     $hotel = cmaHotel();
     [$guest, $reservation] = rapInHouseStay($hotel);
-    rapRecommendation($reservation, rapActivity($hotel, 'Snorkeling'), 'approved');
+    $activity = rapActivity($hotel, 'Snorkeling');
+    rapRecommendation($reservation, $activity, 'approved');
+    // A booking the guest could ask to cancel: the Concierge offers the
+    // cancellation request only then (spec 041, FR-016).
+    abBook($hotel, $activity, now($hotel->timezone)->addDay()->toDateString(), 1, ['guest_id' => $guest->id, 'reservation_id' => $reservation->id]);
 
     $concierge = GuestConciergeAgent::make(guest: $guest, hotel: $hotel, reservation: $reservation);
     $concierge->pitchTurn = rapTurn($guest, $reservation);
