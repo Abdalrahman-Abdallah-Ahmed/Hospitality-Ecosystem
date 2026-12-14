@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Booking;
 use App\Models\Guest;
@@ -22,6 +24,7 @@ use Stringable;
  * and Bookings); this only creates the request staff answer from their queue.
  * The booking's status is untouched, whatever the guest says.
  */
+#[Performs(ActionKind::REQUEST)]
 class RequestBookingCancellationTool implements Tool, WritesData
 {
     public function __construct(

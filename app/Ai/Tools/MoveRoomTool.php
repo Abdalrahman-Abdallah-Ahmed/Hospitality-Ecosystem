@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\StayStatus;
 use App\Models\Hotel;
@@ -21,6 +23,7 @@ use Stringable;
  * overbooks. The old room is left dirty with a cleaning task; the guest is
  * not messaged.
  */
+#[Performs(ActionKind::ROOM_CHANGE)]
 class MoveRoomTool implements Tool, WritesData
 {
     use AdminToolSupport;

@@ -220,6 +220,7 @@ class EvalRunner
             result: $answer['result'] ?? null,
             toolsOffered: array_column($captured['tools'], 'name'),
             toolChoice: $captured['tool_choice'] ?? null,
+            guardHits: $captured['guard_hits'] ?? [],
         );
 
         return [$turn, $answer['conversation_id'] ?? $conversationId];

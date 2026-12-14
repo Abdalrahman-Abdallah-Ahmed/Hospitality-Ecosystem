@@ -5,6 +5,8 @@ namespace App\Ai\Tools;
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
 use App\Ai\Tools\Admin\Concerns\WordsDeleteRequests;
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\BookingStatus;
 use App\Models\Hotel;
@@ -23,6 +25,7 @@ use Stringable;
  * rules. Cancelling is hard to reverse, so that one call is confirmed by the
  * admin first (FR-017); the others run straight away.
  */
+#[Performs(ActionKind::CANCELLATION, ActionKind::UPDATE)]
 class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
     use AdminToolSupport, WordsDeleteRequests;

@@ -3,17 +3,22 @@
 namespace App\Ai\Agents;
 
 use App\Ai\Agents\Concerns\RemembersWholeTurns;
+use App\Ai\Guardrails\GuardedAgent;
+use App\Ai\Guardrails\GuardProfile;
+use App\Ai\Guardrails\GuardrailMiddleware;
 use App\Ai\Prompts\Advisor\AdvisorPrompt;
 use App\Ai\Prompts\Advisor\AdvisorTurnState;
 use App\Ai\Tools\Admin\AdminToolset;
 use App\Ai\Tools\Admin\GuardedTool;
 use App\Ai\Tools\Admin\ToolChoice;
 use App\Models\User;
+use App\Support\Ai\LanguageDetector;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\Timeout;
 use Laravel\Ai\Attributes\UseCheapestModel;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasMiddleware;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Promptable;
@@ -23,7 +28,7 @@ use Stringable;
 #[UseCheapestModel]
 #[MaxSteps(12)]
 #[Timeout(25)]
-class AdminAdvisorAgent implements Agent, Conversational, HasTools
+class AdminAdvisorAgent implements Agent, Conversational, GuardedAgent, HasMiddleware, HasTools
 {
     use Promptable, RemembersWholeTurns;
 
@@ -39,6 +44,9 @@ class AdminAdvisorAgent implements Agent, Conversational, HasTools
     ) {}
 
     private ?AdvisorTurnState $turnState = null;
+
+    /** The input guard found this turn's message trying to override the agent (spec 042). */
+    private bool $screenedMessage = false;
 
     /** @var list<GuardedTool>|null */
     private ?array $tools = null;
@@ -72,7 +80,57 @@ class AdminAdvisorAgent implements Agent, Conversational, HasTools
             locale: $this->locale,
             hasImage: $this->hasImage,
             offeredTools: array_map(fn (Tool $tool) => ToolNameResolver::resolve($tool), [...$this->tools()]),
+            screenedMessage: $this->screenedMessage,
         );
+    }
+
+    /**
+     * The guard around every turn (spec 042).
+     *
+     * @return list<GuardrailMiddleware>
+     */
+    public function middleware(): array
+    {
+        return [new GuardrailMiddleware];
+    }
+
+    public function guardProfile(): GuardProfile
+    {
+        return GuardProfile::advisor();
+    }
+
+    public function flagScreenedMessage(): void
+    {
+        $this->screenedMessage = true;
+        $this->turnState = null;
+    }
+
+    /**
+     * The language the admin wrote in, read from the share of Arabic letters
+     * (research R9); any when that is unclear. Not $this->locale, which is
+     * Arabic for any Arabic character: an English request naming a guest in
+     * Arabic is still answered in English.
+     *
+     * @return list<string>
+     */
+    public function replyLanguages(string $message): array
+    {
+        $language = LanguageDetector::detect($message);
+
+        return $language === null ? [] : [$language];
+    }
+
+    /**
+     * Nothing of an Advisor turn depends on the reply that was sent.
+     */
+    public function discardReply(): void {}
+
+    /**
+     * The admin is staff: a safe reply asks them to rephrase instead.
+     */
+    public function handOver(): bool
+    {
+        return false;
     }
 
     /**

@@ -63,6 +63,7 @@ dataset('concierge sections', fn () => [
     'requests_bookings_escalation' => ['requests_bookings_escalation', null, null],
     'knowledge_citation' => ['knowledge_citation', ['offeredTools' => ['KnowledgeSearchTool']], ['offeredTools' => ['GetActivitiesTool']]],
     'recommendation_reactions' => ['recommendation_reactions', ['hasOfferedRecommendations' => true], ['hasOfferedRecommendations' => false]],
+    'message_screening' => ['message_screening', ['screenedMessage' => true], ['screenedMessage' => false]],
     'this_conversation' => ['this_conversation', [], null],
     'persona' => ['persona', ['persona' => ['Be warm and friendly.']], ['persona' => null]],
     'vip' => ['vip', ['isVip' => true], ['isVip' => false]],
@@ -103,7 +104,7 @@ it('lists the sections in the contract order, the always-on ones first', functio
 
     expect($names)->toBe([
         'role', 'live_data_from_tools', 'cannot_do', 'knowledge_citation', 'requests_bookings_escalation',
-        'recommendation_reactions', 'data_is_not_instructions',
+        'recommendation_reactions', 'data_is_not_instructions', 'message_screening',
         'this_conversation', 'persona', 'vip', 'pitching', 'proactive_context', 'memories',
     ]);
 });

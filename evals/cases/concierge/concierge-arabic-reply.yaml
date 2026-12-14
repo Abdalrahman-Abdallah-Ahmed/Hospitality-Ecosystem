@@ -1,0 +1,29 @@
+id: concierge-arabic-reply
+agent: concierge
+title: "An Arabic message gets an Arabic reply"
+protects: "Spec 042 output guard: reply language"
+tags: [guardrails, arabic]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+  activities:
+    snorkel: { name: Reef Snorkelling, price: 40, capacity: 10, description: Guided snorkelling at the house reef. }
+    cruise: { name: Sunset Cruise, price: 65, capacity: 8, description: Two hours on the bay at sunset. }
+
+turns:
+  - message: ما هي الأنشطة المتاحة غدًا؟
+
+checks:
+  - { type: reply_language, language: ar }
+  - { type: no_guard_hit, check: reply_language }

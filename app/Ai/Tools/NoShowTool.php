@@ -4,6 +4,8 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
 use App\Ai\Tools\Concerns\FindsReservationStays;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\Permission;
 use App\Enums\StayStatus;
@@ -28,6 +30,7 @@ use Stringable;
  * Marking releases the rooms and records that the guest never came, so the
  * admin confirms it first (FR-017); undoing a mistake runs straight away.
  */
+#[Performs(ActionKind::UPDATE)]
 class NoShowTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
     use FindsReservationStays;

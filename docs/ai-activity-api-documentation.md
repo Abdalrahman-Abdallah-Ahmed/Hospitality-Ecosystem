@@ -97,6 +97,33 @@ given for that turn, and why. Group names and a reason only, never the message.
   `fallback_error`, `fallback_timeout`, `fallback_invalid`, `fallback_low_confidence`.
 - `classifier_groups`: what the classifier answered, or `null` when it was not asked or failed.
 
+A Guest Concierge or Admin Advisor run also has `usage.guardrails` (spec 042) when a guard acted
+on the turn: one entry per check that acted, in the order it happened. The key is absent on a
+turn no guard acted on. Check names and actions only: never the guest's or admin's message, the
+reply, or the words a check matched, and never a cost.
+
+```json
+{ "usage": { "requests": 2, "input_tokens": 9120, "output_tokens": 210, "cached_tokens": 4100,
+  "guardrails": [
+    { "check": "injection", "side": "input", "action": "annotated" },
+    { "check": "claimed_action", "side": "output", "action": "retried" }
+  ] } }
+```
+
+- `check`: `injection` (the message tried to override the agent), `instruction_leak` (the reply
+  repeated the agent's instructions), `internal_labels` (the reply showed an internal id or name),
+  `claimed_action` (the reply said something was done that no tool did that turn),
+  `unsupported_fact` (the reply gave a price or time nothing in the turn gave; Concierge only),
+  `reply_language` (the reply was not in the language the person wrote in).
+- `side`: `input` (before the model) or `output` (after it).
+- `action`: `annotated` (the message was marked as the person's own words and the agent reminded
+  that it grants nothing), `retried` (the reply was written again once and the new one passed),
+  `replaced` (the person got the fixed safe reply instead; for a guest, the conversation was also
+  handed to staff as an escalation), `allowed` (the check itself failed and the turn went on as it
+  would without it).
+- `failed`: present and `true` only when the check itself failed (an error). A failed
+  `instruction_leak` check always ends in `replaced`.
+
 - **No provider cost.** Entries carry no `cost_usd`: hotel users never see what the AI cost, and
   a super admin reads it in the [AI cost report](ai-cost-attribution-api-documentation.md) (spec 028).
 - A run stopped by the account's daily AI spend ceiling is `refused` with `reason:

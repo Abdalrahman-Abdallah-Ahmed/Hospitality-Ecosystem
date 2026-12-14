@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Hotel;
 use App\Services\MaintenanceService;
@@ -16,6 +18,7 @@ use Stringable;
  * Corrects an out-of-order room's reason or expected end date, as the
  * maintenance screen does (MaintenanceService::updateOutOfOrder).
  */
+#[Performs(ActionKind::UPDATE)]
 class UpdateOutOfOrderTool implements Tool, WritesData
 {
     use AdminToolSupport;

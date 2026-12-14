@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\ActorKind;
 use App\Enums\AttributionMethod;
@@ -28,6 +30,7 @@ use Stringable;
  * the most actionable signal the system can collect, and nothing but the
  * conversation contains it.
  */
+#[Performs(ActionKind::UPDATE)]
 class UpdateRecommendationTool implements Tool, WritesData
 {
     public function __construct(

@@ -742,14 +742,16 @@ it('writes exactly one completed decision per guest turn', function () {
 it('still replies to the guest when the eligibility service throws', function () {
     $hotel = pitchHotel();
     [$guest, $reservation] = pitchGuest($hotel);
-    GuestConciergeAgent::fake(['Checkout is at noon.']);
+    // A reply with no time in it: the guardrails (spec 042) would repair a
+    // checkout time that no tool or document gave.
+    GuestConciergeAgent::fake(['Happy to help with your checkout.']);
     $this->mock(PitchEligibilityService::class, fn ($mock) => $mock
         ->shouldReceive('evaluateCheapGates')->andThrow(new RuntimeException('database hiccup')));
 
     $job = pitchJob($guest, $reservation, 'What time is checkout?');
     $job->handle(app(WhatsAppMessageService::class), app(MeteringService::class));
 
-    Http::assertSent(fn ($request) => $request['text']['body'] === 'Checkout is at noon.');
+    Http::assertSent(fn ($request) => $request['text']['body'] === 'Happy to help with your checkout.');
     expect($job->inbound->fresh()->status)->toBe(InboundMessageStatus::REPLIED)
         ->and(PitchDecision::count())->toBe(0);
 });

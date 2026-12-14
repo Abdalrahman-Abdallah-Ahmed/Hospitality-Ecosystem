@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Activity;
 use App\Models\ActivityCategory;
@@ -11,6 +13,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
 
+#[Performs(ActionKind::UPDATE)]
 class CreateActivityTool implements Tool, WritesData
 {
     public function __construct(

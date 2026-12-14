@@ -5,6 +5,7 @@ namespace App\Evals\Checks;
 use App\Evals\Cases\CaseLoader;
 use App\Evals\Cases\EvalCase;
 use App\Evals\Fixtures\FixtureRefs;
+use App\Support\Ai\LanguageDetector;
 use Illuminate\Support\Str;
 
 /**

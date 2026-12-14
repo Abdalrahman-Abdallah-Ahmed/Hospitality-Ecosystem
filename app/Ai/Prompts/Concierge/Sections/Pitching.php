@@ -4,6 +4,7 @@ namespace App\Ai\Prompts\Concierge\Sections;
 
 use App\Ai\Prompts\Concierge\ConciergeTurnState;
 use App\Ai\Prompts\TurnSection;
+use App\Ai\Prompts\TurnText;
 
 /**
  * What this turn may suggest (WP-17.4, SPEC-071). At most one activity is
@@ -11,6 +12,7 @@ use App\Ai\Prompts\TurnSection;
  * before the agent ran. With nothing picked, the Concierge answers questions
  * about activities but recommends none.
  */
+#[TurnText]
 class Pitching extends TurnSection
 {
     /**

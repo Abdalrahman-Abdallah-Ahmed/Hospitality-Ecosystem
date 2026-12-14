@@ -3,6 +3,9 @@
 namespace App\Ai\Agents;
 
 use App\Ai\Agents\Concerns\RemembersWholeTurns;
+use App\Ai\Guardrails\GuardedAgent;
+use App\Ai\Guardrails\GuardProfile;
+use App\Ai\Guardrails\GuardrailMiddleware;
 use App\Ai\Prompts\Concierge\ConciergePrompt;
 use App\Ai\Prompts\Concierge\ConciergeTurnState;
 use App\Ai\Tools\AuditedTool;
@@ -28,12 +31,15 @@ use App\Enums\KnowledgeAudience;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
+use App\Services\GuestRequestService;
+use App\Support\Ai\LanguageDetector;
 use App\Support\Pitching\PitchTurn;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\Timeout;
 use Laravel\Ai\Attributes\UseCheapestModel;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasMiddleware;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Promptable;
@@ -46,7 +52,7 @@ use Stringable;
 #[UseCheapestModel]
 #[MaxSteps(10)]
 #[Timeout(30)]
-class GuestConciergeAgent implements Agent, Conversational, HasTools
+class GuestConciergeAgent implements Agent, Conversational, GuardedAgent, HasMiddleware, HasTools
 {
     use Promptable, RemembersWholeTurns;
 
@@ -59,6 +65,9 @@ class GuestConciergeAgent implements Agent, Conversational, HasTools
         // block a pitch in the same reply.
         public ?PitchTurn $pitchTurn = null,
     ) {}
+
+    /** The input guard found this turn's message trying to override the agent (spec 042). */
+    public bool $screenedMessage = false;
 
     protected function maxConversationMessages(): int
     {
@@ -101,6 +110,73 @@ class GuestConciergeAgent implements Agent, Conversational, HasTools
         }
 
         return $this->turnState;
+    }
+
+    /**
+     * The guard around every turn (spec 042).
+     *
+     * @return list<GuardrailMiddleware>
+     */
+    public function middleware(): array
+    {
+        return [new GuardrailMiddleware];
+    }
+
+    public function guardProfile(): GuardProfile
+    {
+        return GuardProfile::concierge();
+    }
+
+    public function flagScreenedMessage(): void
+    {
+        $this->screenedMessage = true;
+        $this->turnState = null;
+    }
+
+    /**
+     * The guest's language when the hotel replies in it; otherwise one of
+     * the hotel's reply languages, as the persona rules say (research R9).
+     *
+     * @return list<string>
+     */
+    public function replyLanguages(string $message): array
+    {
+        $hotel = $this->turnState()->replyLanguages;
+        $guest = LanguageDetector::detect($message);
+
+        return match (true) {
+            $guest === null => [],
+            in_array($guest, $hotel, true) => [$guest],
+            default => $hotel,
+        };
+    }
+
+    /**
+     * Pass the conversation to staff after the safe reply, through the same
+     * escalation as a guest asking for a person (spec 042, FR-013).
+     */
+    public function handOver(): bool
+    {
+        app(GuestRequestService::class)->escalate(
+            $this->guest,
+            $this->hotel,
+            $this->reservation,
+            'The concierge could not answer the guest\'s last message; please follow up.',
+        );
+
+        // Nothing may be pitched in the reply to a guest who needs a person.
+        $this->pitchTurn?->markBlockingRequest();
+
+        return true;
+    }
+
+    /**
+     * A pitch staged for the reply the guardrails did not send never reached
+     * the guest: withdrawn, so it is not recorded as delivered.
+     */
+    public function discardReply(): void
+    {
+        $this->pitchTurn?->withdraw();
     }
 
     /**

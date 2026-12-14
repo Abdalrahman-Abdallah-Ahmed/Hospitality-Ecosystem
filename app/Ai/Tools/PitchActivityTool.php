@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\PitchDecision;
 use App\Models\Recommendation;
@@ -29,6 +31,7 @@ use Stringable;
  * delivery is stamped only once WhatsApp has accepted the reply
  * (PitchCoordinator::delivered()).
  */
+#[Performs(ActionKind::UPDATE)]
 class PitchActivityTool implements Tool, WritesData
 {
     public function __construct(

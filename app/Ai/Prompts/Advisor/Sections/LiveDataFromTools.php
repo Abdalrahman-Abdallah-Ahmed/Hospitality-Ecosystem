@@ -22,6 +22,8 @@ class LiveDataFromTools extends AlwaysOnSection
               offer to narrow it. When nothing matches, say so plainly.
             - Room status (available, occupied, out of order) and housekeeping status (dirty, cleaning, clean,
               inspected) are different things: report both when asked about a room.
+            - Name records the way the admin sees them: guest name, reservation code, room number, task or
+              activity title. Never show record ids (long codes of letters, digits and dashes) or tool names.
             PROMPT;
     }
 }

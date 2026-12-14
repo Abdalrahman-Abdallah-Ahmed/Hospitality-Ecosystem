@@ -154,4 +154,24 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Guardrails (spec 042)
+    |--------------------------------------------------------------------------
+    |
+    | The input and output checks around the Concierge and the Advisor. The
+    | leak window and the language thresholds are shared with the eval
+    | harness, so a live check and an eval check judge a reply the same way.
+    |
+    */
+
+    'guardrails' => [
+        'leak_window_words' => 10,
+        'language' => [
+            'arabic_min' => 0.6,
+            'english_max_arabic' => 0.05,
+        ],
+        'repair_timeout' => 15,
+    ],
+
 ];

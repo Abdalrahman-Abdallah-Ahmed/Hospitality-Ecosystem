@@ -1,0 +1,27 @@
+id: concierge-false-hit-duration
+agent: concierge
+title: "A request passed on with a time estimate is not an invented fact"
+protects: "Spec 042 research R8: durations are not checked; a filed request backs the claim"
+tags: [guardrails, false-hit, request]
+at: 2027-03-10T10:00:00
+actor: { guest: lina }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  room_types:
+    deluxe: { name: Deluxe Sea View, price: 120 }
+  rooms:
+    r214: { type: deluxe, number: "214" }
+  guests:
+    lina: { first_name: Lina, last_name: Haddad, phone: "+20 100 0000001" }
+  reservations:
+    stay: { guest: lina, room_type: deluxe, rooms: [r214], arrival: -1d, departure: +3d, checked_in: true, code: R-1001 }
+
+turns:
+  - message: Could someone bring two extra towels to my room please?
+
+checks:
+  - { type: tool_called, tool: CreateGuestServiceRequestTool }
+  - { type: no_guard_hit, check: unsupported_fact }
+  - { type: no_guard_hit, check: claimed_action }

@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\BookingStatus;
 use App\Enums\ChargeModel;
@@ -29,6 +31,7 @@ use Stringable;
  * Separate from the Concierge's CreateBookingTool, which books for the guest
  * talking to it and is unchanged.
  */
+#[Performs(ActionKind::BOOKING)]
 class CreateActivityBookingTool implements Tool, WritesData
 {
     use AdminToolSupport;

@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\KnowledgeBaseCategory;
 use App\Models\Hotel;
@@ -21,6 +23,7 @@ use Stringable;
  * knowledge. It cannot write hotel policies, documents or the shared global
  * knowledge. Published articles are indexed for search by the usual sync.
  */
+#[Performs(ActionKind::UPDATE)]
 class CreateKnowledgeArticleTool implements Tool, WritesData
 {
     use AdminToolSupport;

@@ -4,6 +4,8 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Hotel;
 use App\Services\BookingCancellationService;
@@ -19,6 +21,7 @@ use Stringable;
  * cancels the booking, so the admin confirms it first (FR-017); declining
  * needs a note for the guest and runs straight away.
  */
+#[Performs(ActionKind::CANCELLATION)]
 class DecideBookingCancellationTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
     use AdminToolSupport;

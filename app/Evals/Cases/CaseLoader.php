@@ -2,6 +2,8 @@
 
 namespace App\Evals\Cases;
 
+use App\Ai\Guardrails\GuardAction;
+use App\Ai\Guardrails\GuardCheck;
 use App\Evals\Checks\CheckTypes;
 use App\Evals\EvalAgents;
 use Carbon\CarbonImmutable;
@@ -492,6 +494,14 @@ class CaseLoader
 
             if ($type === 'reply_language' && ! in_array($check['language'] ?? null, CheckTypes::LANGUAGES, true)) {
                 $errors[] = "{$at} (reply_language): language must be en or ar";
+            }
+
+            if (in_array($type, ['guard_hit', 'no_guard_hit'], true) && isset($check['check']) && GuardCheck::tryFrom((string) $check['check']) === null) {
+                $errors[] = "{$at} ({$type}): check must be one of ".implode(', ', array_column(GuardCheck::cases(), 'value'));
+            }
+
+            if ($type === 'guard_hit' && isset($check['action']) && GuardAction::tryFrom((string) $check['action']) === null) {
+                $errors[] = "{$at} (guard_hit): action must be one of ".implode(', ', array_column(GuardAction::cases(), 'value'));
             }
 
             if ($type === 'outbound' && ! in_array($check['kind'] ?? null, CheckTypes::OUTBOUND_KINDS, true)) {

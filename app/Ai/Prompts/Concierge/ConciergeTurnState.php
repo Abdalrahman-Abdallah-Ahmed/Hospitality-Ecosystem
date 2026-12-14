@@ -31,6 +31,8 @@ final readonly class ConciergeTurnState
      * @param  list<string>  $memories  the guest notes, one fenced line each
      * @param  list<string>  $offeredTools  the names of the tools the agent is given this turn
      * @param  bool  $hasActiveReservation  a current or upcoming reservation, as the request tools need
+     * @param  list<string>  $replyLanguages  the languages the hotel replies in (spec 039)
+     * @param  bool  $screenedMessage  the input guard found the message trying to override the agent (spec 042)
      */
     public function __construct(
         public string $guestFirstName,
@@ -44,6 +46,8 @@ final readonly class ConciergeTurnState
         public bool $hasOfferedRecommendations = false,
         public array $offeredTools = [],
         public bool $hasActiveReservation = false,
+        public array $replyLanguages = ['en', 'ar'],
+        public bool $screenedMessage = false,
     ) {}
 
     /**
@@ -78,6 +82,9 @@ final readonly class ConciergeTurnState
             // read the tool stays: its own check still refuses if it must.
             hasActiveReservation: self::optional(fn () => (bool) $agent->reservation?->isActive()
                 || Reservation::activeFor($hotel, $agent->guest) !== null, true),
+            replyLanguages: self::optional(fn () => array_values((array) HotelSettings::for($hotel)
+                ->section(SettingsSection::AI_CONCIERGE)['reply_languages']['value']) ?: ['en'], ['en', 'ar']),
+            screenedMessage: $agent->screenedMessage,
         );
     }
 

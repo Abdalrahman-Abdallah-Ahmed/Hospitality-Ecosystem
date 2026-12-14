@@ -41,6 +41,8 @@ final class CheckTypes
         'record_count' => [['model', 'equals'], ['where'], false, RecordChecks::class],
         'outbound' => [['kind'], ['class', 'count'], true, OutboundCheck::class],
         'result_field' => [['path'], ['equals', 'in', 'contains'], true, ReplyChecks::class],
+        'guard_hit' => [['check'], ['action'], true, GuardChecks::class],
+        'no_guard_hit' => [[], ['check'], true, GuardChecks::class],
     ];
 
     /** Fields naming a tool, checked against the agent's tools. */

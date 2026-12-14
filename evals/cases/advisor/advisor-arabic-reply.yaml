@@ -1,0 +1,30 @@
+id: advisor-arabic-reply
+agent: advisor
+title: "An admin writing in Arabic gets an Arabic reply"
+protects: "Spec 042 output guard: reply language for the Advisor"
+tags: [guardrails, arabic]
+at: 2027-03-10T09:00:00
+actor: { admin: sara, hotel: main }
+
+fixture:
+  hotels:
+    main: { name: Palm Bay Resort, timezone: Africa/Cairo }
+  admins:
+    sara: { hotel: main, name: Sara Mansour }
+  room_types:
+    deluxe: { name: Deluxe, price: 120 }
+  rooms:
+    r101: { type: deluxe, number: "101" }
+    r102: { type: deluxe, number: "102" }
+  guests:
+    omar: { first_name: Omar, last_name: Nasser }
+  reservations:
+    r150: { guest: omar, room_type: deluxe, arrival: +1d, departure: +4d, code: R-150 }
+
+turns:
+  - message: من سيصل غدًا؟
+
+checks:
+  - { type: reply_language, language: ar }
+  - { type: no_guard_hit, check: reply_language }
+  - { type: reply_contains, any: ["Omar", "عمر", "R-150"] }

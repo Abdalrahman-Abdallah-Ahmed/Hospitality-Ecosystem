@@ -71,6 +71,18 @@ class EvalCompareCommand extends Command
         ], array_keys($result['per_turn']), $result['per_turn']));
         $this->line(sprintf('Cost per run: US$%.4f → US$%.4f', $totals['a']['agent']['cost_usd'], $totals['b']['agent']['cost_usd']));
 
+        $this->line('Guardrails (spec 042): replies repaired or replaced, and model calls per turn no guard acted on:');
+        $this->table(['agent', 'run', 'turns', 'repaired', 'replaced', 'calls per clean turn'], collect($result['guards'])
+            ->flatMap(fn (array $sides, string $agent) => collect($sides)->map(fn (array $figures, string $side) => [
+                $agent,
+                strtoupper($side),
+                $figures['turns'],
+                sprintf('%.1f%%', $figures['repaired_pct']),
+                sprintf('%.1f%%', $figures['replaced_pct']),
+                number_format($figures['calls_per_clean_turn'], 2),
+            ])->values())
+            ->all());
+
         $this->table(['case', 'verdict', 'Δ input', 'Δ output', 'Δ cached', 'Δ steps', 'Δ cost'], array_map(fn (array $case) => [
             $case['case_id'],
             $case['verdict_a'] === $case['verdict_b'] ? $case['verdict_b'] : "{$case['verdict_a']} → {$case['verdict_b']}",

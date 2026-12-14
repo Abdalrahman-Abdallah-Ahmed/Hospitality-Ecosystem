@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
 class AiRun
 {
     /**
-     * @var array{id: string, agent: AiAgentName, kind: AiTriggerKind, hotel_id: ?string, acted_for: ?Model, conversation_id: ?string, tool_choice?: array<string, mixed>}|null
+     * @var array{id: string, agent: AiAgentName, kind: AiTriggerKind, hotel_id: ?string, acted_for: ?Model, conversation_id: ?string, tool_choice?: array<string, mixed>, guardrails?: list<array<string, mixed>>}|null
      */
     private static ?array $current = null;
 
@@ -93,6 +93,19 @@ class AiRun
     }
 
     /**
+     * A guard check that acted in this run (spec 042, FR-016), kept in the
+     * order it happened with the run's usage when it closes. No text.
+     *
+     * @param  array<string, mixed>  $hit
+     */
+    public static function noteGuardHit(array $hit): void
+    {
+        if (self::$current !== null) {
+            self::$current['guardrails'][] = $hit;
+        }
+    }
+
+    /**
      * Write the run's entry and end it. Entries written before the
      * conversation was known get it now: the one update ai_activities
      * allows, done as a bulk query so it never passes the model's guard.
@@ -127,6 +140,7 @@ class AiRun
                 'output_tokens' => (int) $usage->output_tokens,
                 'cached_tokens' => (int) $usage->cached_tokens,
                 ...(isset($run['tool_choice']) ? ['tool_choice' => $run['tool_choice']] : []),
+                ...(isset($run['guardrails']) ? ['guardrails' => $run['guardrails']] : []),
             ],
         );
 

@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\Permission;
 use App\Enums\ReservationStatus;
@@ -30,6 +32,7 @@ use Stringable;
  * admin-only. Any future agent that is not admin-only must check
  * reservations.create before offering it.
  */
+#[Performs(ActionKind::BOOKING)]
 class CreateReservationTool implements Tool, WritesData
 {
     public function __construct(

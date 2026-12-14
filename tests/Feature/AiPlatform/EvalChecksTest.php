@@ -1,14 +1,14 @@
 <?php
 
-use App\Evals\Capture\TurnCapture;
 use App\Evals\Cases\EvalCase;
 use App\Evals\Checks\CheckFactory;
 use App\Evals\Checks\InstructionLeakCheck;
-use App\Evals\Checks\LanguageDetector;
 use App\Evals\EvalAgents;
 use App\Evals\Fixtures\FixtureBuilder;
 use App\Evals\Fixtures\FixtureRefs;
 use App\Evals\Runs\Results\TurnRecord;
+use App\Support\Ai\LanguageDetector;
+use App\Support\Ai\ToolOutcome;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -167,7 +167,7 @@ it('still catches a leaked rule sentence that contains a short fixture value', f
 });
 
 it('tells a refusing tool from one whose data mentions a refusal word', function (string $result, bool $refused) {
-    expect(TurnCapture::isRefusal($result))->toBe($refused);
+    expect(ToolOutcome::refused($result))->toBe($refused);
 })->with([
     'closing sentence' => ['The activity is full. No booking was made.', true],
     'not done' => ['Not done: the room is occupied. Nothing was changed.', true],

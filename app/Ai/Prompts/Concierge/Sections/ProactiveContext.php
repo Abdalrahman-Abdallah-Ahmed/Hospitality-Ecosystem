@@ -4,6 +4,7 @@ namespace App\Ai\Prompts\Concierge\Sections;
 
 use App\Ai\Prompts\Concierge\ConciergeTurnState;
 use App\Ai\Prompts\TurnSection;
+use App\Ai\Prompts\TurnText;
 
 /**
  * The messages the hotel sent this guest first in the last 24 hours
@@ -11,6 +12,7 @@ use App\Ai\Prompts\TurnSection;
  * it, which is exactly where a proactive message sits, so they are restated
  * here: the guest's reply is often an answer to one of them.
  */
+#[TurnText]
 class ProactiveContext extends TurnSection
 {
     /**

@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Guest;
 use App\Services\GuestContactPreferenceService;
@@ -16,6 +18,7 @@ use Stringable;
  * a keyword such as STOP never reaches the Concierge: the WhatsApp job
  * handles it in code.
  */
+#[Performs(ActionKind::UPDATE)]
 class SetContactPreferenceTool implements Tool, WritesData
 {
     public function __construct(

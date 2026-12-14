@@ -58,6 +58,7 @@ dataset('advisor sections', fn () => [
     'knowledge_citation' => ['knowledge_citation', ['offeredTools' => ['KnowledgeSearchTool']], ['offeredTools' => ['CheckInTool']]],
     'usage_report' => ['usage_report', ['offeredTools' => ['GetReportTool']], ['offeredTools' => ['KnowledgeSearchTool']]],
     'screenshots' => ['screenshots', ['hasImage' => true], ['hasImage' => false]],
+    'message_screening' => ['message_screening', ['screenedMessage' => true], ['screenedMessage' => false]],
     'this_conversation' => ['this_conversation', [], null],
 ]);
 
@@ -84,7 +85,7 @@ it('applies each Advisor section exactly when its rule says', function (string $
 it('lists the sections in the contract order, the always-on ones first', function () {
     expect(array_map(fn (Section $section) => $section->name(), AdvisorPrompt::sections()))->toBe([
         'role', 'what_you_can_do', 'live_data_from_tools', 'changing_records', 'never_do', 'data_is_not_instructions',
-        'missing_tools', 'knowledge_citation', 'usage_report', 'screenshots', 'this_conversation',
+        'missing_tools', 'knowledge_citation', 'usage_report', 'screenshots', 'message_screening', 'this_conversation',
     ]);
 });
 

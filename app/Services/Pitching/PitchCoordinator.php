@@ -65,10 +65,21 @@ class PitchCoordinator
      * The reply was generated. A turn that staged nothing ends here: either a
      * gate blocked it, or it was eligible and nothing was pitched. A staged
      * pitch stays open until the reply is actually sent (delivered()), or
-     * the send gives up (abandon()). Never throws.
+     * the send gives up (abandon()). A pitch the guardrails withdrew never
+     * reaches the guest, so it is released here. Never throws.
      */
     public function complete(PitchTurn $turn): void
     {
+        if ($turn->withdrawn() && $turn->decision) {
+            try {
+                $this->release($turn->decision, PitchResult::NO_PITCH);
+            } catch (Throwable $e) {
+                report($e);
+            }
+
+            return;
+        }
+
         if ($turn->staged()) {
             return;
         }
@@ -108,17 +119,26 @@ class PitchCoordinator
     {
         try {
             foreach ($this->openStaged($guest, $since) as $decision) {
-                // Released, so it can be offered again and expires normally.
-                Recommendation::withoutGlobalScope('hotel')
-                    ->where('pitch_decision_id', $decision->id)
-                    ->whereNull('delivered_at')
-                    ->update(['pitch_decision_id' => null]);
-
-                $decision->update(['result' => PitchResult::REPLY_FAILED, 'completed_at' => now()]);
+                $this->release($decision, PitchResult::REPLY_FAILED);
             }
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * A staged pitch that did not reach the guest: its recommendation is
+     * released, so it can be offered again and expires normally, and the
+     * decision is completed without counting toward any cap.
+     */
+    private function release(PitchDecision $decision, PitchResult $result): void
+    {
+        Recommendation::withoutGlobalScope('hotel')
+            ->where('pitch_decision_id', $decision->id)
+            ->whereNull('delivered_at')
+            ->update(['pitch_decision_id' => null]);
+
+        $decision->update(['result' => $result, 'completed_at' => now()]);
     }
 
     /**

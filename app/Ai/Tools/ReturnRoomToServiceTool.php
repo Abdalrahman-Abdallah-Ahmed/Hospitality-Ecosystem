@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Hotel;
 use App\Services\MaintenanceService;
@@ -17,6 +19,7 @@ use Stringable;
  * does (MaintenanceService::returnToService): it becomes sellable again and
  * gets a cleaning task before the next guest.
  */
+#[Performs(ActionKind::UPDATE)]
 class ReturnRoomToServiceTool implements Tool, WritesData
 {
     use AdminToolSupport;

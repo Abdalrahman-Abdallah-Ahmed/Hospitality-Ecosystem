@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Hotel;
 use App\Services\Guests\GuestRegistrar;
@@ -24,6 +26,7 @@ use Stringable;
  * An agent correcting a spelling is fine; an agent blanking a nationality
  * because the admin did not repeat it is not.
  */
+#[Performs(ActionKind::UPDATE)]
 class CreateGuestTool implements Tool, WritesData
 {
     use AdminToolSupport;

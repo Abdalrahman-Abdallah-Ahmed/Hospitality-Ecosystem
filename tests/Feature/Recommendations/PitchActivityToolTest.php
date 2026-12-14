@@ -67,6 +67,23 @@ it('refuses to stage', function (string $case) {
         ->and($recommendation->fresh()->pitch_decision_id)->toBe($before);
 })->with(['words not in the message', 'already staged', 'escalated this turn', 'rejected by an approver meanwhile', 'cap reached meanwhile']);
 
+it('releases a pitch whose reply the guardrails did not send', function () {
+    $hotel = rapHotel();
+    [$guest, $reservation] = rapInHouseStay($hotel);
+    $recommendation = rapRecommendation($reservation, rapActivity($hotel, 'Snorkeling'), 'approved');
+    $turn = rapTurn($guest, $reservation);
+    pitchToolFor($turn, $reservation)->handle(new Request(['guest_words' => 'this evening']));
+
+    $turn->withdraw();
+    app(PitchCoordinator::class)->complete($turn);
+    app(PitchCoordinator::class)->delivered($guest, $turn->decision->decided_at->copy()->subSecond(), 'I\'ve passed your message to our team.');
+
+    expect($turn->decision->fresh()->result)->toBe(PitchResult::NO_PITCH)
+        ->and($recommendation->fresh())
+        ->pitch_decision_id->toBeNull()
+        ->delivered_at->toBeNull();
+});
+
 it('marks a staged pitch delivered once the reply is sent', function () {
     $hotel = rapHotel();
     [$guest, $reservation] = rapInHouseStay($hotel);

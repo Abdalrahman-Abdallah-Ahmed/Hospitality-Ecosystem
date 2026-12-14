@@ -3,8 +3,13 @@
 namespace App\Ai\Prompts\Advisor\Sections;
 
 use App\Ai\Prompts\AlwaysOnSection;
+use App\Ai\Prompts\Relays;
 use App\Ai\Prompts\Safety;
 
+#[Relays(
+    "conversations are available to permitted staff in the dashboard's conversation viewer",
+    'changes are made by the admin on the settings screens',
+)]
 #[Safety]
 class NeverDo extends AlwaysOnSection
 {

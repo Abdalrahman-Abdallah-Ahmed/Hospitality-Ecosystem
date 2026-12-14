@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Concerns\FindsReservationStays;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\Permission;
 use App\Enums\StayStatus;
@@ -24,6 +26,7 @@ use Stringable;
  * same rules and messages as the front desk (FR-023). Checks stays.check_in
  * for the admin it acts for; writes are audited as the AI agent.
  */
+#[Performs(ActionKind::UPDATE)]
 class CheckInTool implements Tool, WritesData
 {
     use FindsReservationStays;

@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\EscalationRequestType;
 use App\Models\Guest;
@@ -19,6 +21,7 @@ use Stringable;
  * The guest needs a person (SPEC-054). Always available, also to a guest with
  * only past stays. One open escalation per guest: asking again adds to it.
  */
+#[Performs(ActionKind::ESCALATION)]
 class EscalateToHumanTool implements Tool, WritesData
 {
     public function __construct(

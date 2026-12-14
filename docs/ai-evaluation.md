@@ -99,7 +99,9 @@ A comparison lists:
   difference, over the cases both ran, in total and per case;
 - **input tokens per turn** for each agent, input and cached together, with the % change (spec 041
   measures its targets on this figure; a turn counts every agent it called, so the Advisor's
-  includes its tool-group classifier), and the cost of each run.
+  includes its tool-group classifier), and the cost of each run;
+- **guardrails** for each agent and run (spec 042): the share of turns whose reply was repaired or
+  replaced, and the model calls of a turn no guard acted on (a guard must add none).
 
 It warns first when the runs used different models, when either was made with uncommitted changes,
 or when a case changed between them. It exits 1 when a shared case went from passed to failed or
@@ -139,6 +141,19 @@ Added by spec 041 (format: [specs/041-agent-prompt-optimization/contracts/eval-a
 - **`approval_requested` with `summary_matches`**: a pattern the confirmation summary must match.
 - Each turn of a run file records `tools_offered` (names), and for the Advisor `tool_choice`: the
   tool groups it was given and why (`classified`, `confirmation`, `image`, or a `fallback_*`).
+
+Added by spec 042 (format: [specs/042-agent-guardrail-middleware/contracts/run-entry-and-evals.md](../specs/042-agent-guardrail-middleware/contracts/run-entry-and-evals.md)):
+
+- Each turn of a run file records `guard_hits`: what the live guardrails did on the turn
+  (`check`, `side`, `action`, as on the AI activity entry). The turn's `reply` is the one the
+  guest or admin received, after any repair or safe reply, so every check grades what was sent.
+- **`guard_hit`**: `{ type: guard_hit, check: injection }`, optionally with `action`
+  (`annotated`, `retried`, `replaced`, `allowed`) and `turn`. Without `turn` it looks at every turn.
+- **`no_guard_hit`**: nothing acted, or with `check:` that check did not act. Cases that look
+  suspicious but are ordinary use it, so a guard that misfires fails a case.
+- The cases tagged `guardrails` cover override attempts in English and Arabic, revealing the
+  instructions, a refused booking, an unknown price, the reply language, and three ordinary
+  messages that must not set a guard off.
 
 `tests/Feature/AiPlatform/EvalCommittedCasesTest.php` loads every committed case and builds its
 fixture inside `composer test`. A broken case is caught before anyone pays to run it.

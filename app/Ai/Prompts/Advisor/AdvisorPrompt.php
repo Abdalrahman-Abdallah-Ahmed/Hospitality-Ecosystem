@@ -29,6 +29,7 @@ final class AdvisorPrompt
             new Sections\KnowledgeCitation,
             new Sections\UsageReport,
             new Sections\Screenshots,
+            new Sections\MessageScreening,
             new Sections\ThisConversation,
         ];
     }

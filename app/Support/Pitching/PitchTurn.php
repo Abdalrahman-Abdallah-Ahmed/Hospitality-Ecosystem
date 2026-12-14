@@ -8,10 +8,11 @@ use App\Models\PitchDecision;
  * One guest turn's pitching state, shared by the job and the concierge's
  * tools for the length of the turn.
  *
- * Mutable on purpose, in two ways only: a tool that escalates or files a
+ * Mutable on purpose, in three ways only: a tool that escalates or files a
  * service request marks the turn, and nothing may pitch for the rest of it;
- * and the pitch tool stages the one recommendation it offered, after which
- * nothing more may be staged.
+ * the pitch tool stages the one recommendation it offered, after which
+ * nothing more may be staged; and the guardrails withdraw a staged pitch
+ * whose reply they did not send.
  */
 final class PitchTurn
 {
@@ -20,6 +21,8 @@ final class PitchTurn
     private ?Candidate $staged = null;
 
     private ?int $stagedRank = null;
+
+    private bool $withdrawn = false;
 
     /**
      * @param  list<Candidate>  $shortlist
@@ -49,6 +52,22 @@ final class PitchTurn
     public function markBlockingRequest(): void
     {
         $this->blockingRequestMade = true;
+    }
+
+    /**
+     * The reply that carried the staged pitch was not sent (the guardrails
+     * repaired or replaced it), so the guest never saw it. Nothing more may
+     * be pitched this turn either.
+     */
+    public function withdraw(): void
+    {
+        $this->blockingRequestMade = true;
+        $this->withdrawn = $this->staged !== null;
+    }
+
+    public function withdrawn(): bool
+    {
+        return $this->withdrawn;
     }
 
     public function mayPitch(): bool

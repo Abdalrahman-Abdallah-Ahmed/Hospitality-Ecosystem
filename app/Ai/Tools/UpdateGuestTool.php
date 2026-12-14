@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -17,6 +19,7 @@ use Stringable;
  * Only the fields the admin actually gave are written: a field left out is
  * left alone, never blanked.
  */
+#[Performs(ActionKind::UPDATE)]
 class UpdateGuestTool implements Tool, WritesData
 {
     use AdminToolSupport;

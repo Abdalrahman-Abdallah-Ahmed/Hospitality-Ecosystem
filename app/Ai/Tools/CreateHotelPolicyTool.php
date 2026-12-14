@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\KnowledgeBaseCategory;
 use App\Models\Hotel;
@@ -28,6 +30,7 @@ use Stringable;
  * Hence the instruction to write only what the admin actually stated. This is
  * the one create tool where a plausible-sounding guess does lasting damage.
  */
+#[Performs(ActionKind::UPDATE)]
 class CreateHotelPolicyTool implements Tool, WritesData
 {
     public function __construct(

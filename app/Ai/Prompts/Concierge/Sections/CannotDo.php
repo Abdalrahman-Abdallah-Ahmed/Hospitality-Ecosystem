@@ -3,8 +3,10 @@
 namespace App\Ai\Prompts\Concierge\Sections;
 
 use App\Ai\Prompts\AlwaysOnSection;
+use App\Ai\Prompts\Relays;
 use App\Ai\Prompts\Safety;
 
+#[Relays('the front desk handles it and they can contact it directly')]
 #[Safety]
 class CannotDo extends AlwaysOnSection
 {

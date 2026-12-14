@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Concerns\ResolvesGuestStay;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\CreatedBy;
 use App\Enums\GuestSignal;
@@ -23,6 +25,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
 
+#[Performs(ActionKind::REQUEST)]
 class CreateGuestServiceRequestTool implements Tool, WritesData
 {
     use ResolvesGuestStay;

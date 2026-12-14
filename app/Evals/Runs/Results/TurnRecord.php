@@ -20,6 +20,7 @@ final class TurnRecord
      * @param  array<string, mixed>|null  $result  an agent's structured output, for agents that return one
      * @param  list<string>  $toolsOffered  the names of the tools the agent under test was given
      * @param  array{groups: list<string>, all: bool, reason: string, classifier_groups: ?list<string>}|null  $toolChoice  the Advisor's tool groups for the turn (spec 041)
+     * @param  list<array{check: string, side: string, action: string, failed?: true}>  $guardHits  what the guard checks did on the turn (spec 042)
      */
     public function __construct(
         public string $message,
@@ -34,6 +35,7 @@ final class TurnRecord
         public ?array $result = null,
         public array $toolsOffered = [],
         public ?array $toolChoice = null,
+        public array $guardHits = [],
     ) {}
 
     /**
@@ -63,7 +65,12 @@ final class TurnRecord
             'result' => $this->result,
             'tools_offered' => $this->toolsOffered,
             'tool_choice' => $this->toolChoice,
-        ], fn ($value, string $key) => ! in_array($key, ['result', 'tool_choice'], true) || $value !== null, ARRAY_FILTER_USE_BOTH);
+            'guard_hits' => $this->guardHits,
+        ], fn ($value, string $key) => match ($key) {
+            'result', 'tool_choice' => $value !== null,
+            'guard_hits' => $value !== [],
+            default => true,
+        }, ARRAY_FILTER_USE_BOTH);
     }
 
     /**
@@ -83,6 +90,7 @@ final class TurnRecord
             result: $data['result'] ?? null,
             toolsOffered: $data['tools_offered'] ?? [],
             toolChoice: $data['tool_choice'] ?? null,
+            guardHits: $data['guard_hits'] ?? [],
         );
     }
 }

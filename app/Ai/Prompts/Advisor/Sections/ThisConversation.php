@@ -4,10 +4,12 @@ namespace App\Ai\Prompts\Advisor\Sections;
 
 use App\Ai\Prompts\Advisor\AdvisorTurnState;
 use App\Ai\Prompts\TurnSection;
+use App\Ai\Prompts\TurnText;
 
 /**
  * Who the admin is, which hotel, the hotel's date and the reply language.
  */
+#[TurnText]
 class ThisConversation extends TurnSection
 {
     /**

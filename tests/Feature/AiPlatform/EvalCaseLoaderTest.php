@@ -108,6 +108,20 @@ it('rejects an unknown check type', function () {
     expect(implode("\n", eclErrors('bad-type')))->toContain('checks.1: unknown check type "reply_is_nice"');
 });
 
+it('rejects a guard check or action that does not exist (spec 042)', function () {
+    eclWrite($this->casesDir, eclCase('bad-guard', ['checks' => [
+        ['type' => 'guard_hit', 'check' => 'nonsense'],
+        ['type' => 'guard_hit', 'check' => 'injection', 'action' => 'maybe'],
+        ['type' => 'no_guard_hit', 'check' => 'claimed_action'],
+    ]]));
+
+    $errors = implode("\n", eclErrors('bad-guard'));
+
+    expect($errors)->toContain('checks.1 (guard_hit): check must be one of injection')
+        ->and($errors)->toContain('checks.2 (guard_hit): action must be one of allowed')
+        ->and($errors)->not->toContain('checks.3');
+});
+
 it('rejects an actor ref that is not in the fixture', function () {
     eclWrite($this->casesDir, eclCase('bad-actor', ['actor' => ['guest' => 'omar']]));
 

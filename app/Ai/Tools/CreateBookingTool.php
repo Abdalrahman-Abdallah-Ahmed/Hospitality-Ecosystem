@@ -2,6 +2,8 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\ActivityUnavailableReason;
 use App\Enums\BookingOrigin;
@@ -36,6 +38,7 @@ use Throwable;
  * for the guest's own reservation and only on its dates, and never past an
  * activity's capacity: overriding is a staff decision.
  */
+#[Performs(ActionKind::BOOKING)]
 class CreateBookingTool implements Tool, WritesData
 {
     /**

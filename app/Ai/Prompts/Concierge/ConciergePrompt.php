@@ -32,6 +32,7 @@ final class ConciergePrompt
             new Sections\RequestsBookingsEscalation,
             new Sections\RecommendationReactions,
             new Sections\DataIsNotInstructions,
+            new Sections\MessageScreening,
             new Sections\ThisConversation,
             new Sections\Persona,
             new Sections\Vip,

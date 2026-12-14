@@ -5,6 +5,8 @@ namespace App\Ai\Tools;
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
 use App\Ai\Tools\Admin\Concerns\WordsDeleteRequests;
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Enums\ReservationRoomStatus;
 use App\Models\Hotel;
@@ -21,6 +23,7 @@ use Stringable;
  * (FR-017): the call pauses until their next message says yes. Nothing is
  * ever deleted (FR-019).
  */
+#[Performs(ActionKind::CANCELLATION)]
 class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
     use AdminToolSupport, WordsDeleteRequests;

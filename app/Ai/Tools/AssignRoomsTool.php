@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
+use App\Ai\Tools\Contracts\ActionKind;
+use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Models\Hotel;
 use App\Models\ReservationRoom;
@@ -22,6 +24,7 @@ use Stringable;
  * with a warning. All the assignments in one call happen together or not at
  * all (FR-013).
  */
+#[Performs(ActionKind::ROOM_CHANGE)]
 class AssignRoomsTool implements Tool, WritesData
 {
     use AdminToolSupport;

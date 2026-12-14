@@ -4,12 +4,14 @@ namespace App\Ai\Prompts\Concierge\Sections;
 
 use App\Ai\Prompts\Concierge\ConciergeTurnState;
 use App\Ai\Prompts\TurnSection;
+use App\Ai\Prompts\TurnText;
 
 /**
  * What earlier stays taught the hotel about this guest (SPEC-084): hints
  * only, never facts that override a tool, and never read back to the guest.
  * Questions about these notes go to staff (FR-037).
  */
+#[TurnText]
 class Memories extends TurnSection
 {
     /**

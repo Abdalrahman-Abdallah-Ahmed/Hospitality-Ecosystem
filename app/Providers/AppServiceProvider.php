@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Contracts\Billing\PaymentGateway;
 use App\Events\AdvisorToolsChosen;
+use App\Events\GuardrailHit;
 use App\Listeners\RecordAiUsage;
 use App\Listeners\RecordTokenIp;
 use App\Listeners\ReservationVoucherAutoSend;
@@ -193,8 +194,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(EmbeddingsGenerated::class, [RecordAiUsage::class, 'embeddingsGenerated']);
         Event::listen(Reranked::class, [RecordAiUsage::class, 'reranked']);
 
-        // The Advisor's tool groups, kept on the turn's run entry (spec 041, FR-015).
+        // The Advisor's tool groups (spec 041, FR-015) and the guard hits
+        // (spec 042, FR-016), kept on the turn's run entry.
         Event::listen(AdvisorToolsChosen::class, fn (AdvisorToolsChosen $event) => AiRun::noteToolChoice($event->choice->toArray()));
+        Event::listen(GuardrailHit::class, fn (GuardrailHit $event) => AiRun::noteGuardHit($event->toArray()));
     }
 
     /**
