@@ -13,6 +13,8 @@ use App\Models\RoomType;
 use App\Models\User;
 use App\Services\CreationNotificationService;
 use App\Support\Audit\EventLogger;
+use App\Support\Import\Digits;
+use App\Support\PhoneNumber;
 use App\Support\Reservations\ReservationCreator;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +45,9 @@ class CreateReservationTool implements Tool, WritesData
     /**
      * Get the description of the tool's purpose.
      */
+    /** The fewest digits a real phone number has. */
+    private const MIN_PHONE_DIGITS = 7;
+
     public function description(): Stringable|string
     {
         return 'Create a reservation for this hotel by room type and quantity (e.g. 2 × Deluxe), optionally '
@@ -55,6 +60,13 @@ class CreateReservationTool implements Tool, WritesData
      */
     public function handle(Request $request): Stringable|string
     {
+        // The guest is found or created by this number, so it must be one: a
+        // model missing it sent a placeholder ("unknown") and the tool made a
+        // guest with that as their phone (spec 042 evaluation, 2026-12-14).
+        if (strlen((string) PhoneNumber::digits(Digits::ascii($request->string('guest_phone')->toString()))) < self::MIN_PHONE_DIGITS) {
+            return "Not done: guest_phone must be the guest's real phone number. Ask the admin for it; nothing was created.";
+        }
+
         $lines = $this->lines($request);
 
         if (is_string($lines)) {
@@ -212,7 +224,7 @@ class CreateReservationTool implements Tool, WritesData
     {
         return [
             'guest_phone' => $schema->string()
-                ->description("The guest's phone number, used to find or create their guest record.")
+                ->description("The guest's phone number, used to find or create their guest record. Never a placeholder: ask the admin when they did not give it.")
                 ->required(),
             'reservation_code' => $schema->string()
                 ->description("The booking platform's reservation code, if the admin gave one (e.g. from a screenshot). One already on file is reported, not booked twice."),

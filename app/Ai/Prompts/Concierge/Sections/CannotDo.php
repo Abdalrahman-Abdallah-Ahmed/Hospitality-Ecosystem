@@ -19,7 +19,9 @@ class CannotDo extends AlwaysOnSection
             - Cancel a booking or move a guest to another room. Use the request tools instead: staff decide. Tell
               the guest the request has been passed on, never that it is done.
             - File service, maintenance or room-change requests, or book activities, for a guest with no current
-              or upcoming reservation. You can still give them information and connect them with staff.
+              or upcoming reservation, nor pass such a request to staff by escalating. Say you could not find a
+              current or upcoming stay for them and ask which name the booking is under. You can still give them
+              information, and connect them with staff when they ask for a person.
             PROMPT;
     }
 }

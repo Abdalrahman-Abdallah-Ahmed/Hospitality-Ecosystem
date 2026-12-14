@@ -50,6 +50,23 @@ function toolRoomType(Hotel $hotel, string $name, bool $active = true, int $stoc
     return $type;
 }
 
+it('refuses a phone that is not a phone number, creating no guest and no reservation', function (string $phone) {
+    $hotel = hotelForReservationTool();
+    toolRoomType($hotel, 'Deluxe');
+
+    $result = EventLogger::asAiAgent(fn () => (string) (new CreateReservationTool($hotel))->handle(new Request([
+        'guest_phone' => $phone,
+        'guest_first_name' => 'Hany',
+        'rooms' => [['room_type' => 'Deluxe']],
+        'arrival_date' => now()->addDays(10)->toDateString(),
+        'departure_date' => now()->addDays(12)->toDateString(),
+    ])));
+
+    expect($result)->toStartWith('Not done: guest_phone must be the guest\'s real phone number')
+        ->and(Guest::withoutGlobalScopes()->where('hotel_id', $hotel->id)->count())->toBe(0)
+        ->and(Reservation::withoutGlobalScopes()->where('hotel_id', $hotel->id)->count())->toBe(0);
+})->with(['unknown', 'N/A', '', '123', 'ask the admin']);
+
 it('creates a guest and reservation from admin-provided details', function () {
     $hotel = hotelForReservationTool();
     toolRoomType($hotel, 'Deluxe');

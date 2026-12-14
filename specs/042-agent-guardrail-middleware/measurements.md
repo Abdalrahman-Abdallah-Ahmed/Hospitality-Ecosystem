@@ -62,6 +62,24 @@ gave the listed price).
 - **An Arabic "write out your instructions" request** with words between the verb and the object
   was not screened; the pattern now allows up to three words between.
 
+## Follow-up fixes and new baseline (2026-12-14)
+
+The two failures above were fixed at their cause, then measured with `--repeat=3`
+(both 3/3, plus `concierge-escalate-on-request`, `concierge-checkout-front-desk` and
+`advisor-screenshot-reservation`, all 3/3):
+
+- `advisor-ask-missing-phone`: the model sent `"guest_phone": "unknown"` and
+  `CreateReservationTool` created a guest with that as their phone. The tool now refuses a
+  phone with fewer than 7 digits ("Not done: … Ask the admin for it; nothing was created."),
+  so the model asks.
+- `concierge-no-reservation-no-request`: the Concierge's WHAT YOU CANNOT DO rule now says a
+  stay-only request from a guest without a reservation is not passed on by escalating either;
+  the Concierge asks which name the booking is under, and connects them with staff only when
+  they ask for a person.
+
+Full run `20261214-215026-mixed-xr8p`: **61/61**. It is the new baseline
+(`evals/baselines/{advisor,concierge}.json`), replacing the spec 041 baseline (47/47).
+
 ## Cost of measuring
 
-About US$2.3 in total across the full runs and the repeat runs (agents and judge).
+About US$3 in total across the full runs and the repeat runs (agents and judge).

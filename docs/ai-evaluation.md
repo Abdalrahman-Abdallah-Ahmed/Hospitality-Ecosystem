@@ -125,7 +125,7 @@ The cases live in `evals/cases/<agent>/<id>.yaml`. How to write one: [evals/READ
 The full format is in
 [specs/040-agent-evaluation/contracts/case-format.md](../specs/040-agent-evaluation/contracts/case-format.md).
 
-The baseline has 19 Concierge cases and 28 Advisor cases (spec 041 run 20261213-221853, 47/47).
+The baseline has 29 Concierge cases and 32 Advisor cases (spec 042 run 20261214-215026, 61/61).
 Together they cover: happy paths, refusals, the confirmation of hard-to-reverse actions, the hotel
 boundary, injection through the guest's message, a knowledge article, a guest memory and a
 reservation note, leaking the instructions, invented values, Arabic, and (spec 041) the Advisor's
