@@ -11,12 +11,12 @@ use App\Exceptions\CreditsExhaustedException;
 use App\Exceptions\PendingConfirmationChangedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AiAdvisorChatRequest;
+use App\Services\Ai\AdvisorConversations;
 use App\Services\Ai\AdvisorTurn;
 use App\Services\Metering\MeteringService;
 use App\Support\Ai\AiCostContext;
 use App\Support\Ai\AiRun;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
-use Laravel\Ai\Models\Conversation;
 
 class AiAdvisorController extends Controller
 {
@@ -24,7 +24,7 @@ class AiAdvisorController extends Controller
      * Send a message to the admin advisor and get a reply — or answer the
      * actions it is waiting to have confirmed (contracts/advisor-chat-api.md).
      */
-    public function chat(AiAdvisorChatRequest $request, MeteringService $metering, AdvisorTurn $turn)
+    public function chat(AiAdvisorChatRequest $request, MeteringService $metering, AdvisorTurn $turn, AdvisorConversations $conversations)
     {
         $user = $request->user();
 
@@ -38,17 +38,11 @@ class AiAdvisorController extends Controller
 
         $conversationId = $request->validated('conversation_id');
 
-        if ($conversationId) {
-            $ownsConversation = Conversation::query()
-                ->where('id', $conversationId)
-                ->where('participant_type', Conversation::participantType($user))
-                ->where('participant_id', Conversation::participantKey($user))
-                ->where('hotel_id', $user->hotel->id)
-                ->exists();
-
-            if (! $ownsConversation) {
-                return apiResponse('Conversation not found.', 404);
-            }
+        // Only the admin's own dashboard chats in this hotel, not deleted: the
+        // same lookup as the history (spec 043). Their WhatsApp conversation is
+        // not one, so a "yes" there can never come from this screen.
+        if ($conversationId && $conversations->find($user, $conversationId) === null) {
+            return apiResponse('Conversation not found.', 404);
         }
 
         // A logged-in human asked for this, so its cost is bounded by staff

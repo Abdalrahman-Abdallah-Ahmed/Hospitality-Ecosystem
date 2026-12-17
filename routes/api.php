@@ -5,6 +5,7 @@ use App\Http\Controllers\Activities\ActivityCategoryController;
 use App\Http\Controllers\Activities\ActivityController;
 use App\Http\Controllers\Activities\BookingCancellationRequestController;
 use App\Http\Controllers\Activities\BookingController;
+use App\Http\Controllers\AiPlatform\AdvisorConversationController;
 use App\Http\Controllers\AiPlatform\AiActivityController;
 use App\Http\Controllers\AiPlatform\AiAdvisorController;
 use App\Http\Controllers\AiPlatform\AiInsightsController;
@@ -340,6 +341,12 @@ Route::middleware('api.key')->group(function () {
         // Refused in a session: the conversation and any write waiting for confirmation
         // belong to the user (spec 027).
         Route::post('/ai-advisor/chat', [AiAdvisorController::class, 'chat'])->middleware('not_impersonating');
+        // The admin's own advisor chat history (spec 043). Refused in a session for
+        // the same reason as the chat.
+        Route::get('/ai-advisor/conversations', [AdvisorConversationController::class, 'index'])->middleware('not_impersonating');
+        Route::get('/ai-advisor/conversations/{conversation}', [AdvisorConversationController::class, 'show'])->middleware('not_impersonating');
+        Route::patch('/ai-advisor/conversations/{conversation}', [AdvisorConversationController::class, 'update'])->middleware('not_impersonating');
+        Route::delete('/ai-advisor/conversations/{conversation}', [AdvisorConversationController::class, 'destroy'])->middleware('not_impersonating');
         Route::get('/history/{type}/{id}', [HistoryController::class, 'show']);
         Route::get('/ai-activity', [AiActivityController::class, 'index']);
     });

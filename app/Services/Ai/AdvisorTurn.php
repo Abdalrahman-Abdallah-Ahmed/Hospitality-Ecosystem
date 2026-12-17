@@ -3,8 +3,10 @@
 namespace App\Services\Ai;
 
 use App\Ai\Agents\AdminAdvisorAgent;
+use App\Enums\ConversationChannel;
 use App\Exceptions\DomainRuleException;
 use App\Exceptions\PendingConfirmationChangedException;
+use App\Models\AdvisorConversation;
 use App\Models\Hotel;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -41,7 +43,31 @@ class AdvisorTurn
 
     public const MAX_BATCH = 10;
 
-    /** The title that marks an admin's WhatsApp conversation. */
+    /**
+     * Where a paused turn keeps the question the admin was shown, in its `meta`:
+     * the package empties the paused row's text and, once the actions are
+     * answered, their summaries, so nothing else says what was asked (spec 043).
+     * The package never replays `meta` to the model.
+     */
+    public const CONFIRMATION_META_KEY = 'advisor_confirmation';
+
+    /**
+     * The question a paused turn kept (see CONFIRMATION_META_KEY), from a row's
+     * decoded `meta`, or null when none was kept: a pause from before it was.
+     *
+     * @param  array<string, mixed>|null  $meta
+     * @return array{text: string, locale: string}|null
+     */
+    public static function savedQuestion(?array $meta): ?array
+    {
+        return $meta[self::CONFIRMATION_META_KEY] ?? null;
+    }
+
+    /**
+     * The title given to an admin's WhatsApp conversation. Only a label: the
+     * conversation is found by its channel, so a web chat renamed to this
+     * cannot take its place.
+     */
     public const WHATSAPP_CONVERSATION_TITLE = 'WhatsApp';
 
     /** How long one turn may hold its conversation: a model turn with tools. */
@@ -69,7 +95,7 @@ class AdvisorTurn
      * @param  array<int, mixed>  $attachments
      * @param  list<string>|null  $pendingIds  what the client showed as waiting, to make sure it is still what waits
      *
-     * @throws DomainRuleException when a decision is sent with nothing waiting, or the conversation is busy
+     * @throws DomainRuleException when a decision is sent with nothing waiting, the conversation is busy, or it was deleted
      * @throws PendingConfirmationChangedException when what waits is not what the client confirmed
      */
     public function handle(User $admin, ?string $conversationId, ?string $message, ?string $decision = null, ?array $pendingIds = null, array $attachments = []): AdvisorTurnResult
@@ -85,10 +111,30 @@ class AdvisorTurn
         try {
             return Cache::lock('advisor-turn:'.$conversationId, self::LOCK_SECONDS)->block(
                 self::LOCK_WAIT_SECONDS,
-                fn () => $this->turn($admin, $conversationId, $message, $decision, $pendingIds, $attachments),
+                function () use ($admin, $conversationId, $message, $decision, $pendingIds, $attachments) {
+                    $this->refuseDeleted($conversationId);
+
+                    return $this->turn($admin, $conversationId, $message, $decision, $pendingIds, $attachments);
+                },
             );
         } catch (LockTimeoutException) {
             throw new DomainRuleException('The previous message in this conversation is still being answered. Try again in a moment.', 409);
+        }
+    }
+
+    /**
+     * The chat endpoint checked that the conversation exists before this turn
+     * waited for its lock. A message or confirmation queued behind a running
+     * reply passed that check, so it is made again now the lock is held: the
+     * admin may have deleted the conversation meanwhile, and what they confirmed
+     * must not run in a chat they removed (spec 043).
+     *
+     * @throws DomainRuleException
+     */
+    private function refuseDeleted(string $conversationId): void
+    {
+        if (AdvisorConversation::onlyTrashed()->whereKey($conversationId)->exists()) {
+            throw new DomainRuleException('Conversation not found.', 404);
         }
     }
 
@@ -130,8 +176,10 @@ class AdvisorTurn
 
         if ($response->hasPendingApprovals()) {
             $pending = $this->pendingBlock($response->pendingApprovals->all(), CarbonImmutable::now(), $locale);
+            $question = $this->confirmationPrompt($pending, $locale);
+            $this->rememberQuestion($conversationId, $question, $locale);
 
-            return new AdvisorTurnResult($conversationId, $this->confirmationPrompt($pending, $locale), $pending);
+            return new AdvisorTurnResult($conversationId, $question, $pending);
         }
 
         // A turn that ran out of steps can end with no text: the admin is told
@@ -192,14 +240,11 @@ class AdvisorTurn
      * is the paused advisor turn. Once the admin has said anything else, the
      * pause is over and its calls will never run.
      *
-     * @return array{created_at: CarbonImmutable, pending: array<string, ?string>, tools: array<string, string>}|null
+     * @return array{created_at: CarbonImmutable, pending: array<string, ?string>, tools: array<string, string>, locale: ?string}|null
      */
     public function pendingPause(string $conversationId): ?array
     {
-        $latest = DB::table(config('ai.conversations.tables.messages', 'agent_conversation_messages'))
-            ->where('conversation_id', $conversationId)
-            ->orderByDesc('id')
-            ->first();
+        $latest = $this->latestMessage($conversationId);
 
         if (! $latest || $latest->role !== 'assistant' || $latest->approval_state === null) {
             return null;
@@ -219,7 +264,36 @@ class AdvisorTurn
             'created_at' => CarbonImmutable::parse($latest->created_at),
             'pending' => $pending,
             'tools' => $tools,
+            // The language the question was asked in, when it was kept.
+            'locale' => self::savedQuestion(json_decode((string) $latest->meta, true))['locale'] ?? null,
         ];
+    }
+
+    /**
+     * The conversation's latest stored message, whoever wrote it: a pause only
+     * waits while nothing came after it.
+     */
+    private function latestMessage(string $conversationId): ?object
+    {
+        return DB::table(config('ai.conversations.tables.messages', 'agent_conversation_messages'))
+            ->where('conversation_id', $conversationId)
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * The actions waiting for this conversation's admin, as the chat reply
+     * describes them, or null when nothing waits: none were asked, another
+     * message dropped them, they were answered, or the 10 minutes are over.
+     * Opening a conversation shows this so a reload does not lose the buttons.
+     *
+     * @return array{ids: list<string>, items: list<array{id: string, tool: string, summary: ?string}>, expires_at: string, locale: string}|null
+     */
+    public function waitingConfirmation(string $conversationId): ?array
+    {
+        $pause = $this->pendingPause($conversationId);
+
+        return $pause !== null && $this->withinWindow($pause) ? $this->pendingBlockFromPause($pause) : null;
     }
 
     /**
@@ -273,7 +347,7 @@ class AdvisorTurn
     }
 
     /**
-     * @param  array{created_at: CarbonImmutable, pending: array<string, ?string>, tools: array<string, string>}  $pause
+     * @param  array{created_at: CarbonImmutable, pending: array<string, ?string>, tools: array<string, string>, locale: ?string}  $pause
      */
     private function pendingBlockFromPause(array $pause): array
     {
@@ -283,7 +357,34 @@ class AdvisorTurn
             $approvals[] = new PendingApproval($id, $pause['tools'][$id] ?? 'unknown', [], $summary);
         }
 
-        return $this->pendingBlock($approvals, $pause['created_at'], self::localeOf(implode(' ', $pause['pending'])));
+        return $this->pendingBlock($approvals, $pause['created_at'], $pause['locale'] ?? self::localeOf(implode(' ', $pause['pending'])));
+    }
+
+    /**
+     * Keep the question on the paused row the package just stored, which is the
+     * conversation's latest message, as pendingPause() also reads it. Merged
+     * inside the database, not decoded and encoded here: the row's other keys
+     * include the provider's raw blocks, whose empty objects PHP would turn into
+     * empty lists.
+     *
+     * A second statement after the package's insert, so a crash between the two
+     * leaves a pause without its question: the history then hides that row, and
+     * the waiting actions are still reported, with the language guessed.
+     */
+    private function rememberQuestion(string $conversationId, string $question, string $locale): void
+    {
+        $paused = $this->latestMessage($conversationId);
+
+        if ($paused === null || $paused->role !== 'assistant' || $paused->approval_state === null) {
+            return;
+        }
+
+        $table = config('ai.conversations.tables.messages', 'agent_conversation_messages');
+
+        DB::update(
+            "update \"{$table}\" set meta = ((case when jsonb_typeof(meta::jsonb) = 'object' then meta::jsonb else '{}'::jsonb end) || ?::jsonb)::text where id = ?",
+            [json_encode([self::CONFIRMATION_META_KEY => ['text' => $question, 'locale' => $locale]], JSON_UNESCAPED_UNICODE), $paused->id],
+        );
     }
 
     /**
@@ -310,15 +411,15 @@ class AdvisorTurn
     {
         $hotel = $this->conversationHotel($admin);
 
-        $existing = Conversation::query()
+        $existing = AdvisorConversation::query()
             ->where('participant_type', Conversation::participantType($admin))
             ->where('participant_id', Conversation::participantKey($admin))
             ->where('hotel_id', $hotel->getKey())
-            ->where('title', self::WHATSAPP_CONVERSATION_TITLE)
+            ->where('channel', ConversationChannel::WHATSAPP)
             ->latest('updated_at')
             ->value('id');
 
-        return $existing ?? $this->storeConversation($admin, $hotel, self::WHATSAPP_CONVERSATION_TITLE);
+        return $existing ?? $this->storeConversation($admin, $hotel, self::WHATSAPP_CONVERSATION_TITLE, ConversationChannel::WHATSAPP);
     }
 
     /**
@@ -331,7 +432,22 @@ class AdvisorTurn
      */
     private function startConversation(User $admin, string $message): string
     {
-        return $this->storeConversation($admin, $this->conversationHotel($admin), Str::limit($message !== '' ? $message : 'Advisor', 50, preserveWords: true));
+        return $this->storeConversation($admin, $this->conversationHotel($admin), self::titleFor($message), ConversationChannel::WEB);
+    }
+
+    /**
+     * The first words of the opening message, at most the length a rename
+     * accepts in total, so an automatic title can always be saved back (spec 043).
+     */
+    private static function titleFor(string $message): string
+    {
+        if ($message === '') {
+            return 'Advisor';
+        }
+
+        return mb_strlen($message) <= AdvisorConversation::TITLE_LENGTH
+            ? $message
+            : Str::limit($message, AdvisorConversation::TITLE_LENGTH - 3, preserveWords: true);
     }
 
     /**
@@ -344,13 +460,13 @@ class AdvisorTurn
     }
 
     /**
-     * The store has no hotel column of its own, so the hotel is set right
-     * after, in one transaction: a conversation saved without one could never
-     * be continued.
+     * The store has no hotel or channel column of its own, so both are set
+     * right after, in one transaction: a conversation saved without a hotel
+     * could never be continued, and one without a channel never be listed.
      */
-    private function storeConversation(User $admin, Hotel $hotel, string $title): string
+    private function storeConversation(User $admin, Hotel $hotel, string $title, ConversationChannel $channel): string
     {
-        return DB::transaction(function () use ($admin, $hotel, $title): string {
+        return DB::transaction(function () use ($admin, $hotel, $title, $channel): string {
             $id = $this->conversations->storeConversation(
                 Conversation::participantType($admin),
                 Conversation::participantKey($admin),
@@ -359,7 +475,7 @@ class AdvisorTurn
 
             DB::table(config('ai.conversations.tables.conversations', 'agent_conversations'))
                 ->where('id', $id)
-                ->update(['hotel_id' => $hotel->getKey()]);
+                ->update(['hotel_id' => $hotel->getKey(), 'channel' => $channel->value]);
 
             return $id;
         });

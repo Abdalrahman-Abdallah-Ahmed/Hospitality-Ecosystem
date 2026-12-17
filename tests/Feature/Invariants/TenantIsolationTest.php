@@ -27,7 +27,10 @@ use App\Services\HousekeepingService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Tools\Request;
 use Laravel\Ai\Tools\Request as ToolRequest;
 
@@ -614,4 +617,54 @@ it('keeps one account out of another account subscription and orders (spec 034, 
     blCall($ownerB, 'GET', "/api/subscription/orders/{$orderA}")->assertNotFound();
     expect(blCall($ownerB, 'GET', '/api/subscription/orders')->json('body.data'))->toBe([]);
     blCall($ownerA, 'GET', "/api/subscription/orders/{$orderA}")->assertOk();
+});
+
+it('keeps one hotel out of another hotel advisor conversations (spec 043)', function () {
+    [$adminA] = wp5AdminWithHotel();
+    [$adminB, $hotelB] = wp5AdminWithHotel();
+
+    $insert = function (User $participant, string $hotelId): string {
+        $id = (string) Str::uuid7();
+
+        DB::table('agent_conversations')->insert([
+            'id' => $id, 'participant_type' => Conversation::participantType($participant), 'participant_id' => $participant->id,
+            'hotel_id' => $hotelId, 'channel' => 'web', 'title' => 'Chat '.$id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $id;
+    };
+
+    // Hotel B's own admin's chat, and a chat of hotel A's admin that belongs to hotel B.
+    $theirs = $insert($adminB, $hotelB->id);
+    $sameAdminOtherHotel = $insert($adminA, $hotelB->id);
+    $before = DB::table('agent_conversations')->whereIn('id', [$theirs, $sameAdminOtherHotel])->orderBy('id')->get();
+
+    // Hotel B's conversations have something to read.
+    foreach ([$theirs, $sameAdminOtherHotel] as $id) {
+        DB::table('agent_conversation_messages')->insert([
+            'id' => (string) Str::uuid7(), 'conversation_id' => $id, 'participant_type' => Conversation::participantType($adminB), 'participant_id' => $adminB->id,
+            'agent' => 'advisor', 'role' => 'user', 'content' => 'HOTEL-B-SECRET '.$id, 'attachments' => '[]', 'tool_calls' => '[]', 'tool_results' => '[]',
+            'usage' => '[]', 'meta' => '[]', 'approval_state' => null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    $call = fn (string $method, string $uri, array $payload = []) => $this->withHeaders(wp5Headers())->actingAs($adminA, 'sanctum')->json($method, $uri, $payload);
+
+    expect(json_encode($call('GET', '/api/ai-advisor/conversations')->assertOk()->json('body.data')))->not->toContain($theirs)->not->toContain($sameAdminOtherHotel);
+
+    foreach ([$theirs, $sameAdminOtherHotel] as $id) {
+        $call('PATCH', "/api/ai-advisor/conversations/{$id}", ['title' => 'Taken'])->assertNotFound();
+        $call('DELETE', "/api/ai-advisor/conversations/{$id}")->assertNotFound();
+        $call('GET', "/api/ai-advisor/conversations/{$id}")->assertNotFound();
+        $call('POST', '/api/ai-advisor/chat', ['message' => 'Hello', 'conversation_id' => $id])->assertNotFound();
+    }
+
+    expect(DB::table('agent_conversations')->whereIn('id', [$theirs, $sameAdminOtherHotel])->orderBy('id')->get())->toEqual($before);
+
+    // Naming hotel B's message as the paging point of hotel A's own conversation reveals nothing of hotel B's.
+    $mine = $insert($adminA, $adminA->hotel_id);
+    $bMessage = DB::table('agent_conversation_messages')->where('conversation_id', $theirs)->value('id');
+    $opened = $call('GET', "/api/ai-advisor/conversations/{$mine}?before={$bMessage}")->assertOk();
+
+    expect($opened->getContent())->not->toContain('HOTEL-B-SECRET');
 });

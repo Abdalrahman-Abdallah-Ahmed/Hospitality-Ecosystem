@@ -79,6 +79,11 @@ return [
 
         // Flows the generic rules cannot drive.
         'POST api/ai-advisor/chat' => ['covered_by' => 'never shows or changes another hotel\'s records, whatever identifiers the AI passes'],
+        // The advisor chat history (spec 043): the id is a string the service scopes to the
+        // admin and hotel, not a bound model, so the generic bound-record check cannot drive it.
+        'GET api/ai-advisor/conversations/{conversation}' => ['covered_by' => 'keeps one hotel out of another hotel advisor conversations (spec 043)'],
+        'PATCH api/ai-advisor/conversations/{conversation}' => ['covered_by' => 'keeps one hotel out of another hotel advisor conversations (spec 043)'],
+        'DELETE api/ai-advisor/conversations/{conversation}' => ['covered_by' => 'keeps one hotel out of another hotel advisor conversations (spec 043)'],
         'POST api/recommendations/decide' => ['covered_by' => 'keeps one hotel out of another hotel recommendation approvals (SPEC-071 FR-039)'],
         'POST api/reservation/import' => ['covered_by' => 'keeps one hotel out of another hotel reservation imports and their data (SPEC-100/101)'],
         'POST api/reservation/import-previews' => ['covered_by' => 'keeps one hotel out of another hotel import previews (016)'],

@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\AdminAdvisorAgent;
 use App\Ai\Agents\DocumentVisionAgent;
 use App\Ai\Agents\TurnSignalAgent;
 use App\Ai\Tools\Admin\AdminToolset;
@@ -11,6 +12,7 @@ use App\Ai\Tools\UpdateRecommendationTool;
 use App\Enums\AttributionMethod;
 use App\Enums\BookingOrigin;
 use App\Enums\ChargeModel;
+use App\Enums\ConversationChannel;
 use App\Enums\GatewayEventType;
 use App\Enums\GroupRole;
 use App\Enums\ImportStatus;
@@ -29,6 +31,7 @@ use App\Jobs\PrepareReservationImportJob;
 use App\Jobs\WriteReservationImportJob;
 use App\Models\Activity;
 use App\Models\ActivityCategory;
+use App\Models\AdvisorConversation;
 use App\Models\AiActivity;
 use App\Models\AiInsights;
 use App\Models\Booking;
@@ -113,6 +116,7 @@ use Jkudish\LaravelAiPricing\Facades\AiPricing;
 use Jkudish\LaravelAiPricing\ResponseCostResolver;
 use Jkudish\LaravelAiPricing\Sources\ConfiguredPricingSource;
 use Laravel\Ai\Embeddings;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -1187,6 +1191,17 @@ function aatChat($test, array $seed, array $payload)
     return $test->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($seed['admin'], 'sanctum')->postJson('/api/ai-advisor/chat', $payload);
 }
 
+/**
+ * Ask the advisor to cancel the seeded reservation; the fake model calls the
+ * cancel tool, which pauses for confirmation.
+ */
+function aatPauseForCancel($test, array $seed, array $then = ['Done.'], string $message = 'Cancel it')
+{
+    AdminAdvisorAgent::fake([new ToolCall('call_1', 'CancelReservationTool', ['code' => $seed['code']]), ...$then]);
+
+    return aatChat($test, $seed, ['message' => $message.' '.$seed['code']]);
+}
+
 /*
 |--------------------------------------------------------------------------
 | Recommendation approval and proactive Concierge (SPEC 010)
@@ -1699,6 +1714,16 @@ function adminOfHotel(Hotel $hotel): User
 function tenantOwnedModelFactories(): array
 {
     return [
+        // An admin's dashboard chat with the Advisor (spec 043). The row is the
+        // laravel/ai package's, so it is built whole rather than mass-assigned.
+        AdvisorConversation::class => fn (Hotel $hotel) => AdvisorConversation::forceCreate([
+            'id' => (string) Str::uuid7(),
+            'participant_type' => adminOfHotel($hotel)->getMorphClass(),
+            'participant_id' => adminOfHotel($hotel)->id,
+            'hotel_id' => $hotel->id,
+            'channel' => ConversationChannel::WEB,
+            'title' => 'Advisor chat',
+        ]),
         Guest::class => fn (Hotel $hotel) => Guest::create([
             'hotel_id' => $hotel->id,
             'external_id' => 'ext-'.uniqid(),

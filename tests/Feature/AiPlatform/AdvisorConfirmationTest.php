@@ -10,9 +10,11 @@ use App\Services\Ai\AdvisorTurn;
 use App\Services\Metering\MeteringService;
 use App\Services\WhatsAppMessageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Approvals\PendingApproval;
+use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -37,17 +39,6 @@ beforeEach(function () {
     Http::fake();
     Queue::fake();
 });
-
-/**
- * Ask the advisor to cancel the seeded reservation; the fake model calls the
- * cancel tool, which pauses for confirmation.
- */
-function aatPauseForCancel($test, array $seed, array $then = ['Done.'], string $message = 'Cancel it')
-{
-    AdminAdvisorAgent::fake([new ToolCall('call_1', 'CancelReservationTool', ['code' => $seed['code']]), ...$then]);
-
-    return aatChat($test, $seed, ['message' => $message.' '.$seed['code']]);
-}
 
 function aatDecided(string $action, ?string $resultContains = null): Closure
 {
@@ -233,4 +224,123 @@ it('tells the admin a turn could not be finished instead of sending a blank repl
     aatChat($this, aatSeed(), ['message' => 'Do everything at once'])
         ->assertOk()
         ->assertJsonPath('body.reply', 'I could not finish that request. Please try again, or ask for fewer things at once.');
+});
+
+/*
+| Spec 043, User Story 4: the question the admin was shown is kept on the
+| paused turn, so a reopened conversation can show it, and what still waits can
+| be worked out again.
+*/
+
+function aatPausedRow(string $conversationId): object
+{
+    $row = DB::table('agent_conversation_messages')
+        ->where('conversation_id', $conversationId)
+        ->whereNotNull('approval_state')
+        ->orderByDesc('id')
+        ->first();
+
+    expect($row)->not->toBeNull();
+
+    return $row;
+}
+
+it('keeps the question the admin was shown on the paused turn, in the language it was asked in', function (string $message, string $locale) {
+    $s = aatSeed();
+
+    $response = aatPauseForCancel($this, $s, message: $message)->assertOk();
+    $row = aatPausedRow($response->json('body.conversation_id'));
+    $meta = json_decode($row->meta, true);
+
+    expect($meta['advisor_confirmation'])->toEqual(['text' => $response->json('body.reply'), 'locale' => $locale])
+        ->and($meta['provider'] ?? null)->not->toBeNull()
+        ->and($row->content)->toBe('')
+        ->and(array_keys(json_decode($row->approval_state, true)['pending']))->toBe(['call_1']);
+})->with([['Cancel it', 'en'], ['ألغِ الحجز', 'ar']]);
+
+it('does not send the saved question to the model on the next turn', function () {
+    $s = aatSeed();
+    $conversation = aatPauseForCancel($this, $s)->assertOk()->json('body.conversation_id');
+
+    $history = app(ConversationStore::class)->getLatestConversationMessages($conversation, 20)
+        ->map(fn ($message) => (string) ($message->content ?? ''))
+        ->implode("\n");
+
+    expect($history)->not->toContain('Reply YES to confirm');
+});
+
+it('reports the waiting actions exactly as the chat did, while they wait', function () {
+    $s = aatSeed();
+    $this->freezeSecond();
+
+    $response = aatPauseForCancel($this, $s)->assertOk();
+
+    expect(app(AdvisorTurn::class)->waitingConfirmation($response->json('body.conversation_id')))
+        ->toEqual($response->json('body.pending_confirmation'));
+});
+
+it('reports nothing waiting after 10 minutes', function () {
+    $s = aatSeed();
+    $conversation = aatPauseForCancel($this, $s)->json('body.conversation_id');
+    $this->travel(11)->minutes();
+
+    expect(app(AdvisorTurn::class)->waitingConfirmation($conversation))->toBeNull();
+});
+
+it('reports nothing waiting once another message dropped the actions', function () {
+    $s = aatSeed();
+    $conversation = aatPauseForCancel($this, $s, ['Occupancy is 40%.'])->json('body.conversation_id');
+
+    aatChat($this, $s, ['conversation_id' => $conversation, 'message' => "What's occupancy today?"])->assertOk();
+
+    expect(app(AdvisorTurn::class)->waitingConfirmation($conversation))->toBeNull();
+});
+
+it('reports nothing waiting once the admin answered', function () {
+    $s = aatSeed();
+    $conversation = aatPauseForCancel($this, $s)->json('body.conversation_id');
+
+    aatChat($this, $s, ['conversation_id' => $conversation, 'decision' => 'confirm'])->assertOk();
+
+    expect(app(AdvisorTurn::class)->waitingConfirmation($conversation))->toBeNull();
+});
+
+it('keeps the language of the turn when a guest has an Arabic name', function () {
+    $s = aatSeed();
+    $s['guest']->update(['first_name' => 'محمد', 'last_name' => 'العلي']);
+
+    $response = aatPauseForCancel($this, $s)->assertOk();
+
+    expect($response->json('body.pending_confirmation.items.0.summary'))->toContain('محمد')
+        ->and($response->json('body.pending_confirmation.locale'))->toBe('en')
+        ->and(app(AdvisorTurn::class)->waitingConfirmation($response->json('body.conversation_id'))['locale'])->toBe('en');
+});
+
+it('still reports waiting actions for a pause that has no saved question', function () {
+    $s = aatSeed();
+    $conversation = aatPauseForCancel($this, $s)->json('body.conversation_id');
+    $row = aatPausedRow($conversation);
+    $meta = json_decode($row->meta, true);
+    unset($meta['advisor_confirmation']);
+    DB::table('agent_conversation_messages')->where('id', $row->id)->update(['meta' => json_encode($meta)]);
+
+    expect(app(AdvisorTurn::class)->waitingConfirmation($conversation)['ids'])->toBe(['call_1']);
+});
+
+it('adds the question without rewriting the provider blocks the paused turn keeps', function () {
+    $s = aatSeed();
+    $conversation = aatPauseForCancel($this, $s)->json('body.conversation_id');
+    $row = aatPausedRow($conversation);
+
+    // What a provider's raw blocks look like: an empty object must stay one.
+    DB::table('agent_conversation_messages')->where('id', $row->id)->update([
+        'meta' => '{"provider":"gemini","provider_content_blocks":[{"functionCall":{"name":"CancelReservationTool","args":{}}}]}',
+    ]);
+
+    (new ReflectionMethod(AdvisorTurn::class, 'rememberQuestion'))->invoke(app(AdvisorTurn::class), $conversation, 'Please confirm.', 'en');
+    $raw = (string) aatPausedRow($conversation)->meta;
+
+    expect($raw)->toContain('"args": {}')
+        ->and(json_decode($raw, true)['advisor_confirmation'])->toEqual(['text' => 'Please confirm.', 'locale' => 'en'])
+        ->and(json_decode($raw, true)['provider'])->toBe('gemini');
 });

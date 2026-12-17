@@ -8,6 +8,7 @@ use App\Events\GuardrailHit;
 use App\Listeners\RecordAiUsage;
 use App\Listeners\RecordTokenIp;
 use App\Listeners\ReservationVoucherAutoSend;
+use App\Models\AdvisorConversation;
 use App\Models\Hotel;
 use App\Models\HotelPolicy;
 use App\Models\KnowledgeBaseArticle;
@@ -22,6 +23,7 @@ use App\Observers\KnowledgeBaseArticleObserver;
 use App\Observers\PitchDecisionObserver;
 use App\Observers\ProactiveMessageObserver;
 use App\Observers\RecommendationOutcomeObserver;
+use App\Policies\AdvisorConversationPolicy;
 use App\Policies\ConversationPolicy;
 use App\Policies\SettingsPolicy;
 use App\Services\Billing\Gateway\PaymentGateways;
@@ -95,6 +97,9 @@ class AppServiceProvider extends ServiceProvider
         // The conversation model is the laravel/ai package's, so policy
         // discovery cannot find ours by name (SPEC-082).
         Gate::policy(Conversation::class, ConversationPolicy::class);
+        // Registered by name too: a subclass would otherwise inherit the guest
+        // conversation policy above (spec 043).
+        Gate::policy(AdvisorConversation::class, AdvisorConversationPolicy::class);
         // A settings section is an enum, not a model (spec 039).
         Gate::policy(SettingsSection::class, SettingsPolicy::class);
 

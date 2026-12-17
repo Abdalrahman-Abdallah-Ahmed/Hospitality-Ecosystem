@@ -87,7 +87,8 @@ function atrConversation(User $admin, array $messages): string
         'tool_calls' => array_map(fn (string $name) => ['id' => 'c'.$name, 'name' => $name, 'arguments' => []], $message[2] ?? []),
     ], $messages));
 
-    DB::table('agent_conversations')->where('id', $id)->update(['hotel_id' => $admin->hotel_id]);
+    // A dashboard chat: the chat endpoint continues only those (spec 043).
+    DB::table('agent_conversations')->where('id', $id)->update(['hotel_id' => $admin->hotel_id, 'channel' => 'web']);
 
     return $id;
 }
