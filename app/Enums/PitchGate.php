@@ -8,6 +8,7 @@ namespace App\Enums;
 enum PitchGate: string
 {
     case FEATURE_DISABLED = 'feature_disabled';
+    case NOT_IN_PLAN = 'not_in_plan';                   // the account's plan has no recommendations (spec 044)
     case NO_STAY = 'no_stay';
     case NOT_IN_HOUSE = 'not_in_house';
     case DEPARTING = 'departing';                       // departure day, or already departed

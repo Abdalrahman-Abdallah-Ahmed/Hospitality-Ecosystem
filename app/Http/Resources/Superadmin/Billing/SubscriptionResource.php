@@ -25,6 +25,7 @@ class SubscriptionResource extends HotelSubscriptionResource
             'plan_version_id' => $this->plan_version_id,
             'terms' => $this->terms,
             'trial_hotel_limit' => $this->trial_hotel_limit,
+            'trial_room_limit' => $this->trial_room_limit,
             'migrate_to_plan_version_id' => $this->migrate_to_plan_version_id,
             'expired_at' => $this->expired_at?->toIso8601String(),
             'can_change_plan' => true,

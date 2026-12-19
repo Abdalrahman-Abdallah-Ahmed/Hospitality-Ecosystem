@@ -7,6 +7,7 @@ use App\Enums\BookingStatus;
 use App\Enums\ChargeModel;
 use App\Enums\ImportRowOutcome;
 use App\Enums\ReservationStatus;
+use App\Exceptions\BillingRuleException;
 use App\Models\Activity;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -15,6 +16,7 @@ use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Stay;
 use App\Services\AvailabilityService;
+use App\Services\Billing\PlanLimits;
 use App\Services\BookingService;
 use App\Support\PhoneNumber;
 use App\Support\Reservations\ReservationCreator;
@@ -124,12 +126,7 @@ class ReservationImportWriter
                     ->where('hotel_id', $hotel->id)
                     ->whereRaw('lower(room_number) = ?', [mb_strtolower($unit['room_number'])])
                     ->first()
-                    ?? Room::create([
-                        'hotel_id' => $hotel->id,
-                        'room_number' => $unit['room_number'],
-                        'room_type_id' => RoomType::resolveFor($hotel->id, $unit['room_type'])->id,
-                        'floor' => $unit['floor'],
-                    ]);
+                    ?? $this->newRoom($hotel, $unit);
 
                 $units[$i]['room_id'] = $room->id;
                 $units[$i]['room_type_id'] = $room->room_type_id;
@@ -142,6 +139,28 @@ class ReservationImportWriter
         }
 
         return $units;
+    }
+
+    /**
+     * A room the hotel does not have yet, within the plan's room limit (spec
+     * 044): past it, this reservation is rejected and the others go on.
+     *
+     * @param  array<string, mixed>  $unit
+     */
+    private function newRoom(Hotel $hotel, array $unit): Room
+    {
+        try {
+            app(PlanLimits::class)->assertCanAddRooms($hotel);
+        } catch (BillingRuleException $e) {
+            throw new DraftRejected("room {$unit['room_number']} is new, and the plan allows at most {$e->extra['max']} rooms.");
+        }
+
+        return Room::create([
+            'hotel_id' => $hotel->id,
+            'room_number' => $unit['room_number'],
+            'room_type_id' => RoomType::resolveFor($hotel->id, $unit['room_type'])->id,
+            'floor' => $unit['floor'],
+        ]);
     }
 
     /**

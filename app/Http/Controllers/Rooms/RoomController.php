@@ -19,9 +19,11 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Services\Billing\PlanLimits;
 use App\Services\Reservations\RoomAssignmentService;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class RoomController extends Controller
 {
@@ -60,7 +62,7 @@ class RoomController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreRoomRequest $request)
+    public function store(StoreRoomRequest $request, PlanLimits $limits)
     {
         $this->authorize('create', Room::class);
 
@@ -81,13 +83,17 @@ class RoomController extends Controller
         }
 
         // A new room is available and clean; status and housekeeping status
-        // have their own actions (research R2).
-        $room = Room::create([
-            ...$validated,
-            'hotel_id' => $hotel->id,
-            'status' => RoomStatusesEnum::AVAILABLE,
-            'housekeeping_status' => HousekeepingStatusesEnum::CLEAN,
-        ]);
+        // have their own actions (research R2). Within the plan's room limit (spec 044).
+        $room = DB::transaction(function () use ($hotel, $validated, $limits) {
+            $limits->assertCanAddRooms($hotel);
+
+            return Room::create([
+                ...$validated,
+                'hotel_id' => $hotel->id,
+                'status' => RoomStatusesEnum::AVAILABLE,
+                'housekeeping_status' => HousekeepingStatusesEnum::CLEAN,
+            ]);
+        });
 
         return apiResponse('Room created successfully.', 201, RoomResource::make($room->load('roomType')->withReadiness()));
     }

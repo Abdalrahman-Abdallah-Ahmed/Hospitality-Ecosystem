@@ -15,6 +15,7 @@ use App\Services\Billing\PlanChanges;
 use App\Services\Billing\Subscriptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /**
  * A super admin's view and changes of one account's subscription (spec 034,
@@ -43,6 +44,12 @@ class AccountSubscriptionController extends Controller
         $subscription = $this->subscriptionOf($account);
         $version = PlanVersion::findOrFail($request->validated('plan_version_id'));
         abort_unless($version->isPublished(), 422, __('billing.plan_unavailable'));
+
+        // The Free plan (spec 044) is never sold or activated like a paid one:
+        // the account moves to it now, or a paid one at its period end.
+        if ($version->plan->is_free_fallback) {
+            return $this->respond('Plan assigned.', $this->subscriptions->switchToFree($subscription, $version, 'super_admin'));
+        }
 
         if ($subscription->state->awaitsFirstPayment()) {
             $subscription = $request->boolean('activate_without_payment')
@@ -90,15 +97,24 @@ class AccountSubscriptionController extends Controller
 
     public function updateTrialHotelLimit(SubscriptionChangeRequest $request, HotelGroup $account): JsonResponse
     {
-        $request->validate(['limit' => ['required']]);
+        // Since spec 044 the trial's room limit too: `room_limit`, null lifting it.
+        $request->validate([
+            'limit' => [Rule::requiredIf(! $request->exists('room_limit'))],
+            'room_limit' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000'],
+        ]);
 
-        $subscription = $this->subscriptions->setTrialHotelLimit(
-            $this->subscriptionOf($account),
-            (int) $request->validated('limit'),
-            $request->validated('reason'),
-        );
+        $subscription = $this->subscriptionOf($account);
 
-        return $this->respond('Trial hotel limit updated.', $subscription);
+        if ($request->has('limit')) {
+            $subscription = $this->subscriptions->setTrialHotelLimit($subscription, (int) $request->validated('limit'), $request->validated('reason'));
+        }
+
+        if ($request->exists('room_limit')) {
+            $roomLimit = $request->input('room_limit');
+            $subscription = $this->subscriptions->setTrialRoomLimit($subscription, $roomLimit === null ? null : (int) $roomLimit, $request->validated('reason'));
+        }
+
+        return $this->respond('Trial limits updated.', $subscription);
     }
 
     /** Give an account in grace more time (spec 036, FR-022). Later only, with a reason. */

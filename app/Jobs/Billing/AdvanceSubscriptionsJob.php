@@ -5,6 +5,7 @@ namespace App\Jobs\Billing;
 use App\Enums\QueueLane;
 use App\Enums\SubscriptionState;
 use App\Models\Subscription;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Subscriptions;
 use App\Services\Notifications\StaffNotices;
 use App\Support\Billing\Reminders;
@@ -14,8 +15,9 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Moves every subscription along in time (spec 034, R7): trial reminders,
- * expiry of trials and cancelled subscriptions, and renewal of active ones,
- * catching up on any run that was missed. Scheduled every 15 minutes.
+ * the end of trials and cancelled subscriptions (to the Free plan, or
+ * read-only when there is none, spec 044), and renewal of active and Free
+ * ones, catching up on any run that was missed. Scheduled every 15 minutes.
  *
  * Account-level work, so it runs outside any hotel's tenant context. Every
  * step is idempotent: running it twice for the same moment changes nothing
@@ -45,15 +47,18 @@ class AdvanceSubscriptionsJob implements ShouldQueue
             // pages would then skip the rows that slid into its place.
             ->lazyById()
             ->each(function (Subscription $subscription) use ($subscriptions) {
-                $subscriptions->expire($subscription);
-                $this->remind($subscriptions, $subscription, ['ended'], 0);
+                // To the Free plan when one is published (spec 044), which sends
+                // its own notice; read-only otherwise, with the "trial ended" one.
+                if ($subscriptions->moveToFree($subscription, 'trial_ended')->state === SubscriptionState::EXPIRED) {
+                    $this->remind($subscriptions, $subscription, ['ended'], 0);
+                }
             });
 
         Subscription::query()
             ->where('state', SubscriptionState::CANCELLED)
             ->whereHas('currentPeriod', fn ($period) => $period->where('ends_at', '<=', $now))
             ->lazyById()
-            ->each(fn (Subscription $subscription) => $subscriptions->expire($subscription));
+            ->each(fn (Subscription $subscription) => $subscriptions->moveToFree($subscription, 'cancellation_ended'));
 
         // Grace keeps renewing; a billing suspension pauses it (spec 036).
         Subscription::query()
@@ -103,6 +108,6 @@ class AdvanceSubscriptionsJob implements ShouldQueue
             return;
         }
 
-        app(StaffNotices::class)->trialEnding($subscription, $daysLeft);
+        app(StaffNotices::class)->trialEnding($subscription, $daysLeft, app(PlanCatalogue::class)->freeFallback() !== null);
     }
 }

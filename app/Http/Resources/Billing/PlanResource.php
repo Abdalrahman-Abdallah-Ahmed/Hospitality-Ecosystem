@@ -24,7 +24,8 @@ class PlanResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'version' => $version->version,
-            ...SubscriptionResource::publicTerms($version->only(['currency', 'included_credits', 'bands'])),
+            'is_free' => $this->is_free_fallback,
+            ...SubscriptionResource::publicTerms($version->only(['currency', 'included_credits', 'bands', 'ai_features', 'max_hotels', 'max_rooms'])),
         ];
     }
 }

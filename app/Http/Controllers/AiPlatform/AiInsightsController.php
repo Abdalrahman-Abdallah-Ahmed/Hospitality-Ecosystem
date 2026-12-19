@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\AiPlatform;
 
+use App\Enums\AiFeature;
+use App\Http\Controllers\Concerns\RefusesAiOutsidePlan;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Resources\AiInsightsResource;
@@ -12,6 +14,8 @@ use App\Support\RequestRules\GenericQuery;
 
 class AiInsightsController extends Controller
 {
+    use RefusesAiOutsidePlan;
+
     public function index(GenericIndexRequest $request)
     {
         $this->authorize('viewAny', AiInsights::class);
@@ -38,6 +42,10 @@ class AiInsightsController extends Controller
 
         if (! $hotel) {
             return apiResponse('You do not belong to any hotel.', 403);
+        }
+
+        if ($refusal = $this->refuseOutsidePlan($hotel, AiFeature::INSIGHTS)) {
+            return $refusal;
         }
 
         $data = [

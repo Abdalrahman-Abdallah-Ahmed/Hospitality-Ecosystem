@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\AiFeature;
 use App\Enums\MeterFeature;
 use App\Enums\PlanStatus;
 use App\Models\CreditRateSet;
@@ -73,6 +74,22 @@ class BillingSeeder extends Seeder
 
             $catalogue->publishVersion($plan->versions()->first());
         }
+
+        // Where an unpaid trial goes (spec 044): the concierge only, 100
+        // credits a month, one hotel of up to 30 rooms, nothing to pay.
+        $free = $catalogue->createPlan([
+            'code' => 'free',
+            'name' => 'Free',
+            'currency' => 'EGP',
+            'included_credits' => 100,
+            'credit_rate_set_id' => $rates->id,
+            'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
+            'ai_features' => [AiFeature::CONCIERGE->value],
+            'max_hotels' => 1,
+            'max_rooms' => 30,
+        ]);
+        $catalogue->publishVersion($free->versions()->first());
+        $catalogue->setFreeFallback($free->refresh(), true);
 
         TopupPack::create([
             'name' => '1,000 credits',

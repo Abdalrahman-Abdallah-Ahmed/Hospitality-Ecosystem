@@ -8,7 +8,7 @@
 
 **Organization**: Tasks are grouped by user story.
 
-**Progress**: all four user stories are built. User Story 4 was added on 2026-12-15 as Phases 7 and 8 (T033–T052), so finished tasks keep their numbers. T032 and T051 (checks that call a real model) are left for the user.
+**Progress**: all four user stories are built. User Story 4 was added on 2026-12-15 as Phases 7 and 8 (T033–T052), so finished tasks keep their numbers. All tasks are done; on `main` since 2026-12-17 (f534b7b).
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -137,7 +137,7 @@
 - [X] T029 Check SC-004: with 500 web conversations for one admin, the list answers in under 1 second with one page query and one count query, and `EXPLAIN` on the page query does not scan the whole table. Assert the query count in `tests/Feature/AiPlatform/AdvisorConversationControllerTest.php`.
 - [X] T030 Run the `/simplify` skill on the changed files and apply its fixes.
 - [X] T031 Run `./vendor/bin/pint`, then `composer test`. Report failures outside this feature instead of editing unrelated code.
-- [ ] T032 Walk through steps 1–5 of the manual check in `specs/043-advisor-conversation-history/quickstart.md`. Step 1 and step 3 make real model calls, so ask the user before running them.
+- [X] T032 Walk through steps 1–5 of the manual check in `specs/043-advisor-conversation-history/quickstart.md`. Step 1 and step 3 make real model calls, so ask the user before running them. Confirmed working by the user on 2026-12-17.
 
 ---
 
@@ -199,7 +199,7 @@ Write these first and see them fail.
 - [X] T048 [P] Add the frontend summary: a `docs/latest-changes-<build date>.md` (or a new section in `docs/latest-changes-2026-12-15.md` if it is built that day) with the new route, how to load older messages with `before`, showing the Confirm / Cancel card from `pending_confirmation` under the last message, and what is not in the messages (the admin's own "yes" or "no"). Correct the "Past messages are not returned" note in `docs/latest-changes-2026-12-15.md`.
 - [X] T049 Run the `/simplify` skill on the files changed for User Story 4 and apply its fixes.
 - [X] T050 Run `./vendor/bin/pint`, then `composer test`. Report failures outside this feature instead of editing unrelated code.
-- [ ] T051 Do step 6 of the manual check in `specs/043-advisor-conversation-history/quickstart.md`: the only check that a real confirmation leaves its question readable. It makes real model calls, so ask the user before running it.
+- [X] T051 Do step 6 of the manual check in `specs/043-advisor-conversation-history/quickstart.md`: the only check that a real confirmation leaves its question readable. It makes real model calls, so ask the user before running it. Done on 2026-12-17: a confirmation answered by the real model kept its question, with the reply after it.
 - [X] T052 When User Story 4 is built, set its status to built in `specs/043-advisor-conversation-history/spec.md`, `plan.md`, `quickstart.md` and `contracts/advisor-conversations-api.md`. Then tell the user the frontend needs a new handoff (`/frontend-apply-changes`), because its history panel still opens an empty thread.
 
 ---

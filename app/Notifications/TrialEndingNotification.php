@@ -17,8 +17,11 @@ class TrialEndingNotification extends Notification implements ShouldQueue
 {
     use Queueable, RoutedByKind;
 
-    /** @param  int  $daysLeft  0 when the trial has ended */
-    public function __construct(public int $daysLeft) {}
+    /**
+     * @param  int  $daysLeft  0 when the trial has ended
+     * @param  bool  $movesToFree  a Free plan is published, so the account moves to it at the end (spec 044)
+     */
+    public function __construct(public int $daysLeft, public bool $movesToFree = false) {}
 
     public function kind(): NotificationKind
     {
@@ -41,13 +44,15 @@ class TrialEndingNotification extends Notification implements ShouldQueue
 
     public function body(): string
     {
-        return $this->daysLeft === 0
-            ? __('notifications.billing_trial_ended_body')
-            : __('notifications.billing_trial_ending_body');
+        return match (true) {
+            $this->daysLeft === 0 => __('notifications.billing_trial_ended_body'),
+            $this->movesToFree => __('notifications.billing_trial_ending_free_body'),
+            default => __('notifications.billing_trial_ending_body'),
+        };
     }
 
     public function extra(): array
     {
-        return ['days_left' => $this->daysLeft];
+        return ['days_left' => $this->daysLeft, 'moves_to_free' => $this->movesToFree];
     }
 }

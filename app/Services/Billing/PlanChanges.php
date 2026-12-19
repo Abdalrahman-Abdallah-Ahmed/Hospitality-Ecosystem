@@ -34,6 +34,9 @@ class PlanChanges
             throw new DomainRuleException(__('billing.other_currency'), 422);
         }
 
+        // Never a plan whose hotel or room limits the account is over (spec 044, FR-015a).
+        app(PlanLimits::class)->assertFits($subscription->account, $version);
+
         $newTerms = $this->catalogue->snapshot($version);
         if ($this->orders->costsMore($subscription, $subscription->terms['bands'], $newTerms['bands'])) {
             return ['upgraded', $this->upgrade($subscription, $version, $newTerms, $by)];

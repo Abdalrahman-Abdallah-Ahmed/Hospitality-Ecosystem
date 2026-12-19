@@ -2,6 +2,7 @@
 
 namespace App\Services\Pitching;
 
+use App\Enums\AiFeature;
 use App\Enums\GuestSignal;
 use App\Enums\PitchGate;
 use App\Enums\PitchOpening;
@@ -60,6 +61,13 @@ class PitchEligibilityService
         $report = (new GateReport)->with(config('pitching.enabled')
             ? GateResult::pass(PitchGate::FEATURE_DISABLED)
             : GateResult::block(PitchGate::FEATURE_DISABLED, 'Pitching is switched off.'));
+
+        // A plan without recommendations, like Free, answers guests without
+        // offers (spec 044, FR-011). Reported only when it blocks, so every
+        // other plan's gate report reads as before.
+        if ($hotel->hotelGroup?->subscription?->includesAiFeature(AiFeature::RECOMMENDATIONS) === false) {
+            $report = $report->with(GateResult::block(PitchGate::NOT_IN_PLAN, 'The account\'s plan does not include recommendations.'));
+        }
 
         if (! $stay) {
             return $report->with(GateResult::block(PitchGate::NO_STAY, 'The guest has no stay to pitch against.'));

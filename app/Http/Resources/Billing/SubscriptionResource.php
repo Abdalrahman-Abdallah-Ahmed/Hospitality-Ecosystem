@@ -3,9 +3,11 @@
 namespace App\Http\Resources\Billing;
 
 use App\Contracts\Billing\PaymentGateway;
+use App\Enums\AiFeature;
 use App\Enums\SubscriptionState;
 use App\Models\PlanVersion;
 use App\Models\Subscription;
+use App\Services\Billing\PlanLimits;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
@@ -30,6 +32,7 @@ class SubscriptionResource extends JsonResource
                 'days_remaining' => $this->daysRemainingInTrial(),
                 'credit_allowance' => $this->trial_credit_allowance,
                 'hotel_limit' => $this->trial_hotel_limit,
+                'room_limit' => $this->trial_room_limit,
             ] : null,
             'plan' => self::plan($this->planVersion),
             'terms' => $this->terms ? self::publicTerms($this->terms) : null,
@@ -49,6 +52,9 @@ class SubscriptionResource extends JsonResource
                 'plan' => self::plan($this->scheduledPlanVersion),
                 'applies_at' => $this->currentPeriod?->ends_at->toIso8601String(),
             ] : null,
+            // Spec 044: what the plan includes and how much of its limits is used.
+            'ai_features' => $this->aiFeatures(),
+            'limits' => app(PlanLimits::class)->usage($this->resource),
             'cancel_at_period_end' => $this->cancel_at_period_end,
             'has_custom_terms' => $this->has_custom_terms,
             'can_change_plan' => (bool) $user?->can('change', $this->resource) && ! $this->has_custom_terms,
@@ -88,11 +94,13 @@ class SubscriptionResource extends JsonResource
             'code' => $version->plan->code,
             'name' => $version->plan->name,
             'version' => $version->version,
+            'is_free' => $version->plan->is_free_fallback,
         ];
     }
 
     /**
-     * The terms a hotel may see: currency, bands and included credits.
+     * The terms a hotel may see: currency, bands and included credits, and
+     * since spec 044 the AI features and the hotel and room limits.
      *
      * @param  array<string, mixed>  $terms
      * @return array<string, mixed>
@@ -103,6 +111,9 @@ class SubscriptionResource extends JsonResource
             'currency' => $terms['currency'],
             'included_credits' => $terms['included_credits'],
             'bands' => $terms['bands'],
+            'ai_features' => $terms['ai_features'] ?? AiFeature::values(),
+            'max_hotels' => $terms['max_hotels'] ?? null,
+            'max_rooms' => $terms['max_rooms'] ?? null,
         ];
     }
 }

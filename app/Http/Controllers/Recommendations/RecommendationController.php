@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Recommendations;
 
 use App\Enums\ActorKind;
+use App\Enums\AiFeature;
 use App\Enums\AttributionMethod;
 use App\Enums\DeliveryChannel;
 use App\Enums\OutcomeType;
+use App\Http\Controllers\Concerns\RefusesAiOutsidePlan;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DecideRecommendationsRequest;
 use App\Http\Requests\Generic\GenericUpdateRequest;
@@ -29,6 +31,8 @@ use RuntimeException;
 
 class RecommendationController extends Controller
 {
+    use RefusesAiOutsidePlan;
+
     /**
      * Display a listing of the resource — also the approval queue
      * (`status=pending_approval`).
@@ -243,6 +247,10 @@ class RecommendationController extends Controller
     public function generate(Reservation $reservation): JsonResponse
     {
         $this->authorize('create', [Recommendation::class, $reservation]);
+
+        if ($refusal = $this->refuseOutsidePlan($reservation->hotel, AiFeature::RECOMMENDATIONS)) {
+            return $refusal;
+        }
 
         // The agent may only recommend activities it is shown, so with none
         // active it would run, spend, and quietly create nothing. Say so now.

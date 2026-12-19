@@ -21,14 +21,14 @@ A **credit-rate set** says how many AI credits each action costs. It must be pub
 | PUT | `/credit-rate-sets/{set}` | `{ rates }` | Edit a draft (`422` once published) |
 | POST | `/credit-rate-sets/{set}/publish` | | Freeze it |
 | GET | `/plans` | | Plans with their current version. A plain Laravel paginator, not a resource collection: `body.data` holds the plan rows (`id`, `code`, `name`, `description`, `status`, `current_version_id`, timestamps, and `current_version` as the version row or `null`), with `current_page`, `last_page`, `per_page`, `total` and the page links beside `data` in `body`; there is no `meta` |
-| POST | `/plans` | `{ code, name, description?, currency, included_credits, credit_rate_set_id, bands }` | New plan with draft version 1 |
+| POST | `/plans` | `{ code, name, description?, currency, included_credits, credit_rate_set_id, bands, ai_features?, max_hotels?, max_rooms? }` | New plan with draft version 1 |
 | GET | `/plans/{plan}` | | Plan with every version and its subscriber count |
-| PUT | `/plans/{plan}` | `{ name?, description? }` | Rename |
-| POST | `/plans/{plan}/versions` | any of `{ currency, included_credits, credit_rate_set_id, bands }` | New draft version; fields left out are copied from the latest version |
+| PUT | `/plans/{plan}` | `{ name?, description?, is_free_fallback? }` | Rename; mark or unmark the Free plan (below) |
+| POST | `/plans/{plan}/versions` | any of `{ currency, included_credits, credit_rate_set_id, bands, ai_features, max_hotels, max_rooms }` | New draft version; fields left out are copied from the latest version (send `null` to lift a limit) |
 | PUT | `/plans/{plan}/versions/{version}` | same | Edit a draft (`422` once published) |
 | POST | `/plans/{plan}/versions/{version}/publish` | | Publish; it becomes what new subscribers get |
 | POST | `/plans/{plan}/retire` | | Stop offering it. Subscribers keep it |
-| POST | `/plans/{plan}/versions/{version}/migrate` | `{ to_version_id }` | Every subscriber of this version moves to the other at its next renewal. Returns `{ count }` |
+| POST | `/plans/{plan}/versions/{version}/migrate` | `{ to_version_id }` | Every subscriber of this version moves to the other at its next renewal. Returns `{ count }`. Since spec 044, accounts over the target version's hotel or room limits are left out, and a migration between the Free plan and a paid plan is refused (`422`): move those accounts through a plan change |
 | GET, POST | `/topup-packs` | `{ name, credits, price_minor, currency, status? }` | Top-up packs (valid 12 months). Buying them arrives with the credit ledger |
 | PUT | `/topup-packs/{pack}` | same, all optional | Edit, publish (`status: published`) or retire |
 | GET, POST | `/exchange-rates` | `{ currency, usd_per_unit, effective_from }` | USD per unit of a plan currency, for margin only. One rate per currency per day; the rate for a day is the latest one effective on or before it |
@@ -43,16 +43,34 @@ A **credit-rate set** says how many AI credits each action costs. It must be pub
 ]
 ```
 
+### AI features and limits (spec 044)
+
+Each version also says what it includes:
+
+| Field | Rule |
+| --- | --- |
+| `ai_features` | Distinct values from `concierge`, `admin_advisor`, `insights`, `recommendations`, `proactive`. Default: all five |
+| `max_hotels` | Integer ≥ 1, or `null` for no limit (default) |
+| `max_rooms` | Integer ≥ 1 across the account's hotels, or `null` for no limit (default) |
+
+`GET /plans/{plan}` shows them on every version, and `is_free_fallback` on the plan.
+
+### The Free plan (spec 044)
+
+One published plan is marked `is_free_fallback: true` (`PUT /plans/{plan}`). An unpaid trial, and a cancelled subscription at its period end, move to it instead of becoming read-only. Marking one plan unmarks any other. The mark is refused (`422`) unless every band of the current version has `fee_minor: 0`, and a marked plan cannot get a version with a fee (`422`). A Free account moves to its own plan's newest version at its next month, unless it is over that version's limits; marking another plan or retiring this one leaves existing Free accounts where they are. With no plan marked, trials end read-only as before. New trials take the Free plan's `max_hotels` and `max_rooms` as their limits.
+
+Plan changes (owner or super admin) to any version whose limits the account is over answer `422 plan_limit`. Moving a hotel into an account (`PUT /hotels/{hotel}` with `hotel_group_id`) or restoring a deleted one counts the rooms it brings against the account's room limit (`422 plan_limit`, `limit: "rooms"`).
+
 ## An account's subscription
 
 | Method | Path | Body | Purpose |
 | --- | --- | --- | --- |
-| GET | `/accounts/{account}/subscription` | | Full view: the hotel view plus `terms` with `credit_rates`, `plan_version_id`, `migrate_to_plan_version_id`, `trial_hotel_limit`, `expired_at` |
-| POST | `/accounts/{account}/subscription/plan` | `{ plan_version_id, apply?: "now" \| "renewal", activate_without_payment?: bool }` | Assign a plan. From `trial` or `expired`: a pending choice like the owner's (`201`), or active at once with `activate_without_payment` (a manually invoiced deal). On an active subscription: like an owner's change, except `apply: "now"` also applies a cheaper plan immediately, without refund |
+| GET | `/accounts/{account}/subscription` | | Full view: the hotel view plus `terms` with `credit_rates`, `plan_version_id`, `migrate_to_plan_version_id`, `trial_hotel_limit`, `trial_room_limit`, `expired_at` |
+| POST | `/accounts/{account}/subscription/plan` | `{ plan_version_id, apply?: "now" \| "renewal", activate_without_payment?: bool }` | Assign a plan. From `trial` or `expired`: a pending choice like the owner's (`201`), or active at once with `activate_without_payment` (a manually invoiced deal). On an active subscription: like an owner's change, except `apply: "now"` also applies a cheaper plan immediately, without refund. A version of the **Free plan** moves a `trial`, `expired` or `free` account to Free now, and an active one at its period end; `422 plan_limit` if the account is over its limits |
 | PUT | `/accounts/{account}/subscription/custom-terms` | `{ bands?, included_credits?, reason }` | Negotiated terms for this account only. They apply to every order from now on; orders already made keep their amounts. The owner can no longer change plan self-serve (`409`) |
 | DELETE | `/accounts/{account}/subscription/custom-terms` | `{ reason }` | Back to the plan version's terms |
 | POST | `/accounts/{account}/subscription/extend-trial` | `{ ends_at, reason }` | Only in `trial`; later than now and than the current end. Reminders are sent again |
-| PUT | `/accounts/{account}/subscription/trial-hotel-limit` | `{ limit, reason }` | Hotels a trial account may hold (default 1). Adding a hotel past it answers `422` with `body.reason = "trial_hotel_limit"` |
+| PUT | `/accounts/{account}/subscription/trial-hotel-limit` | `{ limit?, room_limit?, reason }` (at least one of the two) | Hotels a trial account may hold (default: the Free plan's, else 1), and since spec 044 its rooms (`room_limit`, `null` lifts it). Adding a hotel past it answers `422` with `body.reason = "trial_hotel_limit"`; a room, `plan_limit` |
 
 ## Orders and payments
 
@@ -95,7 +113,7 @@ A paid `topup` order (see `mark-paid` above) adds its pack's credits once, valid
 
 ## Account list
 
-`GET /accounts` takes `filter[subscription_state]` (`trial`, `active`, `grace`, `billing_suspended`, `cancelled`, `expired`) and `filter[plan_id]`. Each account carries `subscription: { state, plan_code, trial_ends_at, has_custom_terms }`.
+`GET /accounts` takes `filter[subscription_state]` (`trial`, `active`, `free`, `grace`, `billing_suspended`, `cancelled`, `expired`) and `filter[plan_id]`. Each account carries `subscription: { state, plan_code, trial_ends_at, has_custom_terms }`.
 
 ## Margin
 

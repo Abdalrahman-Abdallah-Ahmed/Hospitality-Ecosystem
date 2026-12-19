@@ -27,6 +27,7 @@ class Plan extends Model
 
     protected $casts = [
         'status' => PlanStatus::class,
+        'is_free_fallback' => 'boolean',
     ];
 
     /** @var list<string> */
@@ -46,5 +47,15 @@ class Plan extends Model
     public function scopeOffered(Builder $query): Builder
     {
         return $query->where('status', PlanStatus::PUBLISHED)->whereNotNull('current_version_id');
+    }
+
+    /**
+     * The plan accounts fall back to when a trial or a cancellation ends
+     * (spec 044): offered and marked. At most one, by a partial unique index.
+     * The mark is set only through PlanCatalogue::setFreeFallback().
+     */
+    public function scopeFreeFallback(Builder $query): Builder
+    {
+        return $query->offered()->where('is_free_fallback', true);
     }
 }

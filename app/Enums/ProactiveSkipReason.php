@@ -31,6 +31,7 @@ enum ProactiveSkipReason: string
     case SEND_FAILED = 'send_failed';
     case CREDITS_EXHAUSTED = 'credits_exhausted';                   // the account has no AI credits (spec 035)
     case HOTEL_CREDIT_LIMIT = 'hotel_credit_limit';                 // the hotel used its monthly credit limit (spec 039)
+    case NOT_IN_PLAN = 'not_in_plan';                               // the account's plan has no proactive messages (spec 044)
 
     case QUIET_HOURS = 'quiet_hours';
     case DAILY_CAP = 'daily_cap';

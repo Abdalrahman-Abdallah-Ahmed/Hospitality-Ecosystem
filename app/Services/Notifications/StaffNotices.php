@@ -207,12 +207,12 @@ class StaffNotices
     }
 
     /** E6: the account owner hears their trial ends soon, or has ended. */
-    public function trialEnding(Subscription $subscription, int $daysLeft): void
+    public function trialEnding(Subscription $subscription, int $daysLeft, bool $movesToFree = false): void
     {
         $this->deliver(
             "trial:{$subscription->id}:{$daysLeft}",
             $this->recipients->owner($subscription->hotel_group_id),
-            new TrialEndingNotification($daysLeft),
+            new TrialEndingNotification($daysLeft, $movesToFree),
         );
     }
 

@@ -2430,12 +2430,26 @@ function hsCall(User $user, string $method, string $uri, array $payload = [], ?H
  * margin and isolation tests.
  */
 
+/** A published credit-rate set: the first one there, or a new one. */
+function blRates(): CreditRateSet
+{
+    $catalogue = app(PlanCatalogue::class);
+
+    return CreditRateSet::query()->whereNotNull('published_at')->first()
+        ?? $catalogue->publishRateSet($catalogue->createRateSet(['ai_messages' => 1]));
+}
+
+/** A request client signed in as a new super admin. */
+function blSuperAdmin()
+{
+    return test()->withHeaders(apiHeaders())->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum');
+}
+
 /** A published plan with bands up to 30, 31 to 100 and 101+ rooms at the given fees (minor units). */
 function blPlan(string $code, array $fees = [100_000, 200_000, 300_000], int $credits = 1000, string $currency = 'EGP'): PlanVersion
 {
     $catalogue = app(PlanCatalogue::class);
-    $rates = CreditRateSet::query()->whereNotNull('published_at')->first()
-        ?? $catalogue->publishRateSet($catalogue->createRateSet(['ai_messages' => 1]));
+    $rates = blRates();
 
     $plan = $catalogue->createPlan([
         'code' => $code,
@@ -2451,6 +2465,35 @@ function blPlan(string $code, array $fees = [100_000, 200_000, 300_000], int $cr
     ]);
 
     return $catalogue->publishVersion($plan->versions()->first())->fresh();
+}
+
+/**
+ * The Free plan (spec 044): published, marked as the fallback, charging
+ * nothing, with the concierge only by default.
+ *
+ * @param  list<string>  $features
+ */
+function blFreePlan(int $credits = 100, ?int $maxHotels = 1, ?int $maxRooms = 30, array $features = ['concierge']): PlanVersion
+{
+    $catalogue = app(PlanCatalogue::class);
+    $rates = blRates();
+
+    $plan = $catalogue->createPlan([
+        'code' => 'free',
+        'name' => 'Free',
+        'currency' => 'EGP',
+        'included_credits' => $credits,
+        'credit_rate_set_id' => $rates->id,
+        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
+        'ai_features' => $features,
+        'max_hotels' => $maxHotels,
+        'max_rooms' => $maxRooms,
+    ]);
+
+    $version = $catalogue->publishVersion($plan->versions()->first());
+    $catalogue->setFreeFallback($plan->refresh(), true);
+
+    return $version->fresh();
 }
 
 /**

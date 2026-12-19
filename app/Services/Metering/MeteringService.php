@@ -196,9 +196,7 @@ class MeteringService
      */
     public function recountRooms(HotelGroup $account): void
     {
-        $count = Room::withoutGlobalScope('hotel')
-            ->whereIn('hotel_id', Hotel::query()->where('hotel_group_id', $account->getKey())->select('id'))
-            ->count();
+        $count = Room::query()->ofAccount($account->getKey())->count();
 
         $this->setCounter($account->getKey(), MeterFeature::ROOMS->value, self::periodStart(now()), $count);
     }

@@ -11,8 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A plan's priced terms at one time (spec 034): currency, included credits,
- * the credit-rate set, and room-count bands with a platform fee per hotel.
- * Frozen once published.
+ * the credit-rate set, and room-count bands with a platform fee per hotel;
+ * since spec 044 also the AI features it includes and its hotel and room
+ * limits (null = none). Frozen once published.
  */
 class PlanVersion extends Model
 {
@@ -24,7 +25,7 @@ class PlanVersion extends Model
 
     protected $fillable = [
         'plan_id', 'version', 'currency', 'billing_interval', 'included_credits',
-        'credit_rate_set_id', 'bands', 'published_at',
+        'credit_rate_set_id', 'bands', 'published_at', 'ai_features', 'max_hotels', 'max_rooms',
     ];
 
     protected $casts = [
@@ -33,6 +34,9 @@ class PlanVersion extends Model
         'included_credits' => 'integer',
         'bands' => 'array',
         'published_at' => 'datetime',
+        'ai_features' => 'array',
+        'max_hotels' => 'integer',
+        'max_rooms' => 'integer',
     ];
 
     protected function isFrozen(): bool

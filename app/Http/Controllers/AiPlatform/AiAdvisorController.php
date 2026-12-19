@@ -8,6 +8,7 @@ use App\Enums\AiTriggerKind;
 use App\Enums\MeterFeature;
 use App\Exceptions\AiRefusedException;
 use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\FeatureNotInPlanException;
 use App\Exceptions\PendingConfirmationChangedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AiAdvisorChatRequest;
@@ -75,6 +76,9 @@ class AiAdvisorController extends Controller
             return apiResponse('The actions waiting for confirmation have changed. Review them again.', 409, [
                 'pending_confirmation' => null,
             ]);
+        } catch (FeatureNotInPlanException $e) {
+            // Not in the plan (spec 044): the client shows an upgrade prompt.
+            return $e->render();
         } catch (CreditsExhaustedException $e) {
             // Out of credits says so, so the owner can buy more (spec 035).
             // 402 is shared with a read-only account; clients read body.reason.

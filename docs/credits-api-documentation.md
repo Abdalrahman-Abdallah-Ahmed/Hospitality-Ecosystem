@@ -2,7 +2,7 @@
 
 For the frontend's credits screen: an account's AI credit balance, its history, credits used, and buying top-ups (spec 035).
 
-Every AI action costs a fixed number of credits (a guest reply, a recommendation, an insight run…). Credits come from the trial, each paid plan period, upgrades, top-up packs, and a one-time **onboarding allowance** per hotel for indexing its knowledge documents. All hotels of an account share one balance.
+Every AI action costs a fixed number of credits (a guest reply, a recommendation, an insight run…). Credits come from the trial, each paid plan period, each month on the **Free plan** (spec 044: a small allowance, `source: "plan_period"`, for the concierge only; what is left of it expires when a paid plan starts), upgrades, top-up packs, and a one-time **onboarding allowance** per hotel for indexing its knowledge documents. All hotels of an account share one balance.
 
 When the balance reaches **0**:
 
@@ -119,13 +119,15 @@ Request: `{ "topup_pack_id": "uuid" }`.
 
 | Case | Result |
 | --- | --- |
-| Owner, subscription `active` or `grace` (spec 036), pack published | `201`, body = the order: `kind: "topup"`, `net_minor`, `vat_minor`, `total_minor`, `currency`, `topup: { name, credits, validity_months }`. **No credits yet** |
+| Owner, subscription `active`, `grace` (spec 036) or `free` (spec 044), pack published | `201`, body = the order: `kind: "topup"`, `net_minor`, `vat_minor`, `total_minor`, `currency`, `topup: { name, credits, validity_months }`. **No credits yet** |
 | Trial, expired, cancelled or billing-suspended subscription | `409`, `body.reason = "subscription_not_active"`: choose a plan first |
 | Pack unknown or not published | `422` |
 | The same pack already has an unpaid order from the last 10 minutes (a double click or a retry) | `200`, body = that order; no second order |
 | Not the owner, or impersonating | `403` |
 
 The order appears in `GET /subscription/orders`. Once it is paid (online, see [payments-api-documentation.md](payments-api-documentation.md), or recorded by a super admin), the pack's credits are added, valid `validity_months` from payment.
+
+On the Free plan, credits pay only for the AI features the plan includes (the concierge by default); the others answer `402 not_in_plan` whatever the balance ([subscriptions-api-documentation.md](subscriptions-api-documentation.md#the-free-plan-spec-044)).
 
 ## What changes on other endpoints at 0 credits
 

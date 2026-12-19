@@ -6,10 +6,13 @@ use App\Enums\BillingNoticeKind;
 use App\Enums\NotificationKind;
 use App\Enums\QueueLane;
 use App\Notifications\Concerns\ChannelsByKind;
+use App\Support\Billing\AccountRecipients;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification as Notifications;
 
 /**
  * An account's billing standing changed, or is about to (spec 036, FR-024):
@@ -30,6 +33,20 @@ class BillingStandingNotification extends Notification implements ShouldQueue
     ) {
         $this->onQueue(QueueLane::DEFAULT->value);
         $this->afterCommit();
+    }
+
+    /**
+     * Send to the account's owner and admins once the transaction commits: the
+     * facts are read now, under the caller's lock, the recipients after commit
+     * so the row lock is not held for them (the CreditAlerts pattern).
+     *
+     * @param  array<string, scalar|null|array<mixed>>  $facts
+     */
+    public static function toAccount(string $accountId, BillingNoticeKind $kind, array $facts): void
+    {
+        $notice = new self($kind, $accountId, $facts);
+
+        DB::afterCommit(fn () => Notifications::send(AccountRecipients::for($accountId), $notice));
     }
 
     public function kind(): NotificationKind

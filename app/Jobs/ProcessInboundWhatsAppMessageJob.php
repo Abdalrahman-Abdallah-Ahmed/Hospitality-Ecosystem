@@ -12,6 +12,7 @@ use App\Enums\QueueLane;
 use App\Enums\SenderType;
 use App\Exceptions\AiRefusedException;
 use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\FeatureNotInPlanException;
 use App\Exceptions\HotelCreditLimitReachedException;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -435,6 +436,9 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         } catch (HotelCreditLimitReachedException) {
             // Opens again when the period changes or the owner raises the limit.
             return $this->holdingReply('hotel-credit-limit', $this->nextPeriodStart(), 'used its monthly AI credit limit');
+        } catch (FeatureNotInPlanException) {
+            // An admin asking the advisor on a plan without it (spec 044): say why.
+            return $this->sender instanceof Guest ? self::UNAVAILABLE_REPLY : __('billing.not_in_plan_whatsapp_reply');
         } catch (AiRefusedException) {
             return self::UNAVAILABLE_REPLY;
         } catch (Throwable $e) {

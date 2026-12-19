@@ -5,6 +5,10 @@ namespace App\Enums;
 /**
  * Where an account's subscription stands (spec 034).
  *
+ * `free` (spec 044) is the free fallback plan an unpaid trial or an ended
+ * cancellation moves to: it writes, renews monthly with its credits, never has
+ * an order, and leaves only by a first payment like a trial.
+ *
  * `grace` and `billing_suspended` are entered and left only by
  * App\Services\Billing\BillingStanding (spec 036): an overdue platform order
  * starts grace, an unpaid one at grace end suspends, and paying or voiding the
@@ -18,6 +22,7 @@ enum SubscriptionState: string
     case BILLING_SUSPENDED = 'billing_suspended';
     case CANCELLED = 'cancelled';
     case EXPIRED = 'expired';
+    case FREE = 'free';
 
     /**
      * States in which the account can read but not write, and no AI runs.
@@ -31,13 +36,14 @@ enum SubscriptionState: string
 
     /**
      * States whose periods keep renewing and that can buy top-ups: grace keeps
-     * full service (spec 036).
+     * full service (spec 036), and a Free account renews monthly for its
+     * credits, without orders (spec 044).
      *
      * @return list<self>
      */
     public static function renewing(): array
     {
-        return [self::ACTIVE, self::GRACE];
+        return [self::ACTIVE, self::GRACE, self::FREE];
     }
 
     public function renews(): bool
@@ -65,9 +71,12 @@ enum SubscriptionState: string
         return in_array($this, self::readOnly(), true);
     }
 
-    /** States the owner can change plan from without a first payment. */
+    /**
+     * States a paid plan starts from only once its first order is paid: a
+     * trial, an ended subscription and the Free plan (spec 044).
+     */
     public function awaitsFirstPayment(): bool
     {
-        return $this === self::TRIAL || $this === self::EXPIRED;
+        return in_array($this, [self::TRIAL, self::EXPIRED, self::FREE], true);
     }
 }

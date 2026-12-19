@@ -80,6 +80,8 @@ Nothing clears the cache early. After a super admin suspends an account, the cou
     "accounts": { "active": 12, "suspended": 1 },
     "hotels": { "active": 20, "suspended": 3 },
     "users": { "active": 140, "suspended": 9 },
+    "subscriptions": { "trial": 3, "active": 7, "grace": 0, "billing_suspended": 0, "cancelled": 1, "expired": 0, "free": 2 },
+    "upgraded_from_free": 1,
     "signups": [
       { "date": "2026-10-10", "accounts": 0, "users": 2 },
       { "date": "2026-10-11", "accounts": 1, "users": 1 }
@@ -91,7 +93,9 @@ Nothing clears the cache early. After a super admin suspends an account, the cou
 }
 ```
 
-**`accounts`, `hotels` and `users` show the state now.** The window doesn't change them, and only affects `signups`. Deleted accounts and hotels aren't counted, and super admins never are.
+**`accounts`, `hotels`, `users` and `subscriptions` show the state now.** The window doesn't change them, and only affects `signups` and `upgraded_from_free`.
+
+`subscriptions` counts accounts per subscription state, every state listed (spec 044: `free` is the Free plan). `upgraded_from_free` is how many accounts moved from the Free plan to a paid one in the window. Deleted accounts and hotels aren't counted, and super admins never are.
 
 | Term | Meaning |
 | --- | --- |

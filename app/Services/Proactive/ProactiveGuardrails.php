@@ -2,6 +2,7 @@
 
 namespace App\Services\Proactive;
 
+use App\Enums\AiFeature;
 use App\Enums\BookingStatus;
 use App\Enums\PitchGate;
 use App\Enums\PitchOpening;
@@ -55,6 +56,12 @@ class ProactiveGuardrails
 
         if (! $settings->triggerEnabled($message->trigger)) {
             return GuardrailResult::skip(ProactiveSkipReason::TRIGGER_DISABLED);
+        }
+
+        // A message scheduled before the account moved to a plan without
+        // proactive messages, like Free, is not sent (spec 044, FR-012).
+        if ($hotel->hotelGroup?->subscription?->includesAiFeature(AiFeature::PROACTIVE) === false) {
+            return GuardrailResult::skip(ProactiveSkipReason::NOT_IN_PLAN);
         }
 
         if ($now->greaterThan($message->valid_until)) {

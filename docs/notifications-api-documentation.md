@@ -58,8 +58,8 @@ A staff notice goes to the users who **hold the permission to act on it** in the
 | `credit_limit.reached` | The hotel's limit is reached: its AI has stopped (*spec 039*) | The hotel's admins and the account owner | inbox, email (also in quiet hours) | yes |
 | `account.login_alert` | The account signed in from a new device (*spec 039*) | The user | email only | **no** |
 | `account.two_factor_reset` | Someone allowed to edit the user turned off their two-factor login (*spec 039*) | The user | inbox, email | **no** |
-| `billing.trial_ending` | The trial ends soon, or has ended | The owner | inbox, email | **no** |
-| `billing.standing` | Grace, billing suspension, expiry, restored | The owner and the account's admins | inbox, email | **no** |
+| `billing.trial_ending` | The trial ends soon (naming the Free plan when one is published, `moves_to_free: true` in `data`), or has ended read-only | The owner | inbox, email | **no** |
+| `billing.standing` | Grace, billing suspension, expiry, restored, and the move to the Free plan (`billing.moved_to_free`, spec 044, with `included_credits`, `ai_features`, `max_hotels`, `max_rooms`) | The owner and the account's admins | inbox, email | **no** |
 | `billing.payment` | An order was paid | The owner | inbox, email | **no** |
 | `credits.threshold` | 80 % of the period's AI credits used, or none left | The owner and the account's admins | inbox, email | **no** |
 | `billing.statement` | A billing period closed: credits used, top-ups, payments | The owner | email only | yes |

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AiFeature;
 use App\Enums\SubscriptionState;
 use App\Models\Concerns\Filterable;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,6 +38,7 @@ class Subscription extends Model
         'cancel_at_period_end' => 'boolean',
         'trial_credit_allowance' => 'integer',
         'trial_hotel_limit' => 'integer',
+        'trial_room_limit' => 'integer',
         'trial_ends_at' => 'datetime',
         'period_anchor_at' => 'datetime',
         'cancelled_at' => 'datetime',
@@ -133,6 +135,38 @@ class Subscription extends Model
     public function scopeReadOnly(Builder $query): Builder
     {
         return $query->whereIn('state', SubscriptionState::readOnly());
+    }
+
+    /**
+     * The AI features the account may use (spec 044): every one on a trial or
+     * on terms copied before features existed, otherwise what its terms list.
+     *
+     * @return list<string>
+     */
+    public function aiFeatures(): array
+    {
+        if ($this->state === SubscriptionState::TRIAL || ! is_array($this->terms['ai_features'] ?? null)) {
+            return AiFeature::values();
+        }
+
+        return $this->terms['ai_features'];
+    }
+
+    public function includesAiFeature(AiFeature $feature): bool
+    {
+        return in_array($feature->value, $this->aiFeatures(), true);
+    }
+
+    /** The account's hotel limit (spec 044): the trial's own, else its terms'; null = none. */
+    public function maxHotels(): ?int
+    {
+        return $this->state === SubscriptionState::TRIAL ? $this->trial_hotel_limit : ($this->terms['max_hotels'] ?? null);
+    }
+
+    /** The account's room limit, across its hotels (spec 044); null = none. */
+    public function maxRooms(): ?int
+    {
+        return $this->state === SubscriptionState::TRIAL ? $this->trial_room_limit : ($this->terms['max_rooms'] ?? null);
     }
 
     public function daysRemainingInTrial(): ?int

@@ -9,6 +9,7 @@ use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
 use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -206,5 +207,15 @@ class Room extends Model
     public function outOfOrderTask(): BelongsTo
     {
         return $this->belongsTo(Task::class, 'out_of_order_task_id');
+    }
+
+    /**
+     * Every room of an account's live hotels, whichever hotel the request works
+     * in: what billing counts (spec 044 limits, the rooms meter).
+     */
+    public function scopeOfAccount(Builder $query, string $accountId): Builder
+    {
+        return $query->withoutGlobalScope('hotel')
+            ->whereIn('hotel_id', Hotel::query()->where('hotel_group_id', $accountId)->select('id'));
     }
 }

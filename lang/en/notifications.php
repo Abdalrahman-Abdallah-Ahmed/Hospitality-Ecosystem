@@ -32,6 +32,7 @@ return [
     'billing_trial_ending_body' => 'Choose a plan before then to keep everything running without a break.',
     'billing_trial_ended_title' => 'Your trial has ended',
     'billing_trial_ended_body' => 'Your free trial has ended, so your account is now read-only. Choose a plan to keep creating reservations and to switch your AI concierge back on.',
+    'billing_trial_ending_free_body' => 'Choose a plan before then to keep every feature. Otherwise your account moves to the Free plan: your hotel keeps running, the AI concierge gets a small monthly allowance, and the AI advisor, insights and recommendations stop.',
 
     'guest_escalated_title' => 'A guest needs a person',
     'guest_escalated_body' => ':guest asked for staff help at :hotel.',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Billing;
 
+use App\Enums\SubscriptionState;
 use App\Exceptions\BillingRuleException;
 use App\Exceptions\DomainRuleException;
 use App\Http\Controllers\Concerns\ResolvesSubscription;
@@ -12,6 +13,7 @@ use App\Http\Resources\Billing\OrderResource;
 use App\Http\Resources\Billing\PlanResource;
 use App\Http\Resources\Billing\SubscriptionResource;
 use App\Models\Plan;
+use App\Models\PlanVersion;
 use App\Models\Subscription;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\PlanChanges;
@@ -59,6 +61,10 @@ class SubscriptionController extends Controller
             ?? throw new DomainRuleException(__('billing.plan_unavailable'), 422);
         $this->catalogue->assertOffered($version);
 
+        if ($version->plan->is_free_fallback) {
+            return $this->chooseFree($subscription, $version);
+        }
+
         if ($subscription->state->awaitsFirstPayment()) {
             // An account that ended unpaid settles first (spec 036, FR-019a).
             if ($overdue = $subscription->overdueTotals()) {
@@ -85,6 +91,35 @@ class SubscriptionController extends Controller
         return $outcome === 'upgraded'
             ? apiResponse('Plan upgraded.', 200, [...$body, 'order' => OrderResource::make($order->load('lines'))->resolve()])
             : apiResponse('Plan change scheduled for the next renewal.', 202, $body);
+    }
+
+    /**
+     * Choosing the Free plan (spec 044): it starts by itself after a trial; a
+     * paid plan moves to it at the end of the period already paid; an ended
+     * subscription with nothing overdue moves now. Never over its limits.
+     */
+    private function chooseFree(Subscription $subscription, PlanVersion $version): JsonResponse
+    {
+        match ($subscription->state) {
+            SubscriptionState::TRIAL => throw new BillingRuleException(__('billing.free_starts_after_trial'), 422, 'free_starts_after_trial'),
+            SubscriptionState::FREE => throw new DomainRuleException(__('billing.same_plan'), 422),
+            default => null,
+        };
+
+        if ($subscription->cancel_at_period_end) {
+            throw new DomainRuleException(__('billing.resume_first'), 422);
+        }
+
+        // An account that ended unpaid settles first (spec 036, FR-019a).
+        if ($subscription->state === SubscriptionState::EXPIRED && $overdue = $subscription->overdueTotals()) {
+            throw new BillingRuleException(__('billing.overdue_orders'), 409, 'overdue_orders', ['overdue' => $overdue]);
+        }
+
+        $subscription = $this->subscriptions->switchToFree($subscription, $version, 'owner_downgrade');
+
+        return $subscription->state === SubscriptionState::FREE
+            ? apiResponse('Moved to the Free plan.', 200, $this->resource($subscription))
+            : apiResponse(__('billing.moves_to_free'), 202, $this->resource($subscription));
     }
 
     public function cancelScheduledChange(Request $request): JsonResponse

@@ -22,6 +22,7 @@ use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Billing\PlanLimits;
 use App\Support\Audit\EventLogger;
 use App\Support\Setup\PresetCatalog;
 use App\Support\Setup\RoomNumberPlanner;
@@ -195,6 +196,9 @@ class HotelSetupService
             if ($this->counts($toCreate) === array_fill_keys(array_keys($this->counts($toCreate)), 0) && $plan['rooms'] === []) {
                 throw ValidationException::withMessages(['exclude' => 'Nothing is left to create. Skip the setup instead.']);
             }
+
+            // The plan's room limit (spec 044): the whole batch, or none of it.
+            app(PlanLimits::class)->assertCanAddRooms($hotel, count($plan['rooms']));
 
             $prices = [];
             foreach ($rooms as $line) {

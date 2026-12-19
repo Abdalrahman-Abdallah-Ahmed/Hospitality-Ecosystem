@@ -52,4 +52,14 @@ return [
     'hotel_credit_limit' => 'This hotel has used its monthly AI credit limit. The account owner can raise it.',
     'credits_threshold_title' => ':percent% of your AI credits are used',
     'credits_threshold_body' => 'Your account has used :percent% of the AI credits available this period. The owner can buy a top-up or change plan to avoid an interruption.',
+
+    // Spec 044: the Free plan.
+    'standing_moved_to_free_title' => 'Your account is now on the Free plan',
+    'standing_moved_to_free_body' => 'You can keep running your hotel as before: rooms, reservations, check-ins, housekeeping and tasks all keep working. The AI concierge keeps answering guests with a small monthly allowance of credits; the AI advisor, insights, recommendations and proactive messages are not included. Choose a paid plan at any time to switch everything back on.',
+    'not_in_plan' => 'This AI feature is not included in your plan. Choose a paid plan to use it.',
+    'not_in_plan_whatsapp_reply' => 'The AI assistant is not included in your plan. Choose a paid plan in the dashboard to use it.',
+    'plan_limit_hotels' => 'Your plan has reached its hotel limit. Choose a plan that allows more hotels.',
+    'plan_limit_rooms' => 'Your plan allows up to :max rooms. Choose a paid plan to add more.',
+    'free_starts_after_trial' => 'The Free plan starts by itself when your trial ends. Choose a paid plan to keep every feature.',
+    'moves_to_free' => 'Your account moves to the Free plan at the end of the paid period.',
 ];

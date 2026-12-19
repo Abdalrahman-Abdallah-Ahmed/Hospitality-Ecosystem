@@ -2,11 +2,14 @@
 
 namespace App\Services\Reports;
 
+use App\Enums\SubscriptionState;
 use App\Enums\UserRole;
 use App\Models\Booking;
+use App\Models\EventLog;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\Reservation;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Metering\UsageReport;
 use App\Support\Tenancy\TenantContext;
@@ -33,7 +36,7 @@ class PlatformSummary
      * Accounts, hotels and users as they are now. Suspension has no history, so
      * no window can apply to these.
      *
-     * @return array{accounts: array<string, int>, hotels: array<string, int>, users: array<string, int>}
+     * @return array{accounts: array<string, int>, hotels: array<string, int>, users: array<string, int>, subscriptions: array<string, int>}
      */
     public function currentCounts(): array
     {
@@ -47,7 +50,40 @@ class PlatformSummary
                 'suspended' => Hotel::query()->suspended()->count(),
             ],
             'users' => $this->userCounts(),
+            'subscriptions' => $this->subscriptionCounts(),
         ]);
+    }
+
+    /**
+     * Live accounts per subscription state, every state listed (spec 044:
+     * Free accounts apart from trial and paying ones).
+     *
+     * @return array<string, int>
+     */
+    private function subscriptionCounts(): array
+    {
+        $counts = Subscription::query()
+            ->whereHas('account')
+            ->selectRaw('state, count(*) as aggregate')
+            ->groupBy('state')
+            ->pluck('aggregate', 'state');
+
+        return collect(SubscriptionState::cases())
+            ->mapWithKeys(fn (SubscriptionState $state) => [$state->value => (int) ($counts[$state->value] ?? 0)])
+            ->all();
+    }
+
+    /**
+     * Accounts that left the Free plan for a paid one in the window (spec
+     * 044, SC-006): the activations recorded as coming from Free.
+     */
+    public function upgradedFromFree(Carbon $from, Carbon $to): int
+    {
+        return TenantContext::withoutScope(fn () => EventLog::query()
+            ->whereIn('event_type', ['billing.activated', 'billing.activated_without_payment'])
+            ->where('context->from', SubscriptionState::FREE->value)
+            ->whereBetween('occurred_at', [$from, $to])
+            ->count());
     }
 
     /**

@@ -8,10 +8,7 @@ use App\Exceptions\BillingRuleException;
 use App\Models\Order;
 use App\Models\Subscription;
 use App\Notifications\BillingStandingNotification;
-use App\Support\Billing\AccountRecipients;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 
 /**
  * The one writer of grace and billing suspension (spec 036, R5).
@@ -260,14 +257,11 @@ class BillingStanding
      */
     private function notify(Subscription $subscription, BillingNoticeKind $kind, ?array $overdue = null): void
     {
-        $notice = new BillingStandingNotification($kind, $subscription->hotel_group_id, [
+        BillingStandingNotification::toAccount($subscription->hotel_group_id, $kind, [
             'state' => $subscription->state->value,
             'grace_ends_at' => $subscription->grace_ends_at?->toIso8601String(),
             'billing_suspension_ends_at' => $subscription->billing_suspension_ends_at?->toIso8601String(),
             'overdue' => $overdue ?? $subscription->overdueTotals(),
         ]);
-        $accountId = $subscription->hotel_group_id;
-
-        DB::afterCommit(fn () => Notification::send(AccountRecipients::for($accountId), $notice));
     }
 }

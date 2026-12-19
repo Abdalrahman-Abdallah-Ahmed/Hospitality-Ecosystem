@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Draft
+**Status**: Done, on `main` since 2026-12-17
 
 **Input**: User description: "for the advisor agent the need the pass to the front end the conversations ids to be showen as a history and make the admin able to continue on a conversation if needed"
 
@@ -120,7 +120,7 @@ another, see it gone from the history, and get "not found" when sending a messag
 
 ### User Story 4 - Read a past conversation when opening it (Priority: P1)
 
-**Status**: built on 2026-12-15, with User Stories 1 to 3. Not yet checked against a real model (tasks.md T051).
+**Status**: built on 2026-12-15, with User Stories 1 to 3. Checked against the real model on 2026-12-17.
 
 When the admin opens a conversation from the history, they see what was said in it: their own
 messages and the advisor's replies, in order, with the time of each. If the advisor is still

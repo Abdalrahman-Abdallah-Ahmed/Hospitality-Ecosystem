@@ -1014,6 +1014,6 @@ it('caches the current counts as plain arrays under one key', function () {
 
     $cached = Cache::get('superadmin:dashboard:v1:counts:current');
 
-    expect(array_keys($cached))->toBe(['accounts', 'hotels', 'users', 'cached_at'])
+    expect(array_keys($cached))->toBe(['accounts', 'hotels', 'users', 'subscriptions', 'cached_at'])
         ->and(dashboardHasObject($cached))->toBeFalse();
 });

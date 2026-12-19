@@ -4,9 +4,11 @@ namespace App\Support\Ai;
 
 use App\Enums\AiActivityResult;
 use App\Enums\AiAgentName;
+use App\Enums\AiFeature;
 use App\Enums\AiTriggerKind;
 use App\Exceptions\AiSpendCeilingExceededException;
 use App\Exceptions\CreditsExhaustedException;
+use App\Exceptions\FeatureNotInPlanException;
 use App\Exceptions\HotelCreditLimitReachedException;
 use App\Exceptions\SubscriptionInactiveException;
 use App\Models\Guest;
@@ -74,6 +76,7 @@ class AiCostContext
      *
      * @throws AiSpendCeilingExceededException
      * @throws SubscriptionInactiveException
+     * @throws FeatureNotInPlanException
      * @throws CreditsExhaustedException
      */
     public static function for(
@@ -92,10 +95,23 @@ class AiCostContext
             $agent = $agent instanceof AiAgentName ? $agent : (AiAgentName::tryFrom((string) $agent) ?? AiAgentName::UNATTRIBUTED);
             $actedFor = $trigger instanceof User || $trigger instanceof Guest ? $trigger : null;
 
+            $subscription = $account ? Subscription::query()->where('hotel_group_id', $account->id)->first(['state', 'terms']) : null;
+
             // A read-only (expired) account runs no AI (spec 034, FR-015). Checked
             // before, and outside, the ceiling's try so the run is refused once.
-            if ($account && $readOnly = Subscription::query()->where('hotel_group_id', $account->id)->readOnly()->first(['state'])) {
-                $refusal = new SubscriptionInactiveException($account, $readOnly->state);
+            if ($subscription?->state->isReadOnly()) {
+                $refusal = new SubscriptionInactiveException($account, $subscription->state);
+                AiRun::refused($agent, $kind, $hotel, $actedFor, $conversationId, $refusal->reason());
+
+                throw $refusal;
+            }
+
+            // An AI feature the plan does not include (spec 044, FR-010), such as
+            // the advisor on the Free plan: refused before it can spend anything.
+            $feature = AiFeature::forAgent($agent);
+
+            if ($subscription && $feature && ! $subscription->includesAiFeature($feature)) {
+                $refusal = new FeatureNotInPlanException($account, $feature);
                 AiRun::refused($agent, $kind, $hotel, $actedFor, $conversationId, $refusal->reason());
 
                 throw $refusal;

@@ -2,13 +2,16 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\AiFeature;
 use App\Enums\PlanStatus;
+use App\Enums\SubscriptionState;
 use App\Exceptions\DomainRuleException;
 use App\Models\CreditRateSet;
 use App\Models\Plan;
 use App\Models\PlanVersion;
 use App\Models\Subscription;
 use App\Support\Audit\EventLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,7 +22,10 @@ use Illuminate\Support\Facades\DB;
 class PlanCatalogue
 {
     /** What a plan version prices; the rest of a version is bookkeeping. */
-    private const VERSION_FIELDS = ['currency', 'included_credits', 'credit_rate_set_id', 'bands'];
+    private const VERSION_FIELDS = ['currency', 'included_credits', 'credit_rate_set_id', 'bands', 'ai_features', 'max_hotels', 'max_rooms'];
+
+    /** Version fields where null is a value (no limit), not "copy the latest". */
+    private const NULLABLE_FIELDS = ['max_hotels', 'max_rooms'];
 
     /**
      * What a subscription stores of a version (FR-010). Reading this copy,
@@ -43,6 +49,10 @@ class PlanCatalogue
             'credit_rate_set_version' => $version->creditRateSet->version,
             'credit_rates' => $version->creditRateSet->rates,
             'custom' => $custom !== null,
+            // Spec 044: what the plan includes and allows.
+            'ai_features' => $version->ai_features ?? AiFeature::values(),
+            'max_hotels' => $version->max_hotels,
+            'max_rooms' => $version->max_rooms,
         ];
     }
 
@@ -82,12 +92,13 @@ class PlanCatalogue
     public function createVersion(Plan $plan, array $attributes): PlanVersion
     {
         $latest = $plan->versions()->orderByDesc('version')->first();
-        $data = array_merge($latest?->only(self::VERSION_FIELDS) ?? [], array_filter(
-            array_intersect_key($attributes, array_flip(self::VERSION_FIELDS)),
-            fn ($value) => $value !== null,
-        ));
+        $given = array_intersect_key($attributes, array_flip(self::VERSION_FIELDS));
+        $data = array_merge(
+            $latest?->only(self::VERSION_FIELDS) ?? [],
+            array_filter($given, fn ($value, $key) => $value !== null || in_array($key, self::NULLABLE_FIELDS, true), ARRAY_FILTER_USE_BOTH),
+        );
 
-        $this->assertValidVersion($data);
+        $this->assertValidVersion($data, $plan);
 
         $version = $plan->versions()->create([...$data, 'version' => ($latest?->version ?? 0) + 1]);
         EventLogger::recordPlatform('billing.plan_version_created', $version, context: ['plan_id' => $plan->id]);
@@ -99,7 +110,7 @@ class PlanCatalogue
     public function updateDraftVersion(PlanVersion $version, array $attributes): PlanVersion
     {
         $version->fill(array_intersect_key($attributes, array_flip(self::VERSION_FIELDS)));
-        $this->assertValidVersion($version->only(self::VERSION_FIELDS));
+        $this->assertValidVersion($version->only(self::VERSION_FIELDS), $version->plan);
         $version->save();
 
         EventLogger::recordPlatform('billing.plan_version_updated', $version);
@@ -109,6 +120,8 @@ class PlanCatalogue
 
     public function publishVersion(PlanVersion $version): PlanVersion
     {
+        $this->assertFreeWhenFallback($version->plan, $version->bands ?? []);
+
         return DB::transaction(function () use ($version) {
             if (! $version->isPublished()) {
                 $version->update(['published_at' => now()]);
@@ -116,6 +129,14 @@ class PlanCatalogue
 
             $version->plan->update(['current_version_id' => $version->id, 'status' => PlanStatus::PUBLISHED]);
             EventLogger::recordPlatform('billing.plan_version_published', $version);
+
+            // Free accounts follow the Free plan's newest version from their
+            // next month (spec 044, SC-005), through the usual migration.
+            if ($version->plan->is_free_fallback) {
+                $this->scheduleMigration(Subscription::query()
+                    ->where('state', SubscriptionState::FREE)
+                    ->whereIn('plan_version_id', $version->plan->versions()->whereKeyNot($version->id)->select('id')), $version);
+            }
 
             return $version;
         });
@@ -139,13 +160,36 @@ class PlanCatalogue
             throw new DomainRuleException(__('billing.plan_unavailable'), 422);
         }
 
-        $count = Subscription::query()
-            ->where('plan_version_id', $from->id)
-            ->update(['migrate_to_plan_version_id' => $to->id, 'updated_at' => now()]);
+        // Moving between the Free plan and a paid one changes the state and the
+        // billing, not just the terms: that goes through a plan change (spec 044).
+        if ((bool) $from->plan->is_free_fallback !== (bool) $to->plan->is_free_fallback) {
+            throw new DomainRuleException('Subscribers cannot be migrated between the Free plan and a paid plan.', 422);
+        }
+
+        $count = $this->scheduleMigration(Subscription::query()->where('plan_version_id', $from->id), $to);
 
         EventLogger::recordPlatform('billing.subscribers_migrated', $from, context: ['to_version_id' => $to->id, 'count' => $count]);
 
         return $count;
+    }
+
+    /**
+     * Move these subscriptions to $to at their next renewal, leaving out any
+     * account over $to's hotel or room limits (spec 044, FR-015a). Returns how many.
+     *
+     * @param  Builder<Subscription>  $subscriptions
+     */
+    private function scheduleMigration(Builder $subscriptions, PlanVersion $to): int
+    {
+        if ($to->max_hotels !== null || $to->max_rooms !== null) {
+            $limits = app(PlanLimits::class);
+            $fitting = $subscriptions->with('account')->get()
+                ->filter(fn (Subscription $subscription) => $subscription->account && $limits->fits($subscription->account, $to))
+                ->modelKeys();
+            $subscriptions = Subscription::query()->whereKey($fitting);
+        }
+
+        return $subscriptions->update(['migrate_to_plan_version_id' => $to->id, 'updated_at' => now()]);
     }
 
     /** @param  array<string, int>  $rates */
@@ -183,10 +227,71 @@ class PlanCatalogue
         return $set;
     }
 
+    /**
+     * The current version of the plan accounts fall back to after a trial or
+     * a cancellation (spec 044), or null when none is published and marked.
+     */
+    public function freeFallback(): ?PlanVersion
+    {
+        return Plan::query()->freeFallback()->first()?->currentVersion;
+    }
+
+    /**
+     * Mark a plan as the Free fallback, or unmark it (spec 044, FR-002). Only
+     * a plan whose current version charges nothing can hold the mark, and only
+     * one plan holds it: marking one unmarks any other. Accounts already on a
+     * plan keep it either way.
+     */
+    public function setFreeFallback(Plan $plan, bool $fallback): Plan
+    {
+        return DB::transaction(function () use ($plan, $fallback) {
+            if ($fallback) {
+                $version = $plan->currentVersion ?? throw new DomainRuleException('Publish a version before marking the plan as the Free plan.', 422);
+                $this->assertFreeWhenFallback($plan, $version->bands, true);
+
+                Plan::query()->whereKeyNot($plan->id)->where('is_free_fallback', true)->get()
+                    ->each(fn (Plan $other) => $other->forceFill(['is_free_fallback' => false])->save());
+            }
+
+            $plan->forceFill(['is_free_fallback' => $fallback])->save();
+            EventLogger::recordPlatform('billing.plan_free_fallback_set', $plan, context: ['is_free_fallback' => $fallback]);
+
+            return $plan;
+        });
+    }
+
+    /**
+     * A Free plan's versions charge nothing (spec 044): Free accounts follow
+     * their plan's newest version and never get an order.
+     *
+     * @param  array<int, mixed>  $bands
+     */
+    private function assertFreeWhenFallback(Plan $plan, array $bands, bool $marking = false): void
+    {
+        $free = $bands !== [] && collect($bands)->every(fn ($band) => ($band['fee_minor'] ?? null) === 0);
+
+        if (($marking || $plan->is_free_fallback) && ! $free) {
+            throw new DomainRuleException('The Free plan must charge nothing: every room-count band needs a fee of 0.', 422);
+        }
+    }
+
     /** @param  array<string, mixed>  $data */
-    private function assertValidVersion(array $data): void
+    private function assertValidVersion(array $data, Plan $plan): void
     {
         PlanVersion::assertValidBands($data['bands'] ?? []);
+        $this->assertFreeWhenFallback($plan, $data['bands'] ?? []);
+
+        $features = $data['ai_features'] ?? [];
+
+        if (! is_array($features) || ! array_is_list($features) || array_diff($features, AiFeature::values()) !== [] || count($features) !== count(array_unique($features))) {
+            throw new DomainRuleException('AI features must be distinct values from: '.implode(', ', AiFeature::values()).'.', 422);
+        }
+
+        foreach (['max_hotels', 'max_rooms'] as $limit) {
+            if (($data[$limit] ?? null) !== null && (! is_int($data[$limit]) || $data[$limit] < 1)) {
+                throw new DomainRuleException("The {$limit} limit must be empty or at least 1.", 422);
+            }
+        }
 
         $set = CreditRateSet::find($data['credit_rate_set_id'] ?? null);
 

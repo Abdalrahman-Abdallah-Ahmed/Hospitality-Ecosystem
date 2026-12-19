@@ -43,10 +43,17 @@ class PlanController extends Controller
 
     public function update(Request $request, Plan $plan): JsonResponse
     {
-        $plan->update($request->validate([
+        $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:100'],
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
-        ]));
+            'is_free_fallback' => ['sometimes', 'boolean'],
+        ]);
+
+        $plan->update(array_diff_key($data, ['is_free_fallback' => true]));
+
+        if (array_key_exists('is_free_fallback', $data)) {
+            $this->catalogue->setFreeFallback($plan, (bool) $data['is_free_fallback']);
+        }
 
         return apiResponse('Plan updated.', 200, $this->detail($plan));
     }
@@ -109,8 +116,9 @@ class PlanController extends Controller
         return [
             ...$plan->only(['id', 'code', 'name', 'description', 'current_version_id']),
             'status' => $plan->status->value,
+            'is_free_fallback' => $plan->is_free_fallback,
             'versions' => $plan->versions->map(fn (PlanVersion $version) => [
-                ...$version->only(['id', 'version', 'currency', 'included_credits', 'credit_rate_set_id', 'bands']),
+                ...$version->only(['id', 'version', 'currency', 'included_credits', 'credit_rate_set_id', 'bands', 'ai_features', 'max_hotels', 'max_rooms']),
                 'published_at' => $version->published_at?->toIso8601String(),
                 'subscribers' => (int) ($subscribers[$version->id] ?? 0),
             ])->all(),

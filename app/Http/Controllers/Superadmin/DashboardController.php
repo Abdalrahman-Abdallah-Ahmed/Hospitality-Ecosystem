@@ -40,6 +40,7 @@ class DashboardController extends Controller
 
         $signups = $this->section('counts', $request, fn (Carbon $from, Carbon $to) => [
             'signups' => $summary->signups($from, $to),
+            'upgraded_from_free' => $summary->upgradedFromFree($from, $to),
         ]);
 
         return apiResponse('Dashboard counts fetched successfully.', 200, [

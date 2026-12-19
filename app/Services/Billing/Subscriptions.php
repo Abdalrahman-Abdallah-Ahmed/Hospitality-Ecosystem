@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\BillingNoticeKind;
 use App\Enums\SubscriptionState;
 use App\Events\Billing\SubscriptionExpired;
 use App\Events\Billing\SubscriptionPeriodStarted;
@@ -9,12 +10,14 @@ use App\Events\Billing\SubscriptionResumed;
 use App\Events\Billing\TrialStarted;
 use App\Exceptions\BillingRuleException;
 use App\Exceptions\DomainRuleException;
+use App\Models\CreditGrant;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\PlanVersion;
 use App\Models\Subscription;
 use App\Models\SubscriptionPeriod;
 use App\Models\User;
+use App\Notifications\BillingStandingNotification;
 use App\Services\Notifications\StaffNotices;
 use App\Support\Audit\EventLogger;
 use App\Support\Billing\BillingPeriods;
@@ -40,13 +43,18 @@ class Subscriptions
             return $existing;
         }
 
+        // A trial carries the Free plan's limits, so it never ends over them
+        // (spec 044, FR-015); without a Free plan, today's hotel limit only.
+        $free = $this->catalogue->freeFallback();
+
         $subscription = new Subscription;
         $subscription->forceFill([
             'hotel_group_id' => $account->id,
             'state' => SubscriptionState::TRIAL,
             'trial_ends_at' => now()->addDays((int) config('billing.trial_days')),
             'trial_credit_allowance' => (int) config('billing.trial_credit_allowance'),
-            'trial_hotel_limit' => (int) config('billing.trial_hotel_limit'),
+            'trial_hotel_limit' => $free?->max_hotels ?? (int) config('billing.trial_hotel_limit'),
+            'trial_room_limit' => $free?->max_rooms,
         ])->save();
 
         $this->audit($subscription, 'trial_started');
@@ -62,6 +70,9 @@ class Subscriptions
      */
     public function choose(Subscription $subscription, PlanVersion $version, ?User $by): Subscription
     {
+        // Never a plan whose hotel or room limits the account is over (spec 044, FR-015a).
+        app(PlanLimits::class)->assertFits($subscription->account, $version);
+
         return $this->locked($subscription, function (Subscription $subscription) use ($version, $by) {
             $pending = $subscription->pendingOrder()->first();
 
@@ -91,7 +102,19 @@ class Subscriptions
      */
     public function activate(Subscription $subscription, CarbonInterface $at, ?PlanVersion $version = null, bool $withoutPayment = false): Subscription
     {
+        // A pending choice was checked when it was made; payment never fails on limits.
+        if ($version) {
+            app(PlanLimits::class)->assertFits($subscription->account, $version);
+        }
+
         return $this->locked($subscription, function (Subscription $subscription) use ($at, $version, $withoutPayment) {
+            // Leaving Free (spec 044, FR-016): what is left of its month's credits goes.
+            $freePeriodId = $subscription->state === SubscriptionState::FREE ? $subscription->current_period_id : null;
+
+            if ($freePeriodId) {
+                SubscriptionPeriod::query()->whereKey($freePeriodId)->where('ends_at', '>', $at)->update(['ends_at' => $at]);
+            }
+
             $terms = $version ? $this->catalogue->snapshot($version) : $subscription->pending_terms;
             $versionId = $version?->id ?? $subscription->pending_plan_version_id;
             $orderId = $version ? null : $subscription->pending_order_id;
@@ -106,6 +129,7 @@ class Subscriptions
                 'pending_terms' => null,
                 'pending_order_id' => null,
                 'scheduled_plan_version_id' => null,
+                'migrate_to_plan_version_id' => null,
                 'cancel_at_period_end' => false,
                 'cancelled_at' => null,
                 'expired_at' => null,
@@ -113,8 +137,15 @@ class Subscriptions
 
             $period = $this->startPeriod($subscription, $at, BillingPeriods::endOf($at, 0), $orderId);
 
-            $this->audit($subscription, $withoutPayment ? 'activated_without_payment' : 'activated', ['period_id' => $period->id]);
+            $this->audit($subscription, $withoutPayment ? 'activated_without_payment' : 'activated', array_filter([
+                'period_id' => $period->id,
+                'from' => $freePeriodId ? SubscriptionState::FREE->value : null,
+            ]));
             SubscriptionPeriodStarted::dispatch($subscription, $period, true);
+
+            if ($freePeriodId && $grant = CreditGrant::query()->where('idempotency_key', "period:{$freePeriodId}")->first()) {
+                app(CreditLedger::class)->expire($grant, $at, 'plan_started');
+            }
 
             return $subscription;
         });
@@ -132,6 +163,79 @@ class Subscriptions
 
             $this->audit($subscription, 'expired');
             SubscriptionExpired::dispatch($subscription);
+
+            return $subscription;
+        });
+    }
+
+    /**
+     * An unpaid trial, or a cancelled subscription at its period end, moves to
+     * the Free plan instead of becoming read-only (spec 044, FR-005, FR-006).
+     * Those two automatic moves fall back to expire() when no Free plan is
+     * published, when the account is over the Free plan's limits (FR-015a) or
+     * when it still owes an order (FR-007). An unpaid plan choice is kept:
+     * paying it still starts that plan.
+     *
+     * Everything is decided on the locked row, so a subscription resumed or
+     * paid meanwhile is left alone, and a second call changes nothing.
+     *
+     * @param  'trial_ended'|'cancellation_ended'|'owner_downgrade'|'super_admin'  $cause  a
+     *                                                                                     cancellation that chose Free is recorded as `owner_downgrade`
+     */
+    public function moveToFree(Subscription $subscription, string $cause): Subscription
+    {
+        return $this->locked($subscription, function (Subscription $subscription) use ($cause) {
+            $movable = match ($subscription->state) {
+                SubscriptionState::TRIAL, SubscriptionState::EXPIRED => true,
+                SubscriptionState::CANCELLED => $cause === 'cancellation_ended',
+                default => false,
+            };
+
+            if (! $movable) {
+                return $subscription;
+            }
+
+            $automatic = in_array($cause, ['trial_ended', 'cancellation_ended'], true);
+            $version = $this->catalogue->freeFallback();
+
+            if ($automatic && (! $version
+                || ! app(PlanLimits::class)->fits($subscription->account, $version)
+                || $subscription->overdueTotals() !== [])) {
+                return $this->expire($subscription);
+            }
+
+            if (! $version) {
+                return $subscription;
+            }
+
+            if ($cause === 'cancellation_ended' && $subscription->scheduledPlanVersion?->plan_id === $version->plan_id) {
+                $cause = 'owner_downgrade';
+            }
+
+            $terms = $this->catalogue->snapshot($version);
+            $now = now();
+            $subscription->forceFill([
+                'state' => SubscriptionState::FREE,
+                'plan_version_id' => $version->id,
+                'terms' => $terms,
+                'has_custom_terms' => false,
+                'period_anchor_at' => $now,
+                'cancel_at_period_end' => false,
+                'cancelled_at' => null,
+                'scheduled_plan_version_id' => null,
+                'migrate_to_plan_version_id' => null,
+                'expired_at' => null,
+            ])->save();
+
+            $period = $this->startPeriod($subscription, $now, BillingPeriods::endOf($now, 0));
+
+            $this->audit($subscription, 'moved_to_free', ['cause' => $cause, 'plan_version_id' => $version->id, 'period_id' => $period->id]);
+            SubscriptionPeriodStarted::dispatch($subscription, $period, true);
+
+            BillingStandingNotification::toAccount($subscription->hotel_group_id, BillingNoticeKind::MOVED_TO_FREE, [
+                'state' => SubscriptionState::FREE->value,
+                ...array_intersect_key($terms, array_flip(['included_credits', 'ai_features', 'max_hotels', 'max_rooms'])),
+            ]);
 
             return $subscription;
         });
@@ -213,6 +317,39 @@ class Subscriptions
         });
     }
 
+    /**
+     * Put an account on the Free plan $version (spec 044), refusing one over
+     * its limits (FR-015a): at once when no paid period is running (trial,
+     * expired), at the end of the paid period otherwise.
+     */
+    public function switchToFree(Subscription $subscription, PlanVersion $version, string $cause): Subscription
+    {
+        app(PlanLimits::class)->assertFits($subscription->account, $version);
+
+        return $subscription->state->awaitsFirstPayment()
+            ? $this->moveToFree($subscription, $cause)
+            : $this->downgradeToFree($subscription, $version);
+    }
+
+    /**
+     * Choose the Free plan from a paid one (spec 044, FR-017): a cancellation
+     * at the period end that remembers the choice, so the move is recorded as
+     * the owner's downgrade. Grace refuses it, as it refuses cancel().
+     */
+    public function downgradeToFree(Subscription $subscription, PlanVersion $free): Subscription
+    {
+        return DB::transaction(function () use ($subscription, $free) {
+            $this->cancel($subscription);
+
+            return $this->locked($subscription, function (Subscription $subscription) use ($free) {
+                $subscription->forceFill(['scheduled_plan_version_id' => $free->id])->save();
+                $this->audit($subscription, 'change_scheduled', ['plan_version_id' => $free->id]);
+
+                return $subscription;
+            });
+        });
+    }
+
     public function resume(Subscription $subscription): Subscription
     {
         return $this->locked($subscription, function (Subscription $subscription) {
@@ -224,6 +361,8 @@ class Subscriptions
                 'state' => SubscriptionState::ACTIVE,
                 'cancel_at_period_end' => false,
                 'cancelled_at' => null,
+                // A downgrade to Free is a cancellation; resuming drops it (spec 044).
+                'scheduled_plan_version_id' => null,
             ])->save();
 
             $this->audit($subscription, 'resumed');
@@ -272,6 +411,18 @@ class Subscriptions
             $from = $subscription->trial_hotel_limit;
             $subscription->forceFill(['trial_hotel_limit' => $limit])->save();
             $this->audit($subscription, 'trial_hotel_limit_changed', ['from' => $from, 'to' => $limit, 'reason' => $reason]);
+
+            return $subscription;
+        });
+    }
+
+    /** A trial's room limit (spec 044); null lifts it. */
+    public function setTrialRoomLimit(Subscription $subscription, ?int $limit, string $reason): Subscription
+    {
+        return $this->locked($subscription, function (Subscription $subscription) use ($limit, $reason) {
+            $from = $subscription->trial_room_limit;
+            $subscription->forceFill(['trial_room_limit' => $limit])->save();
+            $this->audit($subscription, 'trial_room_limit_changed', ['from' => $from, 'to' => $limit, 'reason' => $reason]);
 
             return $subscription;
         });
@@ -375,6 +526,11 @@ class Subscriptions
 
         $subscription->forceFill(['current_period_id' => $period->id])->save();
         $subscription->setRelation('currentPeriod', $period);
+
+        // The Free plan charges nothing: no order, so nothing falls due (spec 044, SC-002).
+        if ($subscription->state === SubscriptionState::FREE) {
+            return $period;
+        }
 
         $orderId ??= $this->orders->forPeriod($subscription, $period)->id;
         $period->update(['order_id' => $orderId]);

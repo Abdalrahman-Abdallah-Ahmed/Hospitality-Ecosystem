@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\AiFeature;
 use App\Enums\ProactiveMessageStatus;
 use App\Enums\ProactiveTrigger;
 use App\Enums\QueueLane;
@@ -57,9 +58,11 @@ class EvaluateProactiveTriggersJob implements ShouldQueue
             ->whereNotIn('hotel_group_id', Subscription::query()->readOnly()->select('hotel_group_id'))
             ->when($this->hotelId, fn ($query) => $query->whereKey($this->hotelId))
             // Settings inherit from the account (spec 039): one query, not one per hotel.
-            ->with('hotelGroup')
+            ->with('hotelGroup.subscription')
             ->get()
-            ->filter(fn (Hotel $hotel) => $hotel->proactiveSettings()->enabled);
+            ->filter(fn (Hotel $hotel) => $hotel->proactiveSettings()->enabled)
+            // A plan without proactive messages, like Free, sends none (spec 044, FR-012).
+            ->filter(fn (Hotel $hotel) => $hotel->hotelGroup?->subscription?->includesAiFeature(AiFeature::PROACTIVE) !== false);
 
         foreach ($hotels as $hotel) {
             TenantContext::runForHotel($hotel->id, fn () => $this->evaluate($hotel, $finder));
