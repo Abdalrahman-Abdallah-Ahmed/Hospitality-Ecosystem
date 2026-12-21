@@ -8,6 +8,7 @@ use App\Enums\ReservationStatus;
 use App\Enums\StayStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Support\Bookings\AffectedBookings;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,6 +28,21 @@ class Reservation extends Model
      * @var list<string>
      */
     public array $roomWarnings = [];
+
+    /**
+     * What the last change did to its activity bookings (spec 046), or null
+     * when it did not concern them. Not stored.
+     */
+    public ?AffectedBookings $activityBookings = null;
+
+    /**
+     * Adds to what the last change did: one request may change the dates and
+     * check the guest out.
+     */
+    public function noteActivityBookings(AffectedBookings $affected): void
+    {
+        $this->activityBookings = $this->activityBookings?->merge($affected) ?? $affected;
+    }
 
     protected $keyType = 'string';
 

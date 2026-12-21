@@ -11,6 +11,7 @@ use App\Models\Booking;
 use App\Models\Hotel;
 use App\Support\Activities\DayAvailability;
 use App\Support\Audit\EventLogger;
+use App\Support\TimeWindow;
 use Carbon\CarbonImmutable;
 
 /**
@@ -49,7 +50,12 @@ class ActivityAvailabilityService
      */
     public function today(Hotel $hotel): string
     {
-        return CarbonImmutable::now($this->timezone($hotel))->toDateString();
+        return $this->now($hotel)->toDateString();
+    }
+
+    public function now(Hotel $hotel): CarbonImmutable
+    {
+        return CarbonImmutable::now($hotel->timezone ?: 'UTC');
     }
 
     /**
@@ -82,8 +88,7 @@ class ActivityAvailabilityService
      */
     public function range(Activity $activity, string $from, string $to): array
     {
-        $hotel = $this->hotel($activity);
-        $today = $this->today($hotel);
+        $now = $this->now($this->hotel($activity));
         $span = $this->span($activity);
         $last = CarbonImmutable::parse($to)->addDays($span - 1)->toDateString();
         $load = $this->bookedLoad($activity, $from, $last);
@@ -91,7 +96,7 @@ class ActivityAvailabilityService
         $days = [];
 
         foreach ($this->dates($from, $to) as $date) {
-            $days[] = $this->describeDay($activity, $date, $today, $load);
+            $days[] = $this->describeDay($activity, $date, $now, $load);
         }
 
         return $days;
@@ -113,6 +118,8 @@ class ActivityAvailabilityService
      *
      * @param  bool  $checkPast  false when an edit leaves the date alone, so a
      *                           past booking can still have its party corrected
+     * @param  bool  $allowLateStart  staff taking a walk-up: a start that has
+     *                                passed is fine while its window is open
      * @return array{date: string, capacity: int, booked: int, pax: int}|null
      *
      * @throws ActivityUnavailableException
@@ -125,15 +132,15 @@ class ActivityAvailabilityService
         ?string $ignoreBookingId = null,
         bool $override = false,
         bool $checkPast = true,
+        bool $allowLateStart = false,
     ): ?array {
-        $hotel = $this->hotel($activity);
         $time = $time !== null ? substr($time, 0, 5) : null;
         $covered = $this->covered($activity, $date);
         $load = $activity->daily_capacity !== null
             ? $this->bookedLoad($activity, $covered[0], end($covered), $ignoreBookingId)
             : [];
 
-        $failure = $this->firstFailure($activity, $date, $time, $pax, $load, $checkPast ? $this->today($hotel) : null);
+        $failure = $this->firstFailure($activity, $date, $time, $pax, $load, $checkPast ? $this->now($this->hotel($activity)) : null, allowLateStart: $allowLateStart);
 
         if ($failure === null) {
             return null;
@@ -168,13 +175,13 @@ class ActivityAvailabilityService
 
         $last = CarbonImmutable::parse($until)->addDays($this->span($activity) - 1)->toDateString();
         $load = $this->bookedLoad($activity, $from, $last);
-        $today = $this->today($this->hotel($activity));
+        $now = $this->now($this->hotel($activity));
         $aroundDay = CarbonImmutable::parse($around);
 
         return collect($this->dates($from, $until))
             ->filter(fn (string $date) => $date !== $around)
             ->sortBy(fn (string $date) => [abs($aroundDay->diffInDays(CarbonImmutable::parse($date))), $date])
-            ->filter(fn (string $date) => $this->firstFailure($activity, $date, null, $pax, $load, $today, checkTime: false) === null)
+            ->filter(fn (string $date) => $this->firstFailure($activity, $date, null, $pax, $load, $now, checkTime: false) === null)
             ->take($limit)
             ->values()
             ->all();
@@ -259,7 +266,7 @@ class ActivityAvailabilityService
     /**
      * @param  array<string, int>  $load
      */
-    private function describeDay(Activity $activity, string $date, string $today, array $load): DayAvailability
+    private function describeDay(Activity $activity, string $date, CarbonImmutable $now, array $load): DayAvailability
     {
         $closed = $this->closedReason($activity, $date);
         $capacity = $activity->daily_capacity;
@@ -286,6 +293,12 @@ class ActivityAvailabilityService
             $reason = ActivityUnavailableReason::FULLY_BOOKED;
         }
 
+        $finished = $open && $this->finishedToday($activity, $date, $now);
+
+        if ($finished) {
+            $reason = ActivityUnavailableReason::PAST_TIME;
+        }
+
         return new DayAvailability(
             date: $date,
             open: $open,
@@ -295,7 +308,7 @@ class ActivityAvailabilityService
             capacity: $capacity,
             booked: $load[$date] ?? 0,
             remaining: $remaining,
-            past: $date < $today,
+            past: $finished || $date < $now->toDateString(),
         );
     }
 
@@ -305,7 +318,7 @@ class ActivityAvailabilityService
      * @param  array<string, int>  $load
      * @return array{0: ActivityUnavailableReason, 1: string, 2: array<string, mixed>}|null
      */
-    private function firstFailure(Activity $activity, string $date, ?string $time, int $pax, array $load, ?string $today, bool $checkTime = true): ?array
+    private function firstFailure(Activity $activity, string $date, ?string $time, int $pax, array $load, ?CarbonImmutable $now, bool $checkTime = true, bool $allowLateStart = false): ?array
     {
         $windows = $this->windowsOn($activity, $date);
 
@@ -313,7 +326,7 @@ class ActivityAvailabilityService
             return [ActivityUnavailableReason::INACTIVE, $date, []];
         }
 
-        if ($today !== null && $date < $today) {
+        if ($now !== null && $date < $now->toDateString()) {
             return [ActivityUnavailableReason::PAST_DATE, $date, []];
         }
 
@@ -323,16 +336,25 @@ class ActivityAvailabilityService
             }
         }
 
+        if ($now !== null && $this->finishedToday($activity, $date, $now)) {
+            return [ActivityUnavailableReason::PAST_TIME, $date, ['windows' => $windows, 'finished' => true]];
+        }
+
         if ($checkTime && $activity->operating_hours !== null) {
             if ($time === null) {
                 return [ActivityUnavailableReason::TIME_REQUIRED, $date, ['windows' => $windows]];
             }
 
-            $inside = collect($windows)->contains(fn (array $w) => $w['start'] <= $time && $time < $w['end']);
+            $inside = collect($windows)->contains(fn (array $w) => TimeWindow::contains($w['start'], $w['end'], $time));
 
             if (! $inside) {
                 return [ActivityUnavailableReason::OUTSIDE_OPENING_HOURS, $date, ['windows' => $windows]];
             }
+        }
+
+        if ($checkTime && $now !== null && $time !== null && $date === $now->toDateString()
+            && $time < $now->format('H:i') && ! ($allowLateStart && $this->stillOpen($windows, $time, $now))) {
+            return [ActivityUnavailableReason::PAST_TIME, $date, ['windows' => $windows]];
         }
 
         $capacity = $activity->daily_capacity;
@@ -391,6 +413,29 @@ class ActivityAvailabilityService
     }
 
     /**
+     * Whether the date is today and its last window has ended. An activity
+     * with no hours runs all day, so it never finishes early.
+     */
+    private function finishedToday(Activity $activity, string $date, CarbonImmutable $now): bool
+    {
+        $windows = $date === $now->toDateString() ? $this->windowsOn($activity, $date) : [];
+
+        return $windows !== [] && max(array_column($windows, 'end')) <= $now->format('H:i');
+    }
+
+    /**
+     * Whether the window a start time falls in is still running. No windows
+     * means open all day.
+     *
+     * @param  list<array{start: string, end: string}>  $windows
+     */
+    private function stillOpen(array $windows, string $time, CarbonImmutable $now): bool
+    {
+        return $windows === [] || collect($windows)
+            ->contains(fn (array $w) => TimeWindow::contains($w['start'], $w['end'], $time) && $now->format('H:i') < $w['end']);
+    }
+
+    /**
      * How many days one booking of the activity covers.
      */
     private function span(Activity $activity): int
@@ -417,10 +462,5 @@ class ActivityAvailabilityService
         return $activity->relationLoaded('hotel') && $activity->hotel
             ? $activity->hotel
             : Hotel::findOrFail($activity->hotel_id);
-    }
-
-    private function timezone(Hotel $hotel): string
-    {
-        return $hotel->timezone ?: 'UTC';
     }
 }

@@ -3,7 +3,10 @@
 namespace App\Support\Reservations;
 
 use App\Enums\ReservationStatus;
+use App\Enums\StayStatus;
 use App\Models\Reservation;
+use App\Models\Stay;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -67,6 +70,26 @@ class ReservationLifecycle
             'confirmed' => [self::UNDO_NO_SHOW],
         ],
     ];
+
+    /**
+     * Nobody is coming: every live room is a no-show (SPEC-012 FR-008).
+     *
+     * @param  Collection<array-key, Stay>  $stays
+     */
+    public static function isWholeNoShow(Collection $stays): bool
+    {
+        return $stays->filter(fn (Stay $stay) => $stay->isLive())->every(fn (Stay $stay) => $stay->status === StayStatus::NO_SHOW);
+    }
+
+    /**
+     * The last room has left (SPEC-025).
+     *
+     * @param  Collection<array-key, Stay>  $stays
+     */
+    public static function isEmptied(Collection $stays): bool
+    {
+        return $stays->doesntContain(fn (Stay $stay) => $stay->status === StayStatus::IN_HOUSE);
+    }
 
     public static function allows(?ReservationStatus $from, ReservationStatus $to, string $operation): bool
     {

@@ -10,8 +10,9 @@ use App\Enums\ActivityUnavailableReason;
  * `open` says whether the activity runs that day by its own rules (active,
  * in season, not in a closure period, open that weekday). It ignores whether
  * the date is past and whether places are left, so `past` and `remaining`
- * are read alongside it. `reason` says why a date is closed, or that an open
- * date is fully booked.
+ * are read alongside it. Today counts as past once its last window has ended.
+ * `reason` says why a date is closed, or that an open date is fully booked or
+ * finished for today.
  *
  * `remaining` is the most people a booking starting that date can still take:
  * for a multi-day activity the tightest of the days it covers. It can be zero

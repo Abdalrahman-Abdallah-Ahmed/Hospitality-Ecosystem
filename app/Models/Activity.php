@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToHotel;
 use App\Enums\ActivityAudience;
+use App\Enums\PriceBasis;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -26,6 +27,7 @@ class Activity extends Model
         'name',
         'description',
         'price',
+        'price_basis',
         'currency',
         'is_active',
         'available_from',
@@ -37,8 +39,12 @@ class Activity extends Model
         'daily_capacity',
     ];
 
+    // The database default, so a new activity reads the same before a reload.
+    protected $attributes = ['price_basis' => PriceBasis::PER_PERSON->value];
+
     protected $casts = [
         'price' => 'decimal:2',
+        'price_basis' => PriceBasis::class,
         'is_active' => 'boolean',
         'available_from' => 'date',
         'available_until' => 'date',
@@ -52,7 +58,7 @@ class Activity extends Model
     public function eventLoggedAttributes(): array
     {
         return [
-            'category_id', 'name', 'description', 'price', 'currency', 'is_active',
+            'category_id', 'name', 'description', 'price', 'price_basis', 'currency', 'is_active',
             'available_from', 'available_until', 'operating_hours', 'unavailable_periods',
             'audience', 'duration_days', 'daily_capacity',
         ];

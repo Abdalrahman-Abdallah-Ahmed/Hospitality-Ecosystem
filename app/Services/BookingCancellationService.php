@@ -50,7 +50,7 @@ class BookingCancellationService
         try {
             $result = DB::transaction(function () use ($booking, $reason) {
                 // Serializes two requests for the same booking.
-                $booking = Booking::withoutGlobalScope('hotel')->lockForUpdate()->findOrFail($booking->id);
+                $this->bookings->lock($booking);
 
                 if (! $booking->status->isEditable()) {
                     throw new RuntimeException("The booking is already {$booking->status->value}, so it cannot be cancelled.");
@@ -105,6 +105,7 @@ class BookingCancellationService
         // Locked, so an approve and a decline racing for the same request
         // cannot both win: the second finds it already answered.
         return DB::transaction(function () use ($booking, $reason) {
+            $this->bookings->lock($booking);
             $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException('There is no open cancellation request for this booking.');
 
             return $this->bookings->cancel($booking, $reason ?: ($open->description ?: 'Cancelled at the guest\'s request.'));
@@ -120,6 +121,7 @@ class BookingCancellationService
     public function decline(Booking $booking, string $note): Task
     {
         return DB::transaction(function () use ($booking, $note) {
+            $this->bookings->lock($booking);
             $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException('There is no open cancellation request for this booking.');
 
             $open->forceFill([

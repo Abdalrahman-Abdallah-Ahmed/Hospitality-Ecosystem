@@ -2,6 +2,7 @@
 
 namespace App\Support\Reservations;
 
+use App\Enums\BookingEndCause;
 use App\Enums\CleaningReason;
 use App\Enums\HousekeepingCause;
 use App\Enums\ReservationRoomStatus;
@@ -17,8 +18,10 @@ use App\Models\Stay;
 use App\Services\AvailabilityService;
 use App\Services\GuestIdentityService;
 use App\Services\HousekeepingService;
+use App\Services\ReservationBookings;
 use App\Services\StayService;
 use App\Support\Audit\EventLogger;
+use App\Support\Bookings\AffectedBookings;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -273,6 +276,8 @@ class ReservationCreator
             if ($reservation->status === ReservationStatus::CANCELLED) {
                 self::cancelLines($reservation->reservationRooms()->active()->get(), withReservation: true);
             }
+
+            $reservation->activityBookings = self::activityBookings($reservation, $reactivating);
 
             if (($plan || $partyChanged || $reactivating) && $reservation->status !== ReservationStatus::CANCELLED) {
                 self::checkCapacity($reservation, $capacityOverride);
@@ -537,9 +542,9 @@ class ReservationCreator
      *
      * @throws ValidationException
      */
-    public static function delete(Reservation $reservation): void
+    public static function delete(Reservation $reservation): AffectedBookings
     {
-        DB::transaction(function () use ($reservation) {
+        return DB::transaction(function () use ($reservation) {
             $locked = Reservation::withoutGlobalScope('hotel')->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
 
             if (self::inHouseStays($locked)->isNotEmpty()) {
@@ -550,9 +555,39 @@ class ReservationCreator
             // so deleting a departed or no-show stay cannot make its line take
             // back a room another booking has since been given.
             $stays = Stay::withoutGlobalScope('hotel')->where('reservation_id', $locked->id)->get();
+            $bookings = app(ReservationBookings::class)->end($locked, BookingEndCause::RESERVATION_DELETED);
             $locked->delete();
             $stays->each->delete();
+
+            return $bookings;
         });
+    }
+
+    /**
+     * What this edit means for the reservation's activity bookings (spec
+     * 046): cancelling takes them with it; reactivating or changing the dates
+     * only tells staff which to look at. Null when the edit does not concern
+     * them.
+     */
+    private static function activityBookings(Reservation $reservation, bool $reactivating): ?AffectedBookings
+    {
+        $bookings = app(ReservationBookings::class);
+
+        if ($reservation->status === ReservationStatus::CANCELLED) {
+            return $reservation->wasChanged('status') ? $bookings->end($reservation, BookingEndCause::RESERVATION_CANCELLED) : null;
+        }
+
+        $affected = $reservation->wasChanged('status') ? new AffectedBookings : null;
+
+        if ($reactivating) {
+            $affected = $bookings->takenBy($reservation, BookingEndCause::RESERVATION_CANCELLED);
+        }
+
+        if ($reservation->wasChanged(['arrival_date', 'departure_date'])) {
+            $affected = ($affected ?? new AffectedBookings)->merge($bookings->outsideDates($reservation));
+        }
+
+        return $affected;
     }
 
     /**

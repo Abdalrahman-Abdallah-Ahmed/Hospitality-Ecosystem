@@ -5,13 +5,18 @@ namespace App\Ai\Tools;
 use App\Ai\Tools\Admin\Concerns\AdminToolSupport;
 use App\Ai\Tools\Admin\Concerns\WordsDeleteRequests;
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
+use App\Ai\Tools\Concerns\NamesAffectedBookings;
 use App\Ai\Tools\Contracts\ActionKind;
 use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
+use App\Enums\BookingEndCause;
 use App\Enums\ReservationRoomStatus;
+use App\Http\Resources\AffectedBookingsResource;
 use App\Models\Hotel;
 use App\Models\ReservationRoom;
+use App\Services\ReservationBookings;
 use App\Services\Reservations\ReservationCommands;
+use App\Support\Bookings\AffectedBookings;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -26,7 +31,7 @@ use Stringable;
 #[Performs(ActionKind::CANCELLATION)]
 class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
-    use AdminToolSupport, WordsDeleteRequests;
+    use AdminToolSupport, NamesAffectedBookings, WordsDeleteRequests;
 
     public function __construct(
         private readonly Hotel $hotel,
@@ -34,7 +39,7 @@ class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
 
     public function description(): Stringable|string
     {
-        return 'Cancel a reservation, found by its code, with every room on it. The system asks the admin to confirm '
+        return 'Cancel a reservation, found by its code, with every room on it and its upcoming activity bookings (prepaid ones stay; the result lists both). The system asks the admin to confirm '
             .'before it runs; just call it when the admin asks to cancel. Reservations are never deleted.';
     }
 
@@ -67,9 +72,11 @@ class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
         $arrival = $reservation->arrival_date?->toDateString();
         $guest = $this->guestName($reservation->guest);
 
-        return $locale === 'ar'
+        $bookings = $this->bookingsNotice(app(ReservationBookings::class)->affectedBy($reservation, BookingEndCause::RESERVATION_CANCELLED), $locale);
+
+        return ($locale === 'ar'
             ? "إلغاء الحجز {$reservation->reservation_id} باسم {$guest}: {$count} غرفة ({$rooms})، الوصول {$arrival}."
-            : "Cancel reservation {$reservation->reservation_id} for {$guest}: {$count} room(s) ({$rooms}), arriving {$arrival}.";
+            : "Cancel reservation {$reservation->reservation_id} for {$guest}: {$count} room(s) ({$rooms}), arriving {$arrival}.").$bookings;
     }
 
     public function handle(Request $request): Stringable|string
@@ -88,7 +95,10 @@ class CancelReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
 
         return $this->done(
             ['reservation_id' => $result->id, 'code' => $result->reservation_id],
-            ['status' => $result->status->value],
+            [
+                'status' => $result->status->value,
+                'activity_bookings' => AffectedBookingsResource::make($result->activityBookings ?? new AffectedBookings)->resolve(),
+            ],
         );
     }
 

@@ -3,6 +3,7 @@
 use App\Enums\ProactiveTrigger;
 use App\Models\Booking;
 use App\Models\ProactiveMessage;
+use App\Services\BookingService;
 use App\Services\Proactive\ProactiveGuardrails;
 use App\Services\Proactive\ProactiveTriggerFinder;
 use App\Services\Recommendations\RecommendationApprovalService;
@@ -184,4 +185,27 @@ it('offers an approved recommendation even when it is beyond the shortlist', fun
 
     expect($result->sends())->toBeTrue()
         ->and($result->recommendation->id)->toBe($fifth->id);
+});
+
+it('gives a moved booking a reminder of its own, and nothing else a second one (spec 046, B7)', function () {
+    $hotel = rapProactiveOn(rapHotel());
+    [$guest, $reservation] = rapInHouseStay($hotel);
+    $booking = abBook($hotel, rapActivity($hotel, 'Desert safari'), '2026-10-11 08:00', 1, [
+        'guest_id' => $guest->id, 'reservation_id' => $reservation->id, 'status' => 'confirmed',
+    ]);
+    $service = app(BookingService::class);
+    $reminders = fn () => rapProactiveRows($guest)->where('trigger', ProactiveTrigger::UPCOMING_ACTIVITY);
+
+    rapSweep();
+    rapSweep();
+    $service->update($booking->fresh(), ['pax' => 3, 'notes' => 'Vegetarian']);
+    $service->update($booking->fresh(), ['activity_id' => rapActivity($hotel, 'Quad bikes')->id]);
+    rapSweep();
+    expect($reminders())->toHaveCount(1);
+
+    $service->update($booking->fresh(), ['scheduled_for' => '2026-10-11 15:00']);
+    rapSweep();
+
+    expect($reminders()->map(fn ($row) => $row->due_at->setTimezone('Asia/Riyadh')->toDateTimeString())->sort()->values()->all())
+        ->toBe(['2026-10-10 18:00:00', '2026-10-11 11:00:00']);
 });

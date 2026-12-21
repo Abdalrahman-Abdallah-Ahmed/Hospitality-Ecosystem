@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BookingEndCause;
 use App\Enums\ReservationStatus;
 use App\Enums\StayStatus;
 use App\Exceptions\CheckInOutException;
@@ -10,7 +11,9 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\Stay;
 use App\Models\Task;
+use App\Support\Bookings\AffectedBookings;
 use App\Support\Reservations\ReservationCreator;
+use App\Support\Reservations\ReservationLifecycle;
 use App\Support\Reservations\ReservationLock;
 use App\Support\Reservations\RoomAssignmentRules;
 use App\Support\Reservations\RoomHoldConflict;
@@ -35,6 +38,7 @@ class StayLifecycleService
     public function __construct(
         private readonly StayService $stays,
         private readonly HousekeepingService $housekeeping,
+        private readonly ReservationBookings $bookings,
     ) {}
 
     /**
@@ -63,7 +67,7 @@ class StayLifecycleService
     /**
      * Checks one room out.
      *
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, cleaning_tasks: Collection<int, Task>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, cleaning_tasks: Collection<int, Task>, activity_bookings: AffectedBookings}
      */
     public function checkOut(Stay $stay, ?string $at = null): array
     {
@@ -71,9 +75,20 @@ class StayLifecycleService
     }
 
     /**
+     * Checks out several rooms of the reservation as one action: all or none.
+     *
+     * @param  list<string>  $stayIds
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, cleaning_tasks: Collection<int, Task>, activity_bookings: AffectedBookings}
+     */
+    public function checkOutRooms(Reservation $reservation, array $stayIds, ?string $at = null): array
+    {
+        return $this->checkOutStays($reservation, $stayIds, $at);
+    }
+
+    /**
      * Checks out every in-house room of the reservation.
      *
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, cleaning_tasks: Collection<int, Task>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, cleaning_tasks: Collection<int, Task>, activity_bookings: AffectedBookings}
      */
     public function checkOutReservation(Reservation $reservation, ?string $at = null): array
     {
@@ -299,11 +314,13 @@ class StayLifecycleService
                 $tasks->push($this->housekeeping->roomVacated($room, $stay));
             }
 
-            if (! $stays->contains(fn (Stay $stay) => $stay->fresh()->status === StayStatus::IN_HOUSE)) {
+            // The locked instances, updated above.
+            if (ReservationLifecycle::isEmptied($stays)) {
                 $reservation->update(['status' => ReservationStatus::CHECKED_OUT]);
+                $bookings = $this->bookings->end($reservation, BookingEndCause::EARLY_CHECK_OUT);
             }
 
-            return $this->checkOutResult($reservation, $stayIds === null ? $toCheckOut->values() : $targets->values(), $tasks);
+            return $this->checkOutResult($reservation, $stayIds === null ? $toCheckOut->values() : $targets->values(), $tasks, $bookings ?? null);
         });
     }
 
@@ -409,12 +426,13 @@ class StayLifecycleService
         ];
     }
 
-    private function checkOutResult(Reservation $reservation, Collection $stays, Collection $tasks): array
+    private function checkOutResult(Reservation $reservation, Collection $stays, Collection $tasks, ?AffectedBookings $bookings = null): array
     {
         return [
             'reservation' => $reservation->fresh(),
             'stays' => $this->freshStays($stays),
             'cleaning_tasks' => $tasks,
+            'activity_bookings' => $bookings ?? new AffectedBookings,
         ];
     }
 

@@ -246,6 +246,12 @@ that did not arrive first: RES-1001 Deluxe (unassigned)." Mark that room a no-sh
 (`POST /api/stays/{id}/no-show`, below), or remove it from the reservation, then check
 out. A no-show room never blocks the check-out.
 
+**Activity bookings (2026-12-21).** When the last room leaves before the planned departure,
+the reservation's activity bookings that start after today are cancelled and prepaid ones
+kept. A no-show of the last waiting room cancels them too. Both answers list them in
+`activity_bookings`, and they can be previewed: see
+[reservations-api-documentation.md](reservations-api-documentation.md#activity-bookings-of-a-reservation-2026-12-21).
+
 ---
 
 ## Room move (2026-10-30)
@@ -341,7 +347,8 @@ row.
   "body": {
     "reservation": { "...": "ReservationResource", "status": "checked_out" },
     "stays": [ "stay objects" ],
-    "cleaning_tasks": [ { "...": "TaskResource" } ]
+    "cleaning_tasks": [ { "...": "TaskResource" } ],
+    "activity_bookings": { "cancelled": [], "kept_prepaid": [], "needs_attention": [] }
   }
 }
 ```

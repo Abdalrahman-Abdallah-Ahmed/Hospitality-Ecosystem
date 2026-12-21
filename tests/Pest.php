@@ -1159,7 +1159,7 @@ function aatArgs(string $tool, array $s): array
         'UpdateTaskTool' => ['task_id' => $s['task']->id, 'priority' => 'high'],
         'ReportTaskIssueTool' => ['task_id' => $s['task']->id, 'description' => 'Tap drips'],
         'CreateActivityTool' => ['name' => 'Kayak', 'price' => 10],
-        'CreateActivityBookingTool' => ['guest' => $s['guest']->id, 'activity' => $s['activity']->name, 'scheduled_for' => now($tz)->addDays(5)->toDateString()],
+        'CreateActivityBookingTool' => ['guest' => $s['guest']->id, 'activity' => $s['activity']->name, 'scheduled_for' => now($tz)->addDays(5)->toDateString(), 'pax' => 1],
         'UpdateBookingStatusTool' => ['booking' => $s['booking']->reference, 'status' => 'confirmed'],
         'DecideBookingCancellationTool' => ['booking' => $s['booking']->reference, 'decision' => 'decline', 'note' => 'Too late to cancel.'],
         'CreateKnowledgeArticleTool' => ['title' => 'Shuttle', 'content' => 'The shuttle leaves at 9:00.', 'draft' => true],
@@ -2820,4 +2820,40 @@ function ksCheckout(): array
     $attempt = PaymentAttempt::findOrFail(blCall($owner, 'POST', "/api/subscription/orders/{$order->id}/pay")->assertCreated()->json('body.attempt_id'));
 
     return [$owner, $account, $order, $attempt];
+}
+
+/*
+|--------------------------------------------------------------------------
+| Activity bookings of a reservation (SPEC 046)
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * A reservation from today for four nights with `$rooms` rooms, and an
+ * activity open every day for 10 people.
+ *
+ * @return array{0: Hotel, 1: Reservation, 2: Activity}
+ */
+function rbSetup(int $rooms = 1): array
+{
+    [$hotel, $type, $list] = fdHotel($rooms);
+    $reservation = fdBook($hotel, $type, array_map(fn (Room $room) => $room->id, $list), [
+        'departure_date' => now()->addDays(4)->toDateString(),
+    ]);
+
+    return [$hotel, $reservation, abActivity($hotel, ['name' => 'Snorkeling', 'daily_capacity' => 10])];
+}
+
+/**
+ * A booking for two of the reservation's guest, `$days` from today.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function rbBook(Reservation $reservation, Activity $activity, int $days, array $attributes = []): Booking
+{
+    return abBook($reservation->hotel, $activity, now()->addDays($days)->toDateString(), 2, [
+        'guest_id' => $reservation->guest_id,
+        'reservation_id' => $reservation->id,
+        ...$attributes,
+    ]);
 }

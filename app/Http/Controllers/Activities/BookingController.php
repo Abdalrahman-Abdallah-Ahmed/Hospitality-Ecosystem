@@ -22,7 +22,6 @@ use App\Support\RequestRules\GenericQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -144,23 +143,6 @@ class BookingController extends Controller
             return apiResponse('The selected '.Str::singular($invalid).' does not belong to this hotel.', 422);
         }
 
-        // Only a stay or a reservation actually given moves the booking to a
-        // reservation. Removing the stay alone keeps the reservation it has.
-        $stayId = array_key_exists('stay_id', $validated) ? $validated['stay_id'] : $booking->stay_id;
-
-        if (array_key_exists('reservation_id', $validated) || ($validated['stay_id'] ?? null) !== null) {
-            $reservationId = app(BookingService::class)->reservationFor(
-                $stayId,
-                array_key_exists('reservation_id', $validated) ? $validated['reservation_id'] : null,
-            );
-
-            if ($reservationId === false) {
-                return apiResponse('The selected stay does not belong to the selected reservation.', 422);
-            }
-
-            $validated['reservation_id'] = $reservationId;
-        }
-
         unset($validated['capacity_override']);
 
         try {
@@ -188,7 +170,7 @@ class BookingController extends Controller
                 BookingStatus::CONFIRMED => $service->confirm($booking),
                 BookingStatus::REALISED => $service->realise(
                     $booking,
-                    isset($validated['realised_at']) ? Carbon::parse($validated['realised_at']) : null,
+                    $validated['realised_at'] ?? null,
                 ),
                 BookingStatus::NO_SHOW => $service->markNoShow($booking),
                 BookingStatus::CANCELLED => $service->cancel($booking, $validated['reason']),

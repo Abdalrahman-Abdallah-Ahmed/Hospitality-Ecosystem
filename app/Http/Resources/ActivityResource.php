@@ -21,6 +21,8 @@ class ActivityResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'price' => $this->price,
+            // What the price covers: per_person or per_booking.
+            'price_basis' => $this->price_basis,
             'currency' => $this->currency,
             'is_active' => $this->is_active,
             'available_from' => $this->available_from?->toDateString(),

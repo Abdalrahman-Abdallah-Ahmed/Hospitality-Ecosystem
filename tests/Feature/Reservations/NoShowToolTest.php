@@ -1,10 +1,12 @@
 <?php
 
+use App\Ai\Tools\NoShowTool;
 use App\Enums\Permission;
 use App\Enums\ReservationStatus;
 use App\Enums\StayStatus;
 use App\Models\EventLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\Tools\Request;
 
 uses(RefreshDatabase::class);
 
@@ -78,4 +80,16 @@ it('marks an unassigned room by its type, skipping cancelled lines', function ()
     expect($result)->toContain('unassigned Deluxe')
         ->and($unassigned->status)->toBe(StayStatus::NO_SHOW)
         ->and($assigned->status)->toBe(StayStatus::EXPECTED);
+});
+
+it('names the activity bookings a no-show ends, and lists them again when undone (spec 046)', function () {
+    $s = aatSeed();
+    $s['booking']->forceFill(['reservation_id' => $s['reservation']->id])->save();
+    $tool = new NoShowTool($s['hotel'], $s['admin']);
+    $request = new Request(['action' => 'mark', 'reservation_id' => $s['code']]);
+
+    expect($tool->confirmationSummary($request, 'en'))->toContain('will be cancelled', $s['booking']->reference)
+        ->and($tool->confirmationSummary($request, 'ar'))->toContain('سيتم إلغاء', $s['booking']->reference)
+        ->and((string) $tool->handle($request))->toContain('Activity bookings cancelled', $s['booking']->reference)
+        ->and((string) $tool->handle(new Request(['action' => 'undo', 'reservation_id' => $s['code']])))->toContain('need attention', $s['booking']->reference);
 });

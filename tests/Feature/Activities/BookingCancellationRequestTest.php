@@ -129,6 +129,7 @@ it('declines a request with a note and leaves the booking as it was', function (
 
 it('keeps the request open when the booking can no longer be cancelled', function () {
     [$hotel, $booking, $task] = abRequested();
+    $this->travelTo($booking->scheduled_date->setTime(20, 0));
     app(BookingService::class)->realise($booking);
 
     fdPost($this, abAdmin($hotel), "/api/booking/{$booking->id}/cancellation-request/approve")->assertStatus(422);

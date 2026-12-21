@@ -107,11 +107,11 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `recommendations.approve` | `POST /api/recommendation/{id}/approve`, `POST /api/recommendation/{id}/reject`, `POST /api/recommendations/decide` (*added 2026-10-10*; never an employee default — it decides what the hotel tells guests) |
 | `reservations.view` | `GET /api/reservation`, `GET /api/reservation/{id}` |
 | `reservations.create` | `POST /api/reservation` |
-| `reservations.update` | `PUT /api/reservation/{id}` |
-| `reservations.delete` | `DELETE /api/reservation/{id}` |
+| `reservations.update` | `PUT /api/reservation/{id}`, and `GET /api/reservation/{id}/activity-bookings/impact?action=cancel` |
+| `reservations.delete` | `DELETE /api/reservation/{id}`, and `GET /api/reservation/{id}/activity-bookings/impact?action=delete` |
 | `reservations.import` | `POST /api/reservation/import`, `GET /api/reservation/imports`, `GET /api/reservation/imports/{id}`, `GET /api/reservation/imports/{id}/rows`, `GET /api/reservation/imports/{id}/report`, `POST /api/reservation/import-previews`, `GET /api/reservation/import-previews`, `GET /api/reservation/import-previews/{id}`, `POST /api/reservation/import-previews/{id}/confirm`, `DELETE /api/reservation/import-previews/{id}` |
 | `reservations.overbook` | `overbook_override: true` on `POST /api/reservation` and `PUT /api/reservation/{id}` (on top of `reservations.create` / `reservations.update`; not a default) |
-| `reservations.no_show` | `POST /api/reservation/{id}/no-show`, `POST /api/reservation/{id}/undo-no-show`, `POST /api/stays/{id}/no-show`, `POST /api/stays/{id}/undo-no-show`, and the Admin AI no-show tool (not a default) |
+| `reservations.no_show` | `POST /api/reservation/{id}/no-show`, `POST /api/reservation/{id}/undo-no-show`, `POST /api/stays/{id}/no-show`, `POST /api/stays/{id}/undo-no-show`, `GET /api/reservation/{id}/activity-bookings/impact?action=no_show`, and the Admin AI no-show tool (not a default) |
 | `reservations.voucher` | `POST /api/reservation/{id}/voucher` (not a default) |
 | `reservations.assign_room` | `PUT /api/reservation/{id}/rooms` (assign, change, remove, upgrade), `GET /api/reservation/unassigned-arrivals`, and setting or changing `rooms[].room_id` on `POST /api/reservation` / `PUT /api/reservation/{id}` (on top of create / update); the Admin AI room tool (*added 2026-10-30*; not a default) |
 | `reservations.move_room` | `POST /api/stays/{id}/move-room`, and the Admin AI room move tool (*added 2026-10-30*; not a default) |
@@ -129,7 +129,7 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `room_types.delete` | `DELETE /api/room-types/{id}` |
 | `stays.view` | `GET /api/stays`, `GET /api/stays/{id}`, `GET /api/stays/arrivals`, `GET /api/stays/departures`, `GET /api/stays/in-house` (not a default) |
 | `stays.check_in` | `POST /api/stays/{id}/check-in`, `POST /api/reservation/{id}/check-in`, and the deprecated `status: checked_in` on `POST /api/reservation` / `PUT /api/reservation/{id}` (on top of `reservations.create` / `reservations.update`; not a default) |
-| `stays.check_out` | `POST /api/stays/{id}/check-out`, `POST /api/reservation/{id}/check-out`, and the deprecated `status: checked_out` on `PUT /api/reservation/{id}` (on top of `reservations.update`; not a default) |
+| `stays.check_out` | `POST /api/stays/{id}/check-out`, `POST /api/reservation/{id}/check-out`, `GET /api/reservation/{id}/activity-bookings/impact?action=check_out`, and the deprecated `status: checked_out` on `PUT /api/reservation/{id}` (on top of `reservations.update`; not a default) |
 | `task_categories.view` | `GET /api/task-category`, `GET /api/task-category/{id}` |
 | `task_categories.create` | `POST /api/task-category` |
 | `task_categories.update` | `PUT /api/task-category/{id}` |

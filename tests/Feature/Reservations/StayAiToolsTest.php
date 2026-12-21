@@ -131,3 +131,21 @@ it('gives the Admin AI the three tools and the Concierge none, telling guests to
     expect($conciergeTools)->not->toContain(CheckInTool::class)->not->toContain(CheckOutTool::class)
         ->and((string) $concierge->instructions())->toContain('front desk');
 });
+
+it('names the activity bookings an early check-out ends, for several rooms at once (spec 046)', function () {
+    [$hotel, $reservation, $activity] = rbSetup(3);
+    $admin = adminOfHotel($hotel);
+    fdPost($this, $admin, "/api/reservation/{$reservation->id}/check-in")->assertOk();
+    $booking = rbBook($reservation, $activity, 1);
+    $numbers = array_map(fn ($stay) => $stay->fresh()->room->room_number, fdStays($reservation));
+    $tool = new CheckOutTool($hotel, $admin);
+    $some = ['reservation_id' => $reservation->reservation_id, 'room_numbers' => [$numbers[0]]];
+    $rest = ['reservation_id' => $reservation->reservation_id, 'room_numbers' => $numbers];
+
+    expect($tool->confirmationSummary(new ToolRequest($some), 'en'))->not->toContain($booking->reference)
+        ->and(aiCall($tool, $some))->not->toContain($booking->reference)
+        ->and($tool->confirmationSummary(new ToolRequest($rest), 'en'))->toContain('will be cancelled', $booking->reference)
+        ->and($tool->confirmationSummary(new ToolRequest($rest), 'ar'))->toContain('سيتم إلغاء', $booking->reference)
+        ->and(aiCall($tool, $rest))->toContain('Activity bookings cancelled', $booking->reference)
+        ->and($booking->fresh()->status->value)->toBe('cancelled');
+});

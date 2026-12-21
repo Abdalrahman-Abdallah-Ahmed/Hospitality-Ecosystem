@@ -46,6 +46,7 @@ class GetRecommendationsTool implements ReadsData, Tool
                 'activity_id' => $recommendation->activity_id,
                 'activity_name' => $recommendation->activity?->name,
                 'price' => $recommendation->activity?->price,
+                'price_basis' => $recommendation->activity?->price_basis?->value,
                 'currency' => $recommendation->activity?->currency,
                 'reason' => $recommendation->reason,
                 'predicted_confidence' => $recommendation->predicted_confidence,

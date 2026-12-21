@@ -34,3 +34,28 @@ Existing data is converted by the migration: a plan's price is its first band's 
 - `PUT /api/superadmin/accounts/{account}/subscription/custom-terms` takes `price_minor`, `max_hotels`, `max_rooms_per_hotel` and `included_credits`, all optional: a field left out keeps the plan's value, a `null` limit is unlimited. `bands` answers `422`; a price above 0 on a Free account answers `422`.
 - Moving a hotel into an account, or restoring one, is checked against the per-hotel room limit (`422 plan_limit`, naming the hotel). No order is made.
 - `trial-hotel-limit`: `room_limit` is now per hotel.
+
+## Activity booking fixes (spec 046)
+
+Ten booking bugs fixed. Details: [booking-entity-documentation.md](booking-entity-documentation.md), [activity-api-documentation.md](activity-api-documentation.md) and [reservations-api-documentation.md](reservations-api-documentation.md#activity-bookings-of-a-reservation-2026-12-21).
+
+### Breaking: changed behaviour
+
+| Where | Before | Now |
+| --- | --- | --- |
+| Cancelling, no-showing, deleting or early check-out of a reservation | its activity bookings stayed active | upcoming ones are cancelled with it; `prepaid` ones are kept for staff to decide |
+| `expected_value` of a booking | the activity's price, whatever the party | price × `pax` for a `per_person` activity, the price for a `per_booking` one |
+| `POST /api/booking/{id}/status` → `realised_at` without an offset | read as UTC | read as hotel time |
+| `DELETE /api/reservation/{id}` → `body` | `null` | `{ activity_bookings }` |
+| `GET /api/activity/{id}/availability`, today | bookable all day | `past: true`, `reason: "past_time"` once its last window has ended |
+
+New `422` refusals on bookings: a start time that has passed (`unavailable.reason: "past_time"`, not overridable; staff may still enter one while its window is open), attended or no-show before the booking's date, an attendance time in the future or before the booking's date, a reservation or stay the guest is not part of, and a cancelled or no-show reservation.
+
+### What the frontend adds
+
+- **Activity form**: `price_basis` (`per_person` by default, or `per_booking`), shown next to every price. Existing activities are `per_person`: review the ones priced for a whole group.
+- **Booking form**: leave `expected_value` out unless staff type an amount. `PATCH` now takes `expected_value`; `null` returns to the calculated one. New fields: `unit_price`, `price_basis`, `value_entered`, `cancellation_cause`.
+- **Before cancelling, no-showing, checking out or deleting a reservation**: `GET /api/reservation/{id}/activity-bookings/impact?action=…` lists what will be cancelled and what is kept. Optional.
+- **After it**: show `activity_bookings` from the answer (`cancelled`, `kept_prepaid`, `needs_attention`). It also comes with an undone no-show and with new reservation dates.
+- **Proactive messages**: new `reason` `booking_rescheduled`.
+- **Activity export**: new column "Price Basis" after "Price".

@@ -141,11 +141,12 @@ it('lets a no-show become realised when the guest turns up late, but not cancell
 
 it('treats repeating a status change as a no-op that keeps the original time', function () {
     [, $hotel] = bookingAdminWithHotel();
+    $this->travelTo('2026-09-10 19:00:00');
     $booking = bookingFor($hotel);
     $service = app(BookingService::class);
 
     $service->realise($booking, Carbon::parse('2026-09-10 18:00:00'));
-    $service->realise($booking, Carbon::parse('2026-09-11 09:00:00'));
+    $service->realise($booking, Carbon::parse('2026-09-10 18:30:00'));
 
     expect($booking->fresh()->realised_at->toDateTimeString())->toBe('2026-09-10 18:00:00');
 });
@@ -264,6 +265,7 @@ it('treats a booking the guest asked for unprompted as guest_request', function 
     (new CreateBookingTool($hotel, $guest, $reservation))->handle(new Request([
         'activity_id' => $activity->id,
         'scheduled_for' => now()->addDay()->format('Y-m-d 10:00'),
+        'pax' => 1,
     ]));
 
     expect(Booking::withoutGlobalScope('hotel')->where('guest_id', $guest->id)->first()->origin)

@@ -48,6 +48,8 @@ class ReservationResource extends JsonResource
             'room_summary' => $this->whenLoaded('reservationRooms', fn () => $this->roomSummary()),
             'stay' => StayResource::make($this->whenLoaded('stay')),
             'recommendations' => RecommendationResource::collection($this->whenLoaded('recommendations')),
+            // Only in the answer to a change that concerns them (spec 046).
+            'activity_bookings' => $this->when($this->resource->activityBookings !== null, fn () => AffectedBookingsResource::make($this->resource->activityBookings)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

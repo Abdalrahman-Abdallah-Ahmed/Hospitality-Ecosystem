@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Tools\CreateGuestServiceRequestTool;
+use App\Ai\Tools\GetActivitiesTool;
 use App\Ai\Tools\GetOwnBookingsTool;
 use App\Ai\Tools\GetOwnRequestsTool;
 use App\Ai\Tools\GetOwnReservationTool;
@@ -75,7 +76,7 @@ it('lists the guest bookings, upcoming soonest first, with price and currency', 
             'currency' => 'USD',
             'cancellation_requested' => true,
         ])
-        ->and((float) $output['upcoming'][1]['price'])->toBe(180.0)
+        ->and((float) $output['upcoming'][1]['total_price'])->toBe(180.0)
         ->and($output['past'])->toBe([]);
 });
 
@@ -140,4 +141,19 @@ it('shows the guest live reservation when recognition picked a cancelled one', f
 
     expect($output['id'])->toBe($live->id)
         ->and($output['is_active'])->toBeTrue();
+});
+
+it('says what every price covers and how a booking is paid (spec 046)', function () {
+    [, $hotel] = gsHotel();
+    $guest = gsGuest($hotel);
+    $cruise = abActivity($hotel, ['price' => 40]);
+    abActivity($hotel, ['name' => 'Private boat', 'price' => 300, 'price_basis' => 'per_booking']);
+    abBook($hotel, $cruise, now()->addDays(2)->toDateString(), 3, ['guest_id' => $guest->id, 'charge_model' => 'included']);
+
+    $bookings = json_decode(gsRunTool(new GetOwnBookingsTool($hotel, $guest)), true);
+    $activities = json_decode(gsRunTool(new GetActivitiesTool($hotel)), true);
+
+    expect($bookings['upcoming'][0])->toMatchArray([
+        'total_price' => '120.00', 'unit_price' => '40.00', 'price_basis' => 'per_person', 'how_paid' => 'included',
+    ])->and(collect($activities['items'])->pluck('price_basis', 'name')->all())->toBe(['Private boat' => 'per_booking', 'Sunset cruise' => 'per_person']);
 });

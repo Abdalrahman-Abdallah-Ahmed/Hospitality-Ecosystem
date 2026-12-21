@@ -75,6 +75,9 @@ class ActivityUnavailableException extends ValidationException
             ActivityUnavailableReason::CLOSED_WEEKDAY => "{$name} is closed on ".CarbonImmutable::parse($date)->format('l').'s.',
             ActivityUnavailableReason::TIME_REQUIRED => "{$name} needs a start time on {$date}: it runs {$windows}.",
             ActivityUnavailableReason::OUTSIDE_OPENING_HOURS => "{$name} runs {$windows} on {$date}; ".($details['time'] ?? 'that time').' is outside those hours.',
+            ActivityUnavailableReason::PAST_TIME => ($details['finished'] ?? false)
+                ? "{$name} has already finished for today ({$date})."
+                : "{$name} cannot be booked for {$details['time']} on {$date}: that time has already passed.",
             ActivityUnavailableReason::PARTY_EXCEEDS_CAPACITY => "{$name} takes at most {$details['capacity']} people a day, so a party of {$details['pax']} cannot fit.",
             ActivityUnavailableReason::FULLY_BOOKED => "{$name} is fully booked on {$date} (".max(0, (int) $details['remaining'])." of {$details['capacity']} places left).",
             ActivityUnavailableReason::OUTSIDE_RESERVATION => "{$date} is outside the guest's reservation.",

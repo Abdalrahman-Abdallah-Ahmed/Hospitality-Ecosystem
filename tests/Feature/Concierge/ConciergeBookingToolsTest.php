@@ -87,7 +87,7 @@ it('links the stay once the guest has checked in', function () {
     [$stay] = fdStays($reservation);
     app(StayLifecycleService::class)->checkIn($stay);
 
-    abConciergeBook($hotel, $guest, $reservation->fresh(), ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00']);
+    abConciergeBook($hotel, $guest, $reservation->fresh(), ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]);
 
     expect(abGuestBookings($guest)->sole()->stay_id)->toBe($stay->id);
 });
@@ -112,17 +112,17 @@ it('says so when nothing else is free before the guest leaves', function () {
         abBook($hotel, $activity, "{$date} 09:00", 4);
     }
 
-    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00']))
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]))
         ->toContain('No other dates are available');
 });
 
 it('refuses a date after the guest leaves or before today', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
 
-    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-10 10:00']))
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-10 10:00', 'pax' => 1]))
         ->toContain('outside the guest\'s stay')
         ->toContain('outside_reservation')
-        ->and(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-04 10:00']))
+        ->and(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-04 10:00', 'pax' => 1]))
         ->toContain('outside the guest\'s stay')
         ->and(abGuestBookings($guest))->toHaveCount(0);
 });
@@ -130,7 +130,7 @@ it('refuses a date after the guest leaves or before today', function () {
 it('asks for a date before booking a catalogue activity', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
 
-    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id]))->toContain('which date')
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'pax' => 1]))->toContain('which date')
         ->and(abGuestBookings($guest))->toHaveCount(0);
 });
 
@@ -158,7 +158,7 @@ it('never books another hotel activity', function () {
     [$hotel, $reservation, $guest] = abConciergeGuest();
     $theirs = abActivity(avHotel());
 
-    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $theirs->id, 'scheduled_for' => '2026-10-07 10:00']);
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $theirs->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]);
 
     expect(abGuestBookings($guest))->toHaveCount(0);
 });
@@ -166,7 +166,7 @@ it('never books another hotel activity', function () {
 it('makes no booking for a guest without a reservation', function () {
     [$hotel, , $guest, $activity] = abConciergeGuest();
 
-    expect(abConciergeBook($hotel, $guest, null, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00']))
+    expect(abConciergeBook($hotel, $guest, null, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]))
         ->toContain('only book activities for a guest with a reservation')
         ->and(abGuestBookings($guest))->toHaveCount(0);
 });
@@ -188,7 +188,7 @@ it('cannot override capacity, whatever it sends', function () {
 
 it('passes a cancellation request to staff without touching the booking', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
-    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00']);
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]);
     $booking = abGuestBookings($guest)->sole();
 
     $result = abConciergeCancel($hotel, $guest, $reservation, ['booking_reference' => strtolower($booking->reference), 'reason' => 'Flight changed']);
@@ -206,7 +206,7 @@ it('passes a cancellation request to staff without touching the booking', functi
 
 it('does not open a second request when the guest asks again', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
-    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00']);
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]);
     $booking = abGuestBookings($guest)->sole();
 
     abConciergeCancel($hotel, $guest, $reservation, ['booking_reference' => $booking->reference]);
@@ -221,7 +221,7 @@ it('does not open a second request when the guest asks again', function () {
 it('finds nothing for another guest booking or a finished one', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
     $someoneElse = abBook($hotel, $activity, '2026-10-07 09:00', 1);
-    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00']);
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 1]);
     $mine = abGuestBookings($guest)->sole();
     app(BookingService::class)->cancel($mine, 'changed plans');
 
@@ -240,13 +240,13 @@ it('treats a reference sent as the booking id as not found', function () {
 it('asks for a time when only a date is given for an activity with hours', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
 
-    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07']))
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07', 'pax' => 1]))
         ->toContain('needs a start time')
         ->and(abGuestBookings($guest))->toHaveCount(0);
 
     // An activity with no hours takes the date alone, with no time.
     $allDay = abActivity($hotel, ['name' => 'Beach day']);
-    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $allDay->id, 'scheduled_for' => '2026-10-07']);
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $allDay->id, 'scheduled_for' => '2026-10-07', 'pax' => 1]);
 
     expect(abGuestBookings($guest)->sole()->scheduled_time)->toBeNull();
 });
@@ -256,6 +256,57 @@ it('never books a negative party', function () {
     abBook($hotel, $activity, '2026-10-07 09:00', 4);
 
     expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => -3]))
-        ->toContain('at least one person')
+        ->toContain('how many people')
         ->and(abGuestBookings($guest))->toHaveCount(0);
+});
+
+it('refuses an activity id it cannot find, even with a name (spec 046, B1)', function (string $kind) {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+    $id = match ($kind) {
+        'unknown' => (string) str()->uuid(),
+        'not an id' => 'kayak-tour',
+        'deleted' => tap($activity->id, fn () => $activity->delete()),
+        'another hotel' => abActivity(avHotel())->id,
+    };
+
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $id, 'item_name' => 'Kayak tour', 'scheduled_for' => '2026-10-07 10:00', 'pax' => 2]))
+        ->toContain('No booking was made')
+        ->and(abGuestBookings($guest))->toHaveCount(0);
+})->with(['unknown', 'not an id', 'deleted', 'another hotel']);
+
+it('refuses a catalogue activity booked by name only, and gives its id', function () {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+
+    expect(abConciergeBook($hotel, $guest, $reservation, ['item_name' => '  KAYAK   tour ', 'scheduled_for' => '2026-10-07 10:00', 'pax' => 2]))
+        ->toContain('No booking was made')
+        ->toContain($activity->id)
+        ->and(abGuestBookings($guest))->toHaveCount(0);
+});
+
+it('still books something that is not in the catalogue', function () {
+    [$hotel, $reservation, $guest] = abConciergeGuest();
+
+    abConciergeBook($hotel, $guest, $reservation, ['item_name' => 'Kayak tour at night', 'scheduled_for' => '2026-10-07 20:00', 'pax' => 2]);
+
+    expect(abGuestBookings($guest)->sole())->activity_id->toBeNull()->pax->toBe(2);
+});
+
+it('asks how many people are coming instead of assuming one (spec 046, B10)', function (array $pax) {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', ...$pax]))
+        ->toContain('how many people')
+        ->and(abGuestBookings($guest))->toHaveCount(0);
+})->with(['missing' => [[]], 'null' => [['pax' => null]], 'zero' => [['pax' => 0]], 'negative' => [['pax' => -2]]]);
+
+it('refuses a start time that has passed today, even while the activity is open (spec 046, B4)', function () {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+    $this->travelTo('2026-10-05 10:05:00');
+
+    expect(abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-05 10:00', 'pax' => 2]))
+        ->toContain('already passed')
+        ->and(abGuestBookings($guest))->toHaveCount(0);
+
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-05 11:00', 'pax' => 2]);
+    expect(abGuestBookings($guest))->toHaveCount(1);
 });

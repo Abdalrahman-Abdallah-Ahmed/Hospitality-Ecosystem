@@ -4,15 +4,19 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
 use App\Ai\Tools\Concerns\FindsReservationStays;
+use App\Ai\Tools\Concerns\NamesAffectedBookings;
 use App\Ai\Tools\Contracts\ActionKind;
 use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
+use App\Enums\BookingEndCause;
 use App\Enums\Permission;
 use App\Enums\StayStatus;
 use App\Models\Hotel;
+use App\Models\Reservation;
 use App\Models\Stay;
 use App\Models\User;
 use App\Services\NoShowService;
+use App\Services\ReservationBookings;
 use App\Support\Audit\EventLogger;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +37,7 @@ use Stringable;
 #[Performs(ActionKind::UPDATE)]
 class NoShowTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
-    use FindsReservationStays;
+    use FindsReservationStays, NamesAffectedBookings;
 
     public function __construct(
         private readonly Hotel $hotel,
@@ -68,6 +72,17 @@ class NoShowTool implements ConfirmsBeforeRunning, Tool, WritesData
         $guest = trim(($reservation->guest?->first_name ?? '').' '.($reservation->guest?->last_name ?? '')) ?: ($locale === 'ar' ? 'ضيف' : 'guest');
         $type = trim($request->string('room_type')->toString());
 
+        $stay = $this->namedStay($reservation, $number, $type, StayStatus::EXPECTED);
+        $bookings = ($number !== '' || $type !== '') && ! $stay ? '' : $this->bookingsNotice(
+            app(ReservationBookings::class)->affectedBy($reservation, BookingEndCause::RESERVATION_NO_SHOW, $stay ? [$stay->id] : null),
+            $locale,
+        );
+
+        return $this->noShowSummary($reservation, $guest, $number, $type, $locale).$bookings;
+    }
+
+    private function noShowSummary(Reservation $reservation, string $guest, string $number, string $type, string $locale): string
+    {
         if ($number === '' && $type !== '') {
             return $locale === 'ar'
                 ? "تسجيل غرفة واحدة من نوع {$type} من الحجز {$reservation->reservation_id} ({$guest}) كعدم حضور، وتحريرها."
@@ -105,27 +120,14 @@ class NoShowTool implements ConfirmsBeforeRunning, Tool, WritesData
 
         $number = trim($request->string('room_number')->toString());
         $typeName = mb_strtolower(trim($request->string('room_type')->toString()));
-        $live = $this->staysOf($reservation)->filter(fn (Stay $stay) => $stay->isLive());
-        $stay = null;
+        $stay = $this->namedStay($reservation, $number, $typeName, $action === 'mark' ? StayStatus::EXPECTED : StayStatus::NO_SHOW);
 
-        if ($number !== '') {
-            $stay = $live->first(fn (Stay $stay) => $stay->reservationRoom?->room?->room_number === $number);
+        if ($number !== '' && ! $stay) {
+            return "Room {$number} is not on reservation {$reservation->reservation_id}.";
+        }
 
-            if (! $stay) {
-                return "Room {$number} is not on reservation {$reservation->reservation_id}.";
-            }
-        } elseif ($typeName !== '') {
-            // A room with no number yet: the first of that type in the state
-            // the action needs, unassigned ones first.
-            $wanted = $action === 'mark' ? StayStatus::EXPECTED : StayStatus::NO_SHOW;
-            $stay = $live
-                ->filter(fn (Stay $stay) => $stay->status === $wanted && mb_strtolower((string) $stay->reservationRoom?->roomType?->name) === $typeName)
-                ->sortBy(fn (Stay $stay) => $stay->reservationRoom?->room_id === null ? 0 : 1)
-                ->first();
-
-            if (! $stay) {
-                return "Reservation {$reservation->reservation_id} has no {$typeName} room to ".($action === 'mark' ? 'mark as a no-show.' : 'restore.');
-            }
+        if ($number === '' && $typeName !== '' && ! $stay) {
+            return "Reservation {$reservation->reservation_id} has no {$typeName} room to ".($action === 'mark' ? 'mark as a no-show.' : 'restore.');
         }
 
         $reason = $request->string('reason')->toString() ?: null;
@@ -148,7 +150,31 @@ class NoShowTool implements ConfirmsBeforeRunning, Tool, WritesData
         $warnings = implode(' ', $result['warnings']);
 
         return "{$what} {$done}. Reservation status: {$result['reservation']->status->value}."
-            .($warnings !== '' ? " Note: {$warnings}" : '');
+            .($warnings !== '' ? " Note: {$warnings}" : '')
+            .$this->bookingsOutcome($result['activity_bookings']);
+    }
+
+    /**
+     * The room the admin named: by number, or for a room with no number yet
+     * the first of that type in the state the action needs, unassigned ones
+     * first. Null when none was named, or none matches.
+     */
+    private function namedStay(Reservation $reservation, string $number, string $typeName, StayStatus $wanted): ?Stay
+    {
+        if ($number === '' && $typeName === '') {
+            return null;
+        }
+
+        $live = $this->staysOf($reservation)->filter(fn (Stay $stay) => $stay->isLive());
+
+        if ($number !== '') {
+            return $live->first(fn (Stay $stay) => $stay->reservationRoom?->room?->room_number === $number);
+        }
+
+        return $live
+            ->filter(fn (Stay $stay) => $stay->status === $wanted && mb_strtolower((string) $stay->reservationRoom?->roomType?->name) === mb_strtolower($typeName))
+            ->sortBy(fn (Stay $stay) => $stay->reservationRoom?->room_id === null ? 0 : 1)
+            ->first();
     }
 
     public function schema(JsonSchema $schema): array

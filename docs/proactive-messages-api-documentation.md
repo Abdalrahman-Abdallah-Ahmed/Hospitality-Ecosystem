@@ -25,6 +25,9 @@ Off by default. A hotel admin switches it on in the hotel's `proactive_settings`
 
 - One message per guest, reservation and event, however often the checks run. A guest with
   several rooms gets one message.
+- A booking moved to another date or time gets a reminder of its own for the new schedule,
+  and the old one is skipped as `booking_rescheduled` (*2026-12-21*). The one exception: moved
+  back to a time whose reminder was already sent or skipped, it gets no second one.
 - Messages go to the reservation's primary guest, on the shared WhatsApp number.
 - The text is fixed wording (English or Arabic, from the guest's language) filled from the
   hotel's records. **No AI writes it.** It is added to the guest's conversation, so a reply
@@ -44,7 +47,7 @@ In this order. The first one that applies decides.
 | 3 | The guest opted out | skipped (`opted_out`) |
 | 4 | No WhatsApp number | skipped (`no_whatsapp`) |
 | 5 | The guest's last message was more than 24 hours ago | skipped (`outside_window`) — never sent by template or email, never revived |
-| 6 | Reminder: booking no longer confirmed / guest not at the hotel | skipped (`booking_not_confirmed`, `not_in_house`) |
+| 6 | Reminder: booking no longer confirmed / moved to another time since / guest not at the hotel | skipped (`booking_not_confirmed`, `booking_rescheduled`, `not_in_house`) |
 | 7 | Offer: every pitching rule (pitching on, in house, not departing today, no escalation, no open complaint, pitch allowance, decline-retry rule, not already pitched), then something approved to offer | skipped (`pitching_disabled`, `not_in_house`, `departing`, `escalated`, `open_complaint`, `pitch_cap`, `retry_used`, `retry_window_closed`, `already_pitched`, `no_candidate`, `recommendation_not_offerable`) |
 | 8 | Quiet hours | waits until they end (`quiet_hours`) |
 | 9 | The guest wrote in the last 30 minutes | waits 30 minutes (`guest_active`) |

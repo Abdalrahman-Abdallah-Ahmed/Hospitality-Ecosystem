@@ -80,6 +80,21 @@ class RecommendationOutcomeService
     }
 
     /**
+     * The booking credited to a recommendation is worth something else now:
+     * its party or activity changed (spec 046, FR-022). The outcome itself
+     * stands.
+     */
+    public function followBookingValue(Booking $booking): void
+    {
+        RecommendationOutcome::withoutGlobalScope('hotel')
+            ->where('hotel_id', $booking->hotel_id)
+            ->where('booking_id', $booking->id)
+            ->where('outcome', OutcomeType::BOOKED->value)
+            ->get()
+            ->each->update(['expected_value' => $booking->expected_value, 'currency' => $booking->currency]);
+    }
+
+    /**
      * The integrity rules. Each exists because breaking it produces a number
      * nobody can trust.
      */

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ActorKind;
 use App\Enums\AttributionMethod;
+use App\Enums\BookingEndCause;
 use App\Enums\BookingOrigin;
 use App\Enums\BookingStatus;
 use App\Enums\CancellationResolution;
@@ -11,12 +12,15 @@ use App\Enums\ChargeModel;
 use App\Enums\DeliveryChannel;
 use App\Enums\MeterFeature;
 use App\Enums\OutcomeType;
+use App\Enums\PriceBasis;
+use App\Enums\ReservationStatus;
 use App\Enums\TaskStatus;
 use App\Exceptions\DomainRuleException;
 use App\Models\Activity;
 use App\Models\Booking;
 use App\Models\Hotel;
 use App\Models\Recommendation;
+use App\Models\Reservation;
 use App\Models\Stay;
 use App\Models\Transaction;
 use App\Models\User;
@@ -26,6 +30,7 @@ use App\Support\Bookings\BookingReference;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -41,9 +46,17 @@ use RuntimeException;
  * transaction (an all-inclusive guest pays nothing), and a transaction can
  * exist with no booking (a walk-up sale). Neither is ever derived from the
  * other, and no method here goes looking for money to decide a status.
+ *
+ * Everything that writes a booking locks in one order: the reservation, the
+ * activity, the booking, then the guest's cancellation request (spec 046).
  */
 class BookingService
 {
+    /**
+     * The most `bookings.expected_value`, a decimal(12, 2), can hold.
+     */
+    private const MAX_VALUE = 9_999_999_999.99;
+
     /**
      * Bookings arrive through AI paths — CreateBookingTool in the concierge
      * agent, and the recommendation flow — so this reads like an AI feature
@@ -69,15 +82,21 @@ class BookingService
         // or availability check, no AI-retry folding, and no recommendation
         // credit or metering, since a historical booking is not new demand.
         $fromImport = (bool) ($data['from_import'] ?? false);
+        // Only staff may book a start that has just passed.
+        $allowLateStart = (bool) ($data['allow_late_start'] ?? false);
         $hotel = Hotel::findOrFail($data['hotel_id']);
         $activity = $this->activity($hotel, $data['activity_id'] ?? null);
         $schedule = $this->schedule($hotel, $activity, $data['scheduled_for'] ?? null, $data['scheduled_date'] ?? null);
 
-        unset($data['capacity_override'], $data['from_import'], $data['scheduled_for'], $data['scheduled_date'], $data['scheduled_time'], $data['last_date']);
+        unset($data['capacity_override'], $data['from_import'], $data['allow_late_start'], $data['scheduled_for'], $data['scheduled_date'], $data['scheduled_time'], $data['last_date']);
         $this->requireParty((int) ($data['pax'] ?? 1));
 
-        $booking = DB::transaction(function () use ($data, $activity, $schedule, $override, $fromImport) {
+        $booking = DB::transaction(function () use ($data, $hotel, $activity, $schedule, $override, $fromImport, $allowLateStart) {
             $overridden = null;
+
+            if (! $fromImport) {
+                $this->requireOpenReservation($data['reservation_id'] ?? null);
+            }
 
             if ($activity && ! $fromImport) {
                 $this->requireDate($activity, $schedule);
@@ -88,7 +107,8 @@ class BookingService
                 }
 
                 $overridden = $this->availability()->assertBookable(
-                    $activity, $schedule['scheduled_date'], $schedule['scheduled_time'], (int) ($data['pax'] ?? 1), override: $override,
+                    $activity, $schedule['scheduled_date'], $schedule['scheduled_time'], (int) ($data['pax'] ?? 1),
+                    override: $override, allowLateStart: $allowLateStart,
                 );
             }
 
@@ -97,7 +117,7 @@ class BookingService
                 'reference' => $data['reference'] ?? BookingReference::generate(),
                 'status' => $data['status'] ?? BookingStatus::PENDING->value,
             ]);
-            $booking->forceFill($schedule)->save();
+            $booking->forceFill([...$schedule, ...$this->initialValue($hotel, $activity, $data)])->save();
 
             if ($overridden) {
                 EventLogger::record($booking, 'capacity_overridden', changes: $overridden);
@@ -140,12 +160,17 @@ class BookingService
     {
         $override = (bool) ($data['capacity_override'] ?? false);
         $hotel = Hotel::findOrFail($booking->hotel_id);
+        $data = $this->resolveLinks($booking, $data);
 
         return DB::transaction(function () use ($booking, $data, $override, $hotel) {
+            if (array_key_exists('reservation_id', $data) && $data['reservation_id'] !== $booking->reservation_id) {
+                $this->requireOpenReservation($data['reservation_id']);
+            }
+
             $activityId = array_key_exists('activity_id', $data) ? $data['activity_id'] : $booking->activity_id;
             $this->availability()->lock([$booking->activity_id, $activityId]);
 
-            $booking = Booking::withoutGlobalScope('hotel')->lockForUpdate()->findOrFail($booking->id);
+            $this->lock($booking);
 
             if (! $booking->status->isEditable()) {
                 throw new RuntimeException("A {$booking->status->value} booking can no longer be changed.");
@@ -159,9 +184,14 @@ class BookingService
                 throw new RuntimeException('Only a booking outside the activity catalogue can be renamed.');
             }
 
+            $current = $this->currentSchedule($booking, $activity);
             $schedule = $dateChanged
                 ? $this->schedule($hotel, $activity, $data['scheduled_for'] ?? null, $data['scheduled_date'] ?? null)
-                : $this->currentSchedule($booking, $activity);
+                : $current;
+            // A form sending the same time back is not moving the booking.
+            $moved = $activityChanged
+                || $schedule['scheduled_date'] !== $current['scheduled_date']
+                || $schedule['scheduled_time'] !== $current['scheduled_time'];
 
             $pax = (int) ($data['pax'] ?? $booking->pax);
             $this->requireParty($pax);
@@ -182,12 +212,13 @@ class BookingService
                     $pax,
                     ignoreBookingId: $booking->id,
                     override: $override,
-                    checkPast: $activityChanged || $dateChanged,
+                    checkPast: $moved,
+                    allowLateStart: true,
                 );
             }
 
             $booking->fill(array_intersect_key($data, array_flip(['activity_id', 'pax', 'notes', 'item_name', 'reservation_id', 'stay_id'])));
-            $booking->forceFill($schedule);
+            $booking->forceFill([...$schedule, ...$this->editedValue($booking, $activity, $activityChanged, $data)]);
 
             if ($activityChanged && $activity) {
                 $booking->item_name = $activity->name;
@@ -199,16 +230,192 @@ class BookingService
                 EventLogger::record($booking, 'capacity_overridden', changes: $overridden);
             }
 
+            // What the recommendation is credited with is what the booking
+            // is worth now, not when it was made.
+            if ($booking->wasChanged(['expected_value', 'currency'])) {
+                app(RecommendationOutcomeService::class)->followBookingValue($booking);
+            }
+
             return $booking;
         });
     }
 
     /**
+     * How a new booking's value came about: the amount a person entered, or
+     * the activity's price for the party. The price is kept on the booking,
+     * so changing the activity later never changes it. A free-text booking
+     * has no price of its own. How it is paid makes no difference: an
+     * included activity is worth its full price too.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function initialValue(Hotel $hotel, ?Activity $activity, array $data): array
+    {
+        $typed = $data['expected_value'] ?? null;
+
+        return [
+            'unit_price' => $activity?->price,
+            'price_basis' => $activity?->price_basis,
+            'value_entered' => $typed !== null,
+            'expected_value' => $this->value($typed, $activity?->price, $activity?->price_basis, (int) ($data['pax'] ?? 1)),
+            // A calculated value is in the currency of the price it came from.
+            'currency' => ($typed === null ? $activity?->currency : null) ?? $data['currency'] ?? $activity?->currency ?? $hotel->currency,
+        ];
+    }
+
+    /**
+     * A live booking's value after an edit (data-model.md, "Value rule").
+     * `$booking` already carries the new party.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function editedValue(Booking $booking, ?Activity $activity, bool $activityChanged, array $data): array
+    {
+        $sent = array_key_exists('expected_value', $data);
+        $typed = $data['expected_value'] ?? null;
+
+        // Outside the catalogue there is no price, so the amount it had
+        // stands until someone changes or clears it.
+        if ($activity === null) {
+            if (! $activityChanged && ! $sent) {
+                return [];
+            }
+
+            $amount = $sent ? $typed : $booking->expected_value;
+
+            return [
+                'unit_price' => null,
+                'price_basis' => null,
+                'value_entered' => $amount !== null,
+                'expected_value' => $this->value($amount, null, null, $booking->pax),
+            ];
+        }
+
+        $repricedByParty = $booking->isDirty('pax') && ! $booking->value_entered;
+
+        if (! $activityChanged && ! $sent && ! $repricedByParty) {
+            return [];
+        }
+
+        // A booking made before prices were kept takes the activity's now.
+        $ownPrice = ! $activityChanged && $booking->unit_price !== null;
+        $price = $ownPrice ? $booking->unit_price : $activity->price;
+        $basis = $ownPrice ? $booking->price_basis : $activity->price_basis;
+
+        return [
+            'unit_price' => $price,
+            'price_basis' => $basis,
+            'value_entered' => $typed !== null,
+            'expected_value' => $this->value($typed, $price, $basis, $booking->pax),
+            ...($activityChanged ? ['currency' => $activity->currency] : []),
+        ];
+    }
+
+    private function value(mixed $entered, mixed $price, ?PriceBasis $basis, int $pax): ?float
+    {
+        $value = match (true) {
+            $entered !== null => (float) $entered,
+            $price === null => null,
+            $basis === PriceBasis::PER_BOOKING => (float) $price,
+            default => (float) $price * $pax,
+        };
+
+        if ($value !== null && $value > self::MAX_VALUE) {
+            throw ValidationException::withMessages(['expected_value' => 'The value of this booking is too large to record.']);
+        }
+
+        return $value;
+    }
+
+    /**
+     * The reservation and stay an edit asks for, checked before anything is
+     * locked. Only a stay or a reservation actually given moves the booking
+     * to a reservation; removing the stay alone keeps the one it has.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     *
+     * @throws DomainRuleException when the stay is not the reservation's, or the guest is not part of it
+     */
+    private function resolveLinks(Booking $booking, array $data): array
+    {
+        $stayId = array_key_exists('stay_id', $data) ? $data['stay_id'] : $booking->stay_id;
+
+        if (array_key_exists('reservation_id', $data) || ($data['stay_id'] ?? null) !== null) {
+            $data['reservation_id'] = $this->reservationFor($stayId, $data['reservation_id'] ?? null);
+        }
+
+        $reservationId = array_key_exists('reservation_id', $data) ? $data['reservation_id'] : $booking->reservation_id;
+
+        // Sending the links it already has is not linking it again, so a
+        // booking linked wrongly in the past can still be edited.
+        if (($reservationId !== null && $reservationId !== $booking->reservation_id) || ($stayId !== null && $stayId !== $booking->stay_id)) {
+            $this->requireGuestOn($booking->guest_id, $reservationId, $stayId);
+        }
+
+        return $data;
+    }
+
+    /**
+     * A booking only belongs to a reservation its guest is part of: the
+     * primary guest, a named companion, or the guest of one of its rooms.
+     * Otherwise ending one guest's reservation would cancel another's plans.
+     *
+     * @throws DomainRuleException
+     */
+    private function requireGuestOn(string $guestId, ?string $reservationId, ?string $stayId): void
+    {
+        if ($reservationId === null && $stayId === null) {
+            return;
+        }
+
+        $isOn = $reservationId === null
+            ? Stay::withoutGlobalScope('hotel')->whereKey($stayId)->where('guest_id', $guestId)->exists()
+            : Reservation::withoutGlobalScope('hotel')->whereKey($reservationId)
+                ->where(fn (Builder $query) => $query
+                    ->where('guest_id', $guestId)
+                    ->orWhereHas('reservationGuests', fn (Builder $query) => $query->withoutGlobalScope('hotel')->where('guest_id', $guestId))
+                    ->orWhereHas('stays', fn (Builder $query) => $query->withoutGlobalScope('hotel')->where('guest_id', $guestId)))
+                ->exists();
+
+        if (! $isOn) {
+            throw new DomainRuleException('This guest is not part of the selected reservation.', 422);
+        }
+    }
+
+    /**
+     * Holds the reservation until the booking is saved, so one being
+     * cancelled at the same moment either finds this booking or has already
+     * ended and refuses it (spec 046, FR-033). Before any other lock.
+     *
+     * @throws DomainRuleException when the reservation has ended without the guest
+     */
+    private function requireOpenReservation(?string $reservationId): void
+    {
+        if ($reservationId === null) {
+            return;
+        }
+
+        $status = Reservation::withoutGlobalScope('hotel')->whereKey($reservationId)->sharedLock()->first(['id', 'status'])?->status;
+
+        $ended = match ($status) {
+            null => 'no longer there',
+            ReservationStatus::CANCELLED => 'cancelled',
+            ReservationStatus::NO_SHOW => 'marked as a no-show',
+            default => null,
+        };
+
+        if ($ended !== null) {
+            throw new DomainRuleException("The selected reservation is {$ended}, so nothing can be booked on it.", 422);
+        }
+    }
+
+    /**
      * The hotel-local schedule of a booking (research R4).
      *
-     * A time with no offset is the hotel's local time — what a guest or the
-     * desk means by "17:30". A time with an offset, or a date object, is an
-     * instant and is converted to it. A date alone books an activity that runs
+     * A time is read by hotelTime(). A date alone books an activity that runs
      * all day. `scheduled_for` keeps the real instant, in UTC.
      *
      * @return array{scheduled_for: ?CarbonImmutable, scheduled_date: ?string, scheduled_time: ?string, last_date: ?string}
@@ -224,11 +431,7 @@ class BookingService
         }
 
         if ($scheduledFor !== null && $scheduledFor !== '') {
-            $local = match (true) {
-                $scheduledFor instanceof DateTimeInterface => CarbonImmutable::instance($scheduledFor)->setTimezone($timezone),
-                (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', trim((string) $scheduledFor)) => CarbonImmutable::parse($scheduledFor)->setTimezone($timezone),
-                default => CarbonImmutable::parse($scheduledFor, $timezone),
-            };
+            $local = $this->hotelTime($scheduledFor, $timezone);
 
             return [
                 'scheduled_for' => $local->utc(),
@@ -248,6 +451,20 @@ class BookingService
         }
 
         return ['scheduled_for' => null, 'scheduled_date' => null, 'scheduled_time' => null, 'last_date' => null];
+    }
+
+    /**
+     * A moment as the hotel sees it. With no offset it is the hotel's local
+     * time — what a guest or the desk means by "17:30". With an offset, or as
+     * a date object, it is an instant and is converted.
+     */
+    private function hotelTime(DateTimeInterface|string $value, string $timezone): CarbonImmutable
+    {
+        return match (true) {
+            $value instanceof DateTimeInterface => CarbonImmutable::instance($value)->setTimezone($timezone),
+            (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', trim($value)) => CarbonImmutable::parse($value)->setTimezone($timezone),
+            default => CarbonImmutable::parse($value, $timezone),
+        };
     }
 
     /**
@@ -318,7 +535,7 @@ class BookingService
                 fn ($query) => $query->whereNull('scheduled_time'),
             )
             ->where('pax', (int) ($data['pax'] ?? 1))
-            ->whereIn('status', [BookingStatus::PENDING->value, BookingStatus::CONFIRMED->value])
+            ->whereIn('status', BookingStatus::live())
             ->where('created_at', '>=', now()->subMinutes(10))
             ->latest()
             ->first();
@@ -408,7 +625,7 @@ class BookingService
      */
     public function confirm(Booking $booking): Booking
     {
-        $this->moveTo($booking, BookingStatus::CONFIRMED, [
+        $this->moveTo($booking, BookingStatus::CONFIRMED, fn (Booking $booking) => [
             'confirmed_at' => $booking->confirmed_at ?? Carbon::now(),
         ]);
 
@@ -421,12 +638,33 @@ class BookingService
      * Deliberately does not look for a transaction. On an INCLUDED booking
      * none will ever exist, and treating its absence as failure would report
      * an ideal outcome as a loss.
+     *
+     * `$at` as a string with no offset is the hotel's local time, like a
+     * booking's own. It cannot be in the future or before the booking's day.
+     *
+     * @throws RuntimeException when the booking's day, or the time, has not come
      */
-    public function realise(Booking $booking, ?CarbonInterface $at = null): Booking
+    public function realise(Booking $booking, CarbonInterface|string|null $at = null): Booking
     {
-        $moved = $this->moveTo($booking, BookingStatus::REALISED, [
-            'realised_at' => $at ?? Carbon::now(),
-        ]);
+        $moved = $this->moveTo($booking, BookingStatus::REALISED, function (Booking $booking) use ($at) {
+            $now = $this->requireDayReached($booking, 'attended');
+
+            if ($at === null) {
+                return ['realised_at' => Carbon::now()];
+            }
+
+            $at = $this->hotelTime($at, $now->getTimezone()->getName());
+
+            if ($at->greaterThan($now)) {
+                throw new RuntimeException('The attendance time cannot be in the future.');
+            }
+
+            if ($booking->scheduled_date !== null && $at->toDateString() < $booking->scheduled_date->toDateString()) {
+                throw new RuntimeException("The attendance time cannot be before the booking's date, {$booking->scheduled_date->toDateString()}.");
+            }
+
+            return ['realised_at' => $at->setTimezone(config('app.timezone'))];
+        });
 
         // Created counts intent; realised counts what actually happened. The
         // gap between them is the number worth watching.
@@ -444,23 +682,45 @@ class BookingService
      */
     public function markNoShow(Booking $booking): Booking
     {
-        $this->moveTo($booking, BookingStatus::NO_SHOW, [
-            'realised_at' => null,
-        ]);
+        $this->moveTo($booking, BookingStatus::NO_SHOW, function (Booking $booking) {
+            $this->requireDayReached($booking, 'a no-show');
+
+            return ['realised_at' => null];
+        });
 
         return $booking;
     }
 
     /**
-     * Withdrawn before the date. A booking is never deleted — the history is
-     * the point, same as the ledger.
+     * What happened on the day can only be recorded once the day has come,
+     * in hotel time. Returns the hotel's current time.
+     *
+     * @throws RuntimeException
      */
-    public function cancel(Booking $booking, string $reason): Booking
+    private function requireDayReached(Booking $booking, string $as): CarbonImmutable
     {
-        DB::transaction(function () use ($booking, $reason) {
-            $this->moveTo($booking, BookingStatus::CANCELLED, [
+        $now = $this->availability()->now(Hotel::findOrFail($booking->hotel_id));
+        $date = $booking->scheduled_date?->toDateString();
+
+        if ($date !== null && $date > $now->toDateString()) {
+            throw new RuntimeException("This booking is for {$date}; it can be marked as {$as} from that day.");
+        }
+
+        return $now;
+    }
+
+    /**
+     * Withdrawn before the date. A booking is never deleted — the history is
+     * the point, same as the ledger. `$cause` is set when its reservation
+     * ended and took the booking with it (ReservationBookings).
+     */
+    public function cancel(Booking $booking, string $reason, ?BookingEndCause $cause = null): Booking
+    {
+        DB::transaction(function () use ($booking, $reason, $cause) {
+            $this->moveTo($booking, BookingStatus::CANCELLED, fn () => [
                 'cancelled_at' => Carbon::now(),
                 'cancellation_reason' => $reason,
+                'cancellation_cause' => $cause,
             ]);
 
             $this->closeCancellationRequest($booking);
@@ -511,26 +771,49 @@ class BookingService
     }
 
     /**
+     * Holds the booking until the surrounding transaction ends and brings
+     * this instance up to date with the row. Take it before the guest's
+     * cancellation request: the other way round, a direct cancel and an
+     * answer to the request would deadlock.
+     */
+    public function lock(Booking $booking): Booking
+    {
+        $row = Booking::withoutGlobalScope('hotel')->lockForUpdate()->findOrFail($booking->id);
+
+        return $booking->setRawAttributes($row->getAttributes(), sync: true);
+    }
+
+    /**
      * Apply a status change and return whether the status actually moved.
      *
      * Asking for the status the booking already has does nothing, so a
      * repeated click neither fails nor overwrites the original timestamp.
      *
+     * Decided on the row as it is now, locked: whatever the caller loaded may
+     * have been cancelled since (spec 046, FR-011). The caller's instance is
+     * brought up to date.
+     *
+     * @param  callable(Booking): array<string, mixed>  $attributes
+     *
      * @throws RuntimeException when the move is not allowed from here
      */
-    private function moveTo(Booking $booking, BookingStatus $target, array $attributes): bool
+    private function moveTo(Booking $booking, BookingStatus $target, callable $attributes): bool
     {
-        if ($booking->status === $target) {
-            return false;
-        }
+        return DB::transaction(function () use ($booking, $target, $attributes) {
+            $this->lock($booking);
 
-        if (! in_array($target, $this->nextStatuses($booking->status), true)) {
-            throw new RuntimeException("A {$booking->status->value} booking cannot be marked {$target->value}.");
-        }
+            if ($booking->status === $target) {
+                return false;
+            }
 
-        $booking->update(['status' => $target, ...$attributes]);
+            if (! in_array($target, $this->nextStatuses($booking->status), true)) {
+                throw new RuntimeException("A {$booking->status->value} booking cannot be marked {$target->value}.");
+            }
 
-        return true;
+            $booking->forceFill(['status' => $target, ...$attributes($booking)])->save();
+
+            return true;
+        });
     }
 
     /**
@@ -559,7 +842,7 @@ class BookingService
      *
      * @param  array<string, mixed>  $validated  as StoreBookingRequest validates it
      *
-     * @throws DomainRuleException when a reference is not this hotel's, or the stay is not the reservation's
+     * @throws DomainRuleException when a reference is not this hotel's, the stay is not the reservation's, or the guest is not part of it
      */
     public function takeStaffBooking(Hotel $hotel, User $by, array $validated, bool $capacityOverride = false): Booking
     {
@@ -574,10 +857,7 @@ class BookingService
         }
 
         $reservationId = $this->reservationFor($validated['stay_id'] ?? null, $validated['reservation_id'] ?? null);
-
-        if ($reservationId === false) {
-            throw new DomainRuleException('The selected stay does not belong to the selected reservation.', 422);
-        }
+        $this->requireGuestOn($validated['guest_id'], $reservationId, $validated['stay_id'] ?? null);
 
         $activity = isset($validated['activity_id'])
             ? Activity::where('hotel_id', $hotel->id)->find($validated['activity_id'])
@@ -606,8 +886,9 @@ class BookingService
             'pax' => $validated['pax'] ?? 1,
             'notes' => $validated['notes'] ?? null,
             'charge_model' => $validated['charge_model'],
-            'expected_value' => $validated['expected_value'] ?? $activity?->price,
-            'currency' => $validated['currency'] ?? $activity?->currency ?? $hotel->currency,
+            // Only an amount staff entered; otherwise create() calculates it.
+            'expected_value' => $validated['expected_value'] ?? null,
+            'currency' => $validated['currency'] ?? null,
             // Derived, never taken from the request: a booking may only claim
             // recommendation origin when it actually carries the link.
             'origin' => $recommendation
@@ -616,15 +897,17 @@ class BookingService
             'channel' => $validated['channel'] ?? 'desk',
             'created_by_user_id' => $by->id,
             'capacity_override' => $capacityOverride,
+            'allow_late_start' => true,
         ]);
     }
 
     /**
      * The reservation a booking belongs to: the one given, or the stay's when
-     * only a stay is given. False when the stay belongs to a different one.
-     * Both ids are already proven to be this hotel's.
+     * only a stay is given. Both ids are already proven to be this hotel's.
+     *
+     * @throws DomainRuleException when the stay belongs to another reservation
      */
-    public function reservationFor(?string $stayId, ?string $reservationId): string|false|null
+    private function reservationFor(?string $stayId, ?string $reservationId): ?string
     {
         if ($stayId === null) {
             return $reservationId;
@@ -633,7 +916,7 @@ class BookingService
         $stayReservationId = Stay::withoutGlobalScope('hotel')->whereKey($stayId)->value('reservation_id');
 
         if ($reservationId !== null && $stayReservationId !== $reservationId) {
-            return false;
+            throw new DomainRuleException('The selected stay does not belong to the selected reservation.', 422);
         }
 
         return $stayReservationId;

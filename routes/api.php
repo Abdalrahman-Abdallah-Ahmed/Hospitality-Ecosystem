@@ -57,6 +57,7 @@ use App\Http\Controllers\Knowledge\KnowledgeDocumentController;
 use App\Http\Controllers\Recommendations\AnalyticsController;
 use App\Http\Controllers\Recommendations\ProactiveMessageController;
 use App\Http\Controllers\Recommendations\RecommendationController;
+use App\Http\Controllers\Reservations\ReservationBookingImpactController;
 use App\Http\Controllers\Reservations\ReservationController;
 use App\Http\Controllers\Reservations\ReservationVoucherController;
 use App\Http\Controllers\Reservations\StayController;
@@ -215,6 +216,8 @@ Route::middleware('api.key')->group(function () {
         Route::get('/reservation/import-previews/{reservationImportPreview}', [ReservationImportPreviewController::class, 'show']);
         Route::post('/reservation/import-previews/{reservationImportPreview}/confirm', [ReservationImportPreviewController::class, 'confirm']);
         Route::delete('/reservation/import-previews/{reservationImportPreview}', [ReservationImportPreviewController::class, 'destroy']);
+        // What ending the reservation would do to its activity bookings (spec 046).
+        Route::get('/reservation/{reservation}/activity-bookings/impact', ReservationBookingImpactController::class);
         Route::post('/reservation/{reservation}/check-in', [ReservationController::class, 'checkIn']);
         Route::post('/reservation/{reservation}/check-out', [ReservationController::class, 'checkOut']);
         Route::post('/reservation/{reservation}/no-show', [ReservationController::class, 'noShow']);

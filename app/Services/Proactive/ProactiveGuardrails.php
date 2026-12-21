@@ -145,6 +145,12 @@ class ProactiveGuardrails
             return GuardrailResult::skip(ProactiveSkipReason::BOOKING_NOT_CONFIRMED);
         }
 
+        // Without a time there is nothing to compare; the text cannot be
+        // filled either, which says so (missing_data).
+        if ($booking->scheduled_for !== null && $message->event_key !== $booking->reminderKey()) {
+            return GuardrailResult::skip(ProactiveSkipReason::BOOKING_RESCHEDULED);
+        }
+
         $present = Stay::query()
             ->where('reservation_id', $booking->reservation_id ?? $message->reservation_id)
             ->whereIn('status', [StayStatus::IN_HOUSE->value, StayStatus::EXPECTED->value])

@@ -4,18 +4,20 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
 use App\Ai\Tools\Concerns\FindsReservationStays;
+use App\Ai\Tools\Concerns\NamesAffectedBookings;
 use App\Ai\Tools\Contracts\ActionKind;
 use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
+use App\Enums\BookingEndCause;
 use App\Enums\Permission;
 use App\Enums\StayStatus;
 use App\Models\Hotel;
 use App\Models\Stay;
 use App\Models\User;
+use App\Services\ReservationBookings;
 use App\Services\StayLifecycleService;
 use App\Support\Audit\EventLogger;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -33,7 +35,7 @@ use Stringable;
 #[Performs(ActionKind::UPDATE)]
 class CheckOutTool implements ConfirmsBeforeRunning, Tool, WritesData
 {
-    use FindsReservationStays;
+    use FindsReservationStays, NamesAffectedBookings;
 
     public function __construct(
         private readonly Hotel $hotel,
@@ -64,17 +66,23 @@ class CheckOutTool implements ConfirmsBeforeRunning, Tool, WritesData
         }
 
         $numbers = $this->roomNumbers((array) ($request['room_numbers'] ?? []));
-        $rooms = $this->staysOf($reservation)
+        $leaving = $this->staysOf($reservation)
             ->where('status', StayStatus::IN_HOUSE)
-            ->filter(fn (Stay $stay) => $numbers === [] || in_array($stay->room?->room_number, $numbers, true))
+            ->filter(fn (Stay $stay) => $numbers === [] || in_array($stay->room?->room_number, $numbers, true));
+        $rooms = $leaving
             ->map(fn (Stay $stay) => $stay->room?->room_number)
             ->filter()
             ->implode(', ') ?: ($locale === 'ar' ? 'لا توجد غرف مقيمة' : 'no rooms in the house');
         $guest = trim(($reservation->guest?->first_name ?? '').' '.($reservation->guest?->last_name ?? '')) ?: ($locale === 'ar' ? 'ضيف' : 'guest');
 
-        return $locale === 'ar'
+        $bookings = $leaving->isEmpty() ? '' : $this->bookingsNotice(
+            app(ReservationBookings::class)->affectedBy($reservation, BookingEndCause::EARLY_CHECK_OUT, $leaving->pluck('id')->all()),
+            $locale,
+        );
+
+        return ($locale === 'ar'
             ? "تسجيل خروج الحجز {$reservation->reservation_id} باسم {$guest}: الغرف {$rooms}."
-            : "Check out reservation {$reservation->reservation_id} for {$guest}: rooms {$rooms}.";
+            : "Check out reservation {$reservation->reservation_id} for {$guest}: rooms {$rooms}.").$bookings;
     }
 
     public function handle(Request $request): Stringable|string
@@ -106,16 +114,7 @@ class CheckOutTool implements ConfirmsBeforeRunning, Tool, WritesData
                     throw ValidationException::withMessages(['room_numbers' => 'None of those rooms is on this reservation.']);
                 }
 
-                return DB::transaction(function () use ($lifecycle, $chosen, $at) {
-                    $tasks = collect();
-
-                    foreach ($chosen as $stay) {
-                        $result = $lifecycle->checkOut($stay, $at);
-                        $tasks = $tasks->merge($result['cleaning_tasks']);
-                    }
-
-                    return [...$result, 'cleaning_tasks' => $tasks];
-                });
+                return $lifecycle->checkOutRooms($reservation, $chosen->pluck('id')->all(), $at);
             });
         } catch (ValidationException $e) {
             return $this->refusal($e);
@@ -129,7 +128,8 @@ class CheckOutTool implements ConfirmsBeforeRunning, Tool, WritesData
         $tasks = collect($result['cleaning_tasks'])->pluck('id')->implode(', ');
 
         return "Checked out {$reservation->reservation_id}. Rooms checked out: {$out}. Reservation status: {$result['reservation']->status->value}."
-            .($tasks !== '' ? " Cleaning tasks created: {$tasks}." : '');
+            .($tasks !== '' ? " Cleaning tasks created: {$tasks}." : '')
+            .$this->bookingsOutcome($result['activity_bookings']);
     }
 
     public function schema(JsonSchema $schema): array

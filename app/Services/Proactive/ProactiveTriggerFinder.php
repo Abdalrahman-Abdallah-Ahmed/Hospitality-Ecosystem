@@ -117,7 +117,7 @@ class ProactiveTriggerFinder
                 return $this->row(
                     $hotel,
                     ProactiveTrigger::UPCOMING_ACTIVITY,
-                    "booking:{$booking->id}",
+                    $booking->reminderKey(),
                     guestId: $booking->guest_id,
                     reservationId: $booking->reservation_id,
                     stayId: $booking->stay_id,

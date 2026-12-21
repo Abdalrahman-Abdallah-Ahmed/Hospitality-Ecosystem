@@ -7,6 +7,7 @@ use App\Enums\ProactiveSkipReason;
 use App\Enums\ProactiveTrigger;
 use App\Enums\TaskStatus;
 use App\Jobs\SendProactiveMessageJob;
+use App\Models\Booking;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\MeterEvent;
@@ -16,6 +17,7 @@ use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Models\Stay;
 use App\Models\Task;
+use App\Services\BookingService;
 use App\Services\GuestContactPreferenceService;
 use App\Services\Pitching\PitchCoordinator;
 use App\Services\Proactive\ProactiveGuardrails;
@@ -297,4 +299,53 @@ it('refuses to stage a proactive pitch when a guest turn used the budget first',
 
     expect($row->fresh())->status->toBe(ProactiveMessageStatus::SKIPPED)->reason->toBe(ProactiveSkipReason::PITCH_CAP)
         ->and(PitchDecision::whereNotNull('proactive_message_id')->count())->toBe(0);
+});
+
+/**
+ * A guarded guest with a confirmed booking at `$at`, only reminders on.
+ *
+ * @return array{0: Guest, 1: Booking, 2: Hotel}
+ */
+function remindedGuest(string $at): array
+{
+    [$guest, $reservation, , $hotel] = guardedGuest(['triggers' => ['first_morning' => false, 'mid_stay' => false, 'recommendation_approved' => false]]);
+    $booking = abBook($hotel, rapActivity($hotel, 'Desert safari'), $at, 1, [
+        'guest_id' => $guest->id, 'reservation_id' => $reservation->id, 'status' => 'confirmed',
+    ]);
+
+    return [$guest, $booking, $hotel];
+}
+
+it('skips the reminder of an old schedule and sends the new one (spec 046, B7)', function () {
+    $whatsApp = gsFakeWhatsApp();
+    [$guest, $booking] = remindedGuest('2026-10-10 15:00');
+    $this->travelTo(Carbon::parse('2026-10-10 07:30:00', 'UTC'));
+    rapSweep();
+
+    // Moved from 15:00 to 17:00 before the 11:00 reminder went out.
+    app(BookingService::class)->update($booking->fresh(), ['scheduled_for' => '2026-10-10 17:00']);
+    $this->travelTo(Carbon::parse('2026-10-10 08:05:00', 'UTC'));
+    rapSweep();
+
+    $rows = rapProactiveRows($guest)->sortBy('due_at')->values();
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0])->status->toBe(ProactiveMessageStatus::SKIPPED)->reason->toBe(ProactiveSkipReason::BOOKING_RESCHEDULED)
+        ->and($whatsApp->sent)->toBe([]);
+
+    $this->travelTo(Carbon::parse('2026-10-10 10:05:00', 'UTC'));
+    rapSweep();
+
+    expect($rows[1]->refresh()->status)->toBe(ProactiveMessageStatus::SENT)->and($whatsApp->sent)->toHaveCount(1);
+});
+
+it('names the activity the booking has when the reminder is sent (spec 046)', function () {
+    $whatsApp = gsFakeWhatsApp();
+    [, $booking, $hotel] = remindedGuest('2026-10-10 15:00');
+    rapSweep();
+    app(BookingService::class)->update($booking->fresh(), ['activity_id' => rapActivity($hotel, 'Quad bikes')->id]);
+
+    $this->travelTo(Carbon::parse('2026-10-10 08:05:00', 'UTC'));
+    rapSweep();
+
+    expect($whatsApp->sent)->toHaveCount(1)->and($whatsApp->sent[0]['text'])->toContain('Quad bikes')->not->toContain('Desert safari');
 });

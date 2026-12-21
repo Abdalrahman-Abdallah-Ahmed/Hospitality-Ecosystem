@@ -28,11 +28,21 @@ enum BookingStatus: string
     }
 
     /**
+     * Still ahead: neither attended, missed nor withdrawn.
+     *
+     * @return list<self>
+     */
+    public static function live(): array
+    {
+        return [self::PENDING, self::CONFIRMED];
+    }
+
+    /**
      * Whether its date, time, party or notes can still be changed. An attended
      * or withdrawn booking is history.
      */
     public function isEditable(): bool
     {
-        return $this === self::PENDING || $this === self::CONFIRMED;
+        return in_array($this, self::live(), true);
     }
 }

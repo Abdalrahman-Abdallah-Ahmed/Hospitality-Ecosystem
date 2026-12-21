@@ -7,6 +7,7 @@ use App\Enums\DeliveryChannel;
 use App\Enums\EvidenceLevel;
 use App\Enums\OutcomeType;
 use App\Enums\UserRole;
+use App\Models\AiActivity;
 use App\Models\RecommendationOutcome;
 use App\Models\User;
 use App\Services\BookingService;
@@ -363,4 +364,24 @@ it('measures minutes to outcome from delivery, not generation', function () {
     );
 
     expect(wp5Outcome($recommendation)->minutes_to_outcome)->toBe(30);
+});
+
+it('keeps the booked outcome at the booking\'s value, without a second outreach entry (spec 046)', function () {
+    [, $hotel] = wp5AdminWithHotel();
+    [$recommendation, $guest, $activity] = wp5Recommendation($hotel);
+    $booking = wp5Booking($hotel, [
+        'guest_id' => $guest->id, 'activity_id' => $activity->id, 'recommendation_id' => $recommendation->id,
+        'expected_value' => null, 'pax' => 2,
+    ]);
+    $cruise = abActivity($hotel, ['price' => 90, 'price_basis' => 'per_booking', 'currency' => 'EUR']);
+    $entries = AiActivity::withoutGlobalScope('hotel')->count();
+
+    expect(wp5Outcome($recommendation)->expected_value)->toBe('120.00');
+
+    app(BookingService::class)->update($booking, ['pax' => 3]);
+    expect(wp5Outcome($recommendation))->expected_value->toBe('180.00')->currency->toBe('USD');
+
+    app(BookingService::class)->update($booking->fresh(), ['activity_id' => $cruise->id]);
+    expect(wp5Outcome($recommendation))->expected_value->toBe('90.00')->currency->toBe('EUR')
+        ->and(AiActivity::withoutGlobalScope('hotel')->count())->toBe($entries);
 });

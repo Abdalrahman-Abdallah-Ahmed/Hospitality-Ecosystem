@@ -41,6 +41,11 @@ class BookingResource extends JsonResource
             ),
             'charge_model' => $this->charge_model,
             'expected_value' => $this->expected_value,
+            // How the value came about (spec 046): the price and basis the
+            // booking was made with, unless a person entered the amount.
+            'unit_price' => $this->unit_price,
+            'price_basis' => $this->price_basis,
+            'value_entered' => (bool) $this->value_entered,
             'currency' => $this->currency,
             'origin' => $this->origin,
             'channel' => $this->channel,
@@ -49,6 +54,8 @@ class BookingResource extends JsonResource
             'realised_at' => $this->realised_at,
             'cancelled_at' => $this->cancelled_at,
             'cancellation_reason' => $this->cancellation_reason,
+            // Set when its reservation ended and took the booking with it.
+            'cancellation_cause' => $this->cancellation_cause,
             'evidence_level' => $this->evidence_level,
             'context' => $this->context,
             'guest' => GuestResource::make($this->whenLoaded('guest')),

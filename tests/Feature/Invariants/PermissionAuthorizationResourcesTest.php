@@ -130,6 +130,22 @@ it('lets an employee read a resource only when their role grants it', function (
     'notification settings' => ['/api/settings/hotel/notifications', Permission::NOTIFICATION_SETTINGS_VIEW],
 ]);
 
+it('lets an employee preview what ending a reservation does only with that action\'s permission (spec 046)', function (string $action, Permission $permission) {
+    $hotel = hotelForPermissions();
+    $reservation = reservationFor($hotel);
+    $uri = "/api/reservation/{$reservation->id}/activity-bookings/impact?action={$action}";
+
+    $this->withHeaders(permissionApiHeaders())->actingAs(employeeWithPermissions($hotel, [$permission]), 'sanctum')
+        ->getJson($uri)->assertOk();
+    $this->withHeaders(permissionApiHeaders())->actingAs(employeeWithPermissions($hotel, []), 'sanctum')
+        ->getJson($uri)->assertForbidden();
+})->with([
+    'cancel' => ['cancel', Permission::RESERVATIONS_UPDATE],
+    'no-show' => ['no_show', Permission::RESERVATIONS_NO_SHOW],
+    'check-out' => ['check_out', Permission::STAYS_CHECK_OUT],
+    'delete' => ['delete', Permission::RESERVATIONS_DELETE],
+]);
+
 it('lets an employee change a settings section only when their role grants it (spec 039)', function (string $section, array $values, Permission $view, Permission $update) {
     $hotel = hotelForPermissions();
     $uri = "/api/settings/hotel/{$section}";

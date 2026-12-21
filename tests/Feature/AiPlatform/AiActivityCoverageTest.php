@@ -126,6 +126,7 @@ it('writes one complete data_change row for every Concierge and Recommendation w
     'CreateBookingTool' => ['CreateBookingTool', fn (array $a) => [
         'activity_id' => $a['recommendationRow']->activity_id,
         'scheduled_for' => now($a['hotel']->timezone)->addDay()->toDateString(),
+        'pax' => 1,
     ]],
     'RequestBookingCancellationTool' => ['RequestBookingCancellationTool', function (array $a) {
         $booking = abBook($a['hotel'], $a['recommendationRow']->activity, now($a['hotel']->timezone)->addDays(2)->toDateString(), 1, [

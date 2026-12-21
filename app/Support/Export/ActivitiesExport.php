@@ -36,6 +36,7 @@ class ActivitiesExport extends ModuleExport
             'Category' => fn (Activity $a) => $a->category?->name,
             'Description' => fn (Activity $a) => $a->description,
             'Price' => fn (Activity $a) => $this->amount($a->price),
+            'Price Basis' => fn (Activity $a) => $this->label($a->price_basis),
             'Currency' => fn (Activity $a) => $a->currency,
             'Active' => fn (Activity $a) => $this->yesNo($a->is_active),
             'Available From' => fn (Activity $a) => $a->available_from,

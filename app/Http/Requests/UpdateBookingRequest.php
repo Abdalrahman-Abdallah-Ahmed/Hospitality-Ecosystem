@@ -32,6 +32,8 @@ class UpdateBookingRequest extends FormRequest
             'reservation_id' => ['sometimes', 'nullable', 'uuid', 'exists:reservations,id'],
             'stay_id' => ['sometimes', 'nullable', 'uuid', 'exists:stays,id'],
             'capacity_override' => ['nullable', 'boolean'],
+            // An amount entered by hand; null goes back to the calculated one.
+            'expected_value' => ['sometimes', 'nullable', 'numeric', 'min:0'],
 
             'guest_id' => ['prohibited'],
             'recommendation_id' => ['prohibited'],

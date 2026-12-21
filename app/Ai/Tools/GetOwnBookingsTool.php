@@ -28,7 +28,7 @@ class GetOwnBookingsTool implements ReadsData, Tool
 
     public function description(): Stringable|string
     {
-        return "List the guest's own activity bookings at this hotel — upcoming first, then recent past ones — with activity, date, time, party size, status, reference, price and currency, and whether a cancellation request is waiting for staff. Never returns another guest's bookings.";
+        return "List the guest's own activity bookings at this hotel — upcoming first, then recent past ones — with activity, date, time, party size, status, reference, total price with what it is made of, how it is paid (included means nothing extra to pay), currency, and whether a cancellation request is waiting for staff. Never returns another guest's bookings.";
     }
 
     public function handle(Request $request): Stringable|string
@@ -85,7 +85,11 @@ class GetOwnBookingsTool implements ReadsData, Tool
             'time' => $booking->scheduled_time ? substr((string) $booking->scheduled_time, 0, 5) : null,
             'party_size' => $booking->pax,
             'status' => $booking->status->value,
-            'price' => $booking->expected_value,
+            'total_price' => $booking->expected_value,
+            'unit_price' => $booking->unit_price,
+            'price_basis' => $booking->price_basis?->value,
+            // "included" is part of the package: the guest pays nothing extra.
+            'how_paid' => $booking->charge_model->value,
             'currency' => $booking->currency ?? $this->hotel->currency,
             'cancellation_requested' => (bool) $booking->cancellation_requested,
         ];

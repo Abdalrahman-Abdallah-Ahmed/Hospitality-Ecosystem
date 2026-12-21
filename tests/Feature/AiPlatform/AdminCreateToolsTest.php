@@ -290,3 +290,16 @@ it('sends the model only the guest fields the advisor needs', function () {
         ->not->toContain('201151793758')
         ->not->toContain('identity_hash');
 });
+
+it('sets what an activity price covers (spec 046)', function () {
+    $hotel = toolHotel();
+    $basisOf = fn (string $name) => Activity::withoutGlobalScope('hotel')->where('name', $name)->first()?->price_basis?->value;
+
+    callTool(new CreateActivityTool($hotel), ['name' => 'Kayak', 'price' => 10]);
+    callTool(new CreateActivityTool($hotel), ['name' => 'Yacht', 'price' => 900, 'price_basis' => 'per_booking']);
+
+    expect($basisOf('Kayak'))->toBe('per_person')
+        ->and($basisOf('Yacht'))->toBe('per_booking')
+        ->and(callTool(new CreateActivityTool($hotel), ['name' => 'Raft', 'price' => 9, 'price_basis' => 'per_boat']))->toContain('per_person or per_booking')
+        ->and($basisOf('Raft'))->toBeNull();
+});

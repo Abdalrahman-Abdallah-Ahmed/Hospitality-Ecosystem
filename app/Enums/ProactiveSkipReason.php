@@ -25,6 +25,7 @@ enum ProactiveSkipReason: string
     case RETRY_WINDOW_CLOSED = 'retry_window_closed';
     case NO_CANDIDATE = 'no_candidate';
     case BOOKING_NOT_CONFIRMED = 'booking_not_confirmed';
+    case BOOKING_RESCHEDULED = 'booking_rescheduled';               // moved since; its new time has a reminder of its own (spec 046)
     case RECOMMENDATION_NOT_OFFERABLE = 'recommendation_not_offerable';
     case MISSING_DATA = 'missing_data';
     case EXPIRED = 'expired';                                       // past valid_until

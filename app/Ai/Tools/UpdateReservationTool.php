@@ -7,6 +7,7 @@ use App\Ai\Tools\Admin\ConfirmsBeforeRunning;
 use App\Ai\Tools\Contracts\ActionKind;
 use App\Ai\Tools\Contracts\Performs;
 use App\Ai\Tools\Contracts\WritesData;
+use App\Http\Resources\AffectedBookingsResource;
 use App\Models\Hotel;
 use App\Models\ReservationRoom;
 use App\Models\RoomType;
@@ -104,7 +105,12 @@ class UpdateReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
 
         return $this->done(
             ['reservation_id' => $result->id, 'code' => $result->reservation_id],
-            [...array_diff_key($attributes, ['guests' => true]), ...($rooms !== null ? ['rooms' => $result->roomsForAi()['room_summary']] : [])],
+            [
+                ...array_diff_key($attributes, ['guests' => true]),
+                ...($rooms !== null ? ['rooms' => $result->roomsForAi()['room_summary']] : []),
+                // New dates may leave activity bookings outside the stay.
+                ...($result->activityBookings?->isEmpty() === false ? ['activity_bookings' => AffectedBookingsResource::make($result->activityBookings)->resolve()] : []),
+            ],
         );
     }
 

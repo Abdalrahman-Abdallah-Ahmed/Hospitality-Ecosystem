@@ -246,3 +246,17 @@ it('leaves all three pitching attributes null when not supplied', function () {
         ->assertJsonPath('body.duration_days', null)
         ->assertJsonPath('body.daily_capacity', null);
 });
+
+it('says what an activity price covers (spec 046)', function () {
+    $hotel = avHotel();
+    $admin = adminOfHotel($hotel);
+    $payload = ['hotel_id' => $hotel->id, 'name' => 'Diving', 'price' => 10];
+
+    $id = fdPost($this, $admin, '/api/activity', $payload)->assertCreated()->assertJsonPath('body.price_basis', 'per_person')->json('body.id');
+    fdPost($this, $admin, '/api/activity', [...$payload, 'price_basis' => 'per_booking'])->assertCreated()->assertJsonPath('body.price_basis', 'per_booking');
+    fdPost($this, $admin, '/api/activity', [...$payload, 'price_basis' => 'per_boat'])->assertJsonValidationErrors('price_basis');
+    fdPost($this, $admin, '/api/activity', [...$payload, 'price_basis' => null])->assertJsonValidationErrors('price_basis');
+
+    abPatch($this, $admin, "/api/activity/{$id}", ['price_basis' => 'per_booking'])->assertOk()->assertJsonPath('body.price_basis', 'per_booking');
+    abPatch($this, $admin, "/api/activity/{$id}", ['price_basis' => null])->assertJsonValidationErrors('price_basis');
+});

@@ -103,6 +103,7 @@ it('refuses to edit a booking that is over', function (string $status) {
     $hotel = avHotel();
     $booking = abBook($hotel, abBoat($hotel), '2026-10-09 17:30', 2);
     $service = app(BookingService::class);
+    $this->travelTo('2026-10-09 18:00:00');
 
     match ($status) {
         'cancelled' => $service->cancel($booking, 'changed plans'),

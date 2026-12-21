@@ -15,6 +15,7 @@ enum ActivityUnavailableReason: string
     case CLOSED_WEEKDAY = 'closed_weekday';                   // no opening window that weekday
     case TIME_REQUIRED = 'time_required';                     // it has windows that day, and no time was given
     case OUTSIDE_OPENING_HOURS = 'outside_opening_hours';     // the time is in none of that day's windows
+    case PAST_TIME = 'past_time';                             // the start has passed today, or today's last window has ended
     case PARTY_EXCEEDS_CAPACITY = 'party_exceeds_capacity';   // the party is bigger than a whole day's capacity
     case FULLY_BOOKED = 'fully_booked';                       // not enough places left that day
     case OUTSIDE_RESERVATION = 'outside_reservation';         // the Concierge only: not during the guest's reservation

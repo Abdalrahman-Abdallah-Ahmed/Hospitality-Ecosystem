@@ -297,8 +297,6 @@ class ReservationImportWriter
             'scheduled_date' => $booking['time'] === null ? $booking['date'] : null,
             'pax' => $booking['pax'],
             'charge_model' => ((float) $activity->price) > 0 ? ChargeModel::FOLIO->value : ChargeModel::INCLUDED->value,
-            'expected_value' => $activity->price,
-            'currency' => $activity->currency ?? $hotel->currency,
             'origin' => BookingOrigin::IMPORT->value,
             'channel' => 'import',
             'status' => $status->value,

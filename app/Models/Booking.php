@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Concerns\BelongsToHotel;
+use App\Enums\BookingEndCause;
 use App\Enums\BookingOrigin;
 use App\Enums\BookingStatus;
 use App\Enums\ChargeModel;
 use App\Enums\EvidenceLevel;
 use App\Enums\GuestSignal;
+use App\Enums\PriceBasis;
 use App\Enums\TaskStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
@@ -75,6 +77,12 @@ class Booking extends Model
         'cancelled_at' => 'datetime',
         'pax' => 'integer',
         'expected_value' => 'decimal:2',
+        // How the value came about, and why the system cancelled the booking
+        // (spec 046). Not fillable: only BookingService writes them.
+        'unit_price' => 'decimal:2',
+        'price_basis' => PriceBasis::class,
+        'value_entered' => 'boolean',
+        'cancellation_cause' => BookingEndCause::class,
         'context' => 'array',
     ];
 
@@ -89,6 +97,7 @@ class Booking extends Model
             'expected_value', 'currency', 'origin', 'channel', 'confirmed_at',
             'realised_at', 'cancelled_at', 'cancellation_reason',
             'reservation_id', 'scheduled_date', 'scheduled_time', 'last_date', 'notes',
+            'unit_price', 'price_basis', 'value_entered', 'cancellation_cause',
         ];
     }
 
@@ -110,6 +119,16 @@ class Booking extends Model
             BookingStatus::NO_SHOW => 'no_show',
             BookingStatus::CANCELLED => 'cancelled',
         };
+    }
+
+    /**
+     * Identifies the reminder of the booking at its current time, so a moved
+     * booking gets a new one and the old one is known to be out of date
+     * (spec 046, FR-023).
+     */
+    public function reminderKey(): string
+    {
+        return "booking:{$this->id}:{$this->scheduled_for?->getTimestamp()}";
     }
 
     public function guest(): BelongsTo

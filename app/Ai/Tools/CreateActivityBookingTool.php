@@ -77,6 +77,10 @@ class CreateActivityBookingTool implements Tool, WritesData
             return 'When should it be booked? A date (and a time, for a timed activity) is required.';
         }
 
+        if ($request->integer('pax') < 1) {
+            return $this->notDone('Ask how many people are coming');
+        }
+
         $reservationId = null;
 
         if ($request->filled('reservation_code')) {
@@ -104,7 +108,7 @@ class CreateActivityBookingTool implements Tool, WritesData
             'stay_id' => $reservationId ? null : $this->currentStayId($guest),
             'scheduled_for' => $isDateOnly ? null : $when,
             'scheduled_date' => $isDateOnly ? $when : null,
-            'pax' => max(1, $request->integer('pax') ?: 1),
+            'pax' => $request->integer('pax'),
             'notes' => $request->string('notes')->toString() ?: null,
             'charge_model' => $request->enum('charge_model', ChargeModel::class, ChargeModel::PAY_ON_SITE)->value,
             'channel' => 'desk',
@@ -126,7 +130,7 @@ class CreateActivityBookingTool implements Tool, WritesData
             'guest' => $schema->string()->description("The guest's id or phone number.")->required(),
             'activity' => $schema->string()->description("The activity's id or exact name.")->required(),
             'scheduled_for' => $schema->string()->description('"YYYY-MM-DD HH:MM" in hotel time, or "YYYY-MM-DD" for a day activity.')->required(),
-            'pax' => $schema->integer()->description('How many people. Default 1.'),
+            'pax' => $schema->integer()->description('How many people are coming. Ask the admin if they did not say; never assume.')->required(),
             'reservation_code' => $schema->string()->description('The reservation this booking belongs to, if the admin said.'),
             'charge_model' => $schema->string()->enum(ChargeModel::class)->description('How it is paid. Default pay_on_site.'),
             'notes' => $schema->string(),

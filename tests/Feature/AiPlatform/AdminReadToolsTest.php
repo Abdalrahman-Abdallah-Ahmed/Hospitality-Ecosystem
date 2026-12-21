@@ -247,3 +247,11 @@ it('matches the dashboard endpoint\'s occupancy for each night', function () {
         ->and($night['total'])->toBe($endpoint['total_rooms'])
         ->and($night['occupied'])->toBe(1);
 });
+
+it('gives the admin a booking\'s total with what its price covers (spec 046)', function () {
+    $s = aatSeed();
+
+    expect(aatCall(aatTool($s['admin'], 'GetBookingsTool'))['items'][0])->toMatchArray([
+        'total_price' => '50.00', 'unit_price' => '50.00', 'price_basis' => 'per_person', 'how_paid' => 'pay_on_site',
+    ]);
+});

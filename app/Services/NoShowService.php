@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BookingEndCause;
 use App\Enums\ReservationStatus;
 use App\Enums\StayStatus;
 use App\Exceptions\CheckInOutException;
@@ -11,6 +12,7 @@ use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\Stay;
 use App\Support\Audit\EventLogger;
+use App\Support\Bookings\AffectedBookings;
 use App\Support\Reservations\ReservationLifecycle;
 use App\Support\Reservations\ReservationLock;
 use App\Support\Reservations\RoomAssignmentRules;
@@ -39,12 +41,13 @@ class NoShowService
     public function __construct(
         private readonly StayService $stays,
         private readonly AvailabilityService $availability,
+        private readonly ReservationBookings $bookings,
     ) {}
 
     /**
      * Every room of the reservation never arrived (FR-005).
      *
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>, activity_bookings: AffectedBookings}
      */
     public function markReservation(Reservation $reservation, ?string $reason = null): array
     {
@@ -70,11 +73,11 @@ class NoShowService
 
             $marked = $live->filter(fn (Stay $stay) => $stay->status === StayStatus::EXPECTED);
             $marked->each(fn (Stay $stay) => $this->stays->markNoShow($stay));
-            $this->becomeNoShow($reservation);
+            $bookings = $this->becomeNoShow($reservation);
 
             EventLogger::record($reservation, 'no_show_marked', changes: ['stays' => $marked->modelKeys()], reason: $reason);
 
-            return $this->result($reservation, $live);
+            return $this->result($reservation, $live, bookings: $bookings);
         });
     }
 
@@ -83,7 +86,7 @@ class NoShowService
      * house; that changes only the room. The reservation follows when it was
      * the last live room still waiting (FR-008).
      *
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>, activity_bookings: AffectedBookings}
      */
     public function markStay(Stay $stay, ?string $reason = null): array
     {
@@ -110,13 +113,11 @@ class NoShowService
             // The locked collection holds this very instance, now updated.
             $this->stays->markNoShow($stay);
 
-            if ($stays->filter(fn (Stay $other) => $other->isLive())->every(fn (Stay $other) => $other->status === StayStatus::NO_SHOW)) {
-                $this->becomeNoShow($reservation);
-            }
+            $bookings = ReservationLifecycle::isWholeNoShow($stays) ? $this->becomeNoShow($reservation) : null;
 
             EventLogger::record($reservation, 'no_show_marked', changes: ['stays' => [$stay->id]], reason: $reason);
 
-            return $this->result($reservation, collect([$stay]));
+            return $this->result($reservation, collect([$stay]), bookings: $bookings);
         });
     }
 
@@ -125,7 +126,7 @@ class NoShowService
      * it had, every no-show room back to waiting and in step with the
      * reservation as it is now, availability checked again.
      *
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>, activity_bookings: AffectedBookings}
      */
     public function undoReservation(Reservation $reservation, ?string $reason = null, bool $overbook = false): array
     {
@@ -146,7 +147,7 @@ class NoShowService
 
             EventLogger::record($reservation, 'no_show_undone', changes: ['stays' => $restored->modelKeys()], reason: $reason);
 
-            return $this->result($reservation, $live, $warnings);
+            return $this->result($reservation, $live, $warnings, $this->bookings->takenBy($reservation, BookingEndCause::RESERVATION_NO_SHOW));
         }));
     }
 
@@ -155,7 +156,7 @@ class NoShowService
      * is checked out the room's no-show is final (clarification 2026-10-21),
      * and a cancelled reservation or line has nothing to restore into.
      *
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>, activity_bookings: AffectedBookings}
      */
     public function undoStay(Stay $stay, ?string $reason = null, bool $overbook = false): array
     {
@@ -184,9 +185,12 @@ class NoShowService
             }
 
             $before = $this->availability->footprint($reservation);
+            $bookings = null;
 
+            // Only a whole no-show took the activity bookings with it.
             if ($reservation->status === ReservationStatus::NO_SHOW) {
                 $this->restoreStatus($reservation);
+                $bookings = $this->bookings->takenBy($reservation, BookingEndCause::RESERVATION_NO_SHOW);
             }
 
             $warnings = $this->restoreStays($reservation, collect([$stay]));
@@ -194,7 +198,7 @@ class NoShowService
 
             EventLogger::record($reservation, 'no_show_undone', changes: ['stays' => [$stay->id]], reason: $reason);
 
-            return $this->result($reservation, collect([$stay]), $warnings);
+            return $this->result($reservation, collect([$stay]), $warnings, $bookings);
         }));
     }
 
@@ -231,12 +235,17 @@ class NoShowService
         return $warnings;
     }
 
-    private function becomeNoShow(Reservation $reservation): void
+    /**
+     * The guest is not coming, so neither is anyone to their activities.
+     */
+    private function becomeNoShow(Reservation $reservation): AffectedBookings
     {
         $reservation->forceFill([
             'status_before_no_show' => $reservation->status,
             'status' => ReservationStatus::NO_SHOW,
         ])->save();
+
+        return $this->bookings->end($reservation, BookingEndCause::RESERVATION_NO_SHOW);
     }
 
     private function restoreStatus(Reservation $reservation): void
@@ -295,14 +304,15 @@ class NoShowService
     /**
      * @param  Collection<string|int, Stay>  $stays
      * @param  list<string>  $warnings
-     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>}
+     * @return array{reservation: Reservation, stays: Collection<int, Stay>, warnings: list<string>, activity_bookings: AffectedBookings}
      */
-    private function result(Reservation $reservation, Collection $stays, array $warnings = []): array
+    private function result(Reservation $reservation, Collection $stays, array $warnings = [], ?AffectedBookings $bookings = null): array
     {
         return [
             'reservation' => $reservation->fresh(),
             'stays' => $stays->map(fn (Stay $stay) => $stay->fresh())->values(),
             'warnings' => $warnings,
+            'activity_bookings' => $bookings ?? new AffectedBookings,
         ];
     }
 }

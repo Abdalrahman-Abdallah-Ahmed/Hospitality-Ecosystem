@@ -136,6 +136,9 @@ the commitment and gives them their reference code. It sets
 - goes through the same availability check as the desk (below). When a date
   is refused, it tells the guest why and offers up to 3 nearby dates that fit
   the party during their stay;
+- (2026-12-21) refuses an `activity_id` that is not in the catalogue, a catalogue
+  activity booked by name only, a start time that has passed, and a booking
+  without a stated number of people, which it has to ask for;
 - never books past capacity, and returns the existing booking when the same
   request is retried within 10 minutes.
 
@@ -161,6 +164,7 @@ reported:
 | `closed_weekday` | `operating_hours` is set and has no window that weekday. |
 | `time_required` | The weekday has windows and no time was given. |
 | `outside_opening_hours` | The start time is in none of that day's windows (a start at a window's end is outside it). |
+| `past_time` | The start time has passed today, in hotel time, or today's last window has ended (*added 2026-12-21*). Staff may still enter a start that has just passed while its window is open; the concierge may not. Never overridable. |
 | `party_exceeds_capacity` | The party is larger than `daily_capacity`. |
 | `fully_booked` | Not enough places are left that day. |
 
@@ -218,6 +222,45 @@ Times are the **hotel's local time**.
 The booking returns `scheduled_date`, `scheduled_time` (`HH:MM`) and
 `last_date` (the last day a multi-day activity covers) in hotel-local terms.
 `scheduled_for` is the real instant, in UTC.
+
+## The value of a booking
+
+*Added 2026-12-21 (spec 046).* `expected_value` is what the booking is worth at
+full price. It is not a payment, and an `included` booking has a value too.
+
+| Field | Meaning |
+| --- | --- |
+| `unit_price`, `price_basis` | the activity's price and what it covers (`per_person` or `per_booking`) **when the booking was made**. Changing the activity later does not change them. `null` for a booking outside the catalogue. |
+| `expected_value` | `unit_price` × `pax` for `per_person`, `unit_price` for `per_booking` |
+| `value_entered` | `true` when a person entered `expected_value` instead |
+
+- A new party size recalculates it, unless the amount was entered.
+- A new activity brings its own price, basis and currency, and drops an entered
+  amount unless the same edit sends one.
+- Moving a booking out of the catalogue keeps the amount, as an entered one.
+- The outcome of the recommendation a booking is credited to follows its value.
+
+## When the reservation ends
+
+*Added 2026-12-21 (spec 046).* A booking linked to a reservation, directly or
+through a stay, is cancelled with it:
+
+| The reservation | Cancels its pending and confirmed bookings |
+| --- | --- |
+| is cancelled, marked a no-show as a whole, or deleted | whose last day is today or later, or that have no date |
+| checks out its last room before the planned departure | that start after today |
+
+- `prepaid` bookings are **kept**, with their places, for staff to decide.
+- `cancellation_cause` says which it was: `reservation_cancelled`,
+  `reservation_no_show`, `early_check_out` or `reservation_deleted`. It is
+  `null` when a person cancelled the booking.
+- Undoing the no-show or reactivating the reservation does **not** bring the
+  bookings back, since their places may be sold. The answer lists them.
+- Bookings with no link are not touched.
+
+The answer to each of these changes carries the bookings in
+`activity_bookings`, and they can be previewed. See
+[reservations-api-documentation.md](reservations-api-documentation.md#activity-bookings-of-a-reservation-2026-12-21).
 
 ## The API
 
@@ -349,11 +392,13 @@ Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the se
 | `charge_model` | **required** — `included`, `pay_on_site`, `folio`, `prepaid`. |
 | `recommendation_id` | optional. When present the booking is credited to that recommendation immediately, as a directly observed (L1) conversion. |
 | `origin` | optional — `staff` (default) or `guest_request`. **`recommendation` is not accepted**: it is derived from `recommendation_id`, so a booking can never claim a credit the link does not support. |
-| `reservation_id`, `stay_id` | optional, must belong to your hotel. A stay given without a reservation brings its reservation; a stay of a different reservation is a `422`. |
+| `reservation_id`, `stay_id` | optional, must belong to your hotel. A stay given without a reservation brings its reservation; a stay of a different reservation is a `422`. The guest must be part of the reservation (primary guest, named companion, or the guest of one of its rooms), and it must not be cancelled or a no-show (*2026-12-21*). Leave both out and the booking has no link: none is guessed. |
 | `pax` | optional, at least 1 (default 1). |
 | `notes` | optional, up to 2000 characters. |
 | `capacity_override` | optional; see [Availability at booking time](#availability-at-booking-time). |
-| `expected_value`, `currency`, `channel` | optional. `expected_value`/`currency` default to the activity's price. |
+| `expected_value` | optional. Send it only for an amount entered by hand; left out, it is [calculated](#the-value-of-a-booking). |
+| `currency` | optional, only for an amount entered by hand or a booking with no activity. A calculated value is always in the activity's currency. |
+| `channel` | optional. |
 
 `201` with the booking, including its `reference` — give that code to the guest.
 `422` with `unavailable` when the activity cannot take it.
@@ -370,6 +415,7 @@ Corrects a **pending or confirmed** booking. Send only what changes:
 | `notes` | up to 2000 characters; never checked. |
 | `item_name` | only for a booking with no activity. |
 | `reservation_id`, `stay_id` | as on create. |
+| `expected_value` | an amount entered by hand, or `null` to go back to the calculated one (*added 2026-12-21*). |
 | `capacity_override` | as on create. |
 
 `guest_id`, `recommendation_id`, `origin`, `reference`, `status`,
@@ -397,7 +443,7 @@ status endpoint.
 | --- | --- |
 | `status` | **required** — `confirmed`, `realised`, `no_show`, `cancelled`. `pending` is not accepted: a booking starts there and only moves forward. |
 | `reason` | **required when `cancelled`.** |
-| `realised_at` | optional; defaults to now. |
+| `realised_at` | optional; defaults to now. Without an offset it is **hotel time** (*changed 2026-12-21; it was read as UTC*). In the future, or on a day before the booking's, it is a `422`. |
 
 **This is the route the conversion report depends on.** Nothing else in the
 system can observe attendance — not the agent, not the ledger (an included
@@ -409,6 +455,11 @@ a message such as `A realised booking cannot be marked confirmed.` — a cancell
 booking cannot be reopened, and a realised one cannot be marked anything else.
 Letting a stale process rewrite what happened is worse than making someone
 create a new booking.
+
+Since 2026-12-21, `realised` and `no_show` are refused (`422`) before the
+booking's date in hotel time. A booking with no date has no such check. The
+move is decided on the booking as it is saved now, so two people acting at once
+can never bring a cancelled booking back.
 
 Cancelling a booking also closes any open cancellation request for it as
 approved.

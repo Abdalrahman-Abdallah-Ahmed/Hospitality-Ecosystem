@@ -19,6 +19,7 @@ use App\Http\Requests\ReservationExportRequest;
 use App\Http\Requests\ReservationIndexRequest;
 use App\Http\Requests\StoreReservationRequest;
 use App\Http\Requests\UpdateReservationRequest;
+use App\Http\Resources\AffectedBookingsResource;
 use App\Http\Resources\ReservationImportResource;
 use App\Http\Resources\ReservationResource;
 use App\Jobs\PrepareReservationImportJob;
@@ -231,7 +232,7 @@ class ReservationController extends Controller
 
             match ($lifecycle) {
                 ReservationStatus::CHECKED_IN => $this->lifecycle->checkInReservation($reservation),
-                ReservationStatus::CHECKED_OUT => $this->lifecycle->checkOutReservation($reservation),
+                ReservationStatus::CHECKED_OUT => $reservation->noteActivityBookings($this->lifecycle->checkOutReservation($reservation)['activity_bookings']),
                 default => null,
             };
         });
@@ -367,9 +368,11 @@ class ReservationController extends Controller
     public function destroy(Reservation $reservation)
     {
         $this->authorize('delete', $reservation);
-        ReservationCreator::delete($reservation);
+        $bookings = ReservationCreator::delete($reservation);
 
-        return apiResponse('Reservation deleted successfully.', 200);
+        return apiResponse('Reservation deleted successfully.', 200, [
+            'activity_bookings' => AffectedBookingsResource::make($bookings),
+        ]);
     }
 
     /**

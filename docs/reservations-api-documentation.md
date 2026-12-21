@@ -219,7 +219,7 @@ Rules:
 - A room can't be restored on a cancelled reservation, or when its own line was cancelled
   (`422` on `stays`).
 
-Response (`200`): `{ "reservation": ReservationResource, "stays": [stay objects], "warnings": [] }`,
+Response (`200`): `{ "reservation": ReservationResource, "stays": [stay objects], "warnings": [], "activity_bookings": {…} }`,
 with message "Marked as a no-show." or "No-show undone."
 
 **While a reservation is `no_show`** only `guests` and `special_requests` can change on
@@ -261,6 +261,54 @@ in `message`. **A later release will reject it: move to the check-in/out endpoin
 - A room move re-syncs **both** rooms: the old one is freed if nobody else is checked into it. Since 2026-10-30 a guest in the house is moved only with `POST /api/stays/{id}/move-room` (see [Room assignment](#8-room-assignment-2026-10-30)).
 - Lines with no room have nothing to sync.
 - Edits to a reservation's dates, party size, value, currency or source, and a line's room, are carried through to the lines' stays. Check-in and check-out times are never changed by an edit.
+
+### Activity bookings of a reservation (2026-12-21)
+
+Ending a reservation cancels the activity bookings its guest will not use, and
+keeps the prepaid ones for staff to decide (rules:
+[booking-entity-documentation.md](booking-entity-documentation.md#when-the-reservation-ends)).
+The answer to the change says which, in `body.activity_bookings`:
+
+```json
+"activity_bookings": {
+  "cancelled": [
+    {
+      "id": "uuid", "reference": "DCB-4K2P", "item_name": "Snorkeling trip",
+      "scheduled_date": "2027-01-12", "scheduled_time": "10:00",
+      "pax": 3, "status": "cancelled", "charge_model": "folio"
+    }
+  ],
+  "kept_prepaid": [],
+  "needs_attention": []
+}
+```
+
+| Change | Lists filled |
+|--------|--------------|
+| Update a reservation; present only when its status or dates changed | cancelling: `cancelled`, `kept_prepaid`. Reactivating: `needs_attention`, the bookings the cancellation took. New dates: `needs_attention`, live bookings outside them |
+| No-show, whole or the last room | `cancelled`, `kept_prepaid` |
+| Undo a no-show | `needs_attention`: the bookings it took. They stay cancelled |
+| Check-out of the last room before the planned departure | `cancelled`, `kept_prepaid` |
+| `DELETE /api/reservation/{id}` | `cancelled`, `kept_prepaid` |
+
+Nothing extra is needed to make the change, and no booking permission to see
+the lists.
+
+#### Preview — `GET /api/reservation/{id}/activity-bookings/impact`
+
+The same lists before anyone acts; it changes nothing.
+
+| Query | Rule |
+|-------|------|
+| `action` | **required**: `cancel`, `no_show`, `check_out` or `delete` |
+| `stay_ids[]` | optional, only with `no_show` or `check_out`: some rooms of this reservation. The lists are empty when acting on those rooms together would not end the reservation |
+
+`cancelled` holds what would be cancelled, still with its current `status`.
+
+It needs the permission of the action itself: `reservations.update`,
+`reservations.no_show`, `stays.check_out` or `reservations.delete`. `403`
+without it, `404` for another hotel's reservation, `422` for an unknown
+`action` or a room of another reservation.
 
 ## 1. List Reservations
 
@@ -732,9 +780,14 @@ HTTP `200 OK`:
 {
   "message": "Reservation deleted successfully.",
   "code": 200,
-  "body": null
+  "body": {
+    "activity_bookings": { "cancelled": [], "kept_prepaid": [], "needs_attention": [] }
+  }
 }
 ```
+
+`body` was `null` before 2026-12-21. See
+[Activity bookings of a reservation](#activity-bookings-of-a-reservation-2026-12-21).
 
 ### Error: Not Found / Wrong Hotel
 

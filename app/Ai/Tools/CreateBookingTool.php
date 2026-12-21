@@ -11,6 +11,7 @@ use App\Enums\BookingStatus;
 use App\Enums\ChargeModel;
 use App\Enums\StayStatus;
 use App\Exceptions\ActivityUnavailableException;
+use App\Exceptions\DomainRuleException;
 use App\Models\Activity;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -21,6 +22,7 @@ use App\Services\ActivityAvailabilityService;
 use App\Services\BookingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -64,10 +66,28 @@ class CreateBookingTool implements Tool, WritesData
         }
 
         $activity = $this->resolveActivity($request);
+
+        // An id that finds nothing is a mistake, not a booking outside the
+        // catalogue: treating it as one would skip every availability check
+        // (spec 046, FR-001).
+        if (! $activity && $request->filled('activity_id')) {
+            return 'That activity id is not in this hotel\'s catalogue. No booking was made. Look it up again with the activities tool.';
+        }
+
         $itemName = trim($request->string('item_name')->toString()) ?: $activity?->name;
 
         if (! $itemName) {
             return 'Provide either an activity_id from the activities tool or an item_name describing what the guest is booking.';
+        }
+
+        if (! $activity && ($listed = $this->catalogueActivityNamed($itemName))) {
+            return "{$listed->name} is in this hotel's catalogue. No booking was made. Book it with activity_id {$listed->id}, after checking the date with the activities tool.";
+        }
+
+        $pax = $request->integer('pax');
+
+        if ($pax < 1) {
+            return 'No booking was made. Ask the guest how many people are coming, then try again with pax.';
         }
 
         $scheduledFor = trim($request->string('scheduled_for')->toString());
@@ -81,7 +101,6 @@ class CreateBookingTool implements Tool, WritesData
         }
 
         $recommendation = $this->resolveRecommendation($request);
-        $pax = $request->integer('pax', 1) ?: 1;
 
         try {
             $booking = app(BookingService::class)->create([
@@ -97,8 +116,6 @@ class CreateBookingTool implements Tool, WritesData
                 'scheduled_for' => $scheduledFor !== '' ? $scheduledFor : null,
                 'pax' => $pax,
                 'charge_model' => $request->enum('charge_model', ChargeModel::class, ChargeModel::PAY_ON_SITE)->value,
-                'expected_value' => $activity?->price,
-                'currency' => $activity?->currency ?? $this->hotel->currency,
                 // A guest asking unprompted is a different signal from one acting
                 // on an offer we made — that distinction is what tells you whether
                 // the agent creates demand or merely records it.
@@ -107,7 +124,7 @@ class CreateBookingTool implements Tool, WritesData
             ]);
         } catch (ActivityUnavailableException $e) {
             return $e->getMessage().' No booking was made. '.$this->alternatives($activity, $e, $pax);
-        } catch (ValidationException $e) {
+        } catch (ValidationException|DomainRuleException $e) {
             return $e->getMessage().' No booking was made.';
         }
 
@@ -126,8 +143,8 @@ class CreateBookingTool implements Tool, WritesData
             'scheduled_for' => $schema->string()
                 ->description('When the guest is expected, in the hotel\'s local time with no offset: "YYYY-MM-DD HH:MM", or "YYYY-MM-DD" for an activity with no opening hours. Required for an activity from the catalogue. It must fall on or before the guest\'s departure date.'),
             'pax' => $schema->integer()
-                ->description('How many people the booking is for.')
-                ->default(1),
+                ->description('How many people are coming, as the guest said. Ask if they did not say; never assume.')
+                ->required(),
             'charge_model' => $schema->string()
                 ->enum(ChargeModel::class)
                 ->description("How it is paid for: 'included' if it is part of the guest's package and costs nothing extra, 'pay_on_site' if they pay at the outlet, 'folio' if it goes on their room bill, 'prepaid' if already paid. Use the knowledge base or activity details rather than guessing.")
@@ -177,9 +194,12 @@ class CreateBookingTool implements Tool, WritesData
 
         $dates = $availability->nearestOpenDates($activity, $e->unavailable['date'], $pax, 3, $today, $until);
 
-        return $dates === []
-            ? 'No other dates are available during the guest\'s stay.'
-            : 'Nearest available dates: '.implode(', ', $dates).'. Check the time windows with the activities tool before offering one.';
+        if ($dates !== []) {
+            return 'Nearest available dates: '.implode(', ', $dates).'. Check the time windows with the activities tool before offering one.';
+        }
+
+        return 'No other dates are available during the guest\'s stay'
+            .($e->reason === ActivityUnavailableReason::PAST_TIME ? '; a later time today may be.' : '.');
     }
 
     /**
@@ -200,12 +220,20 @@ class CreateBookingTool implements Tool, WritesData
      */
     private function resolveActivity(Request $request): ?Activity
     {
-        if (! $request->filled('activity_id')) {
-            return null;
-        }
+        $id = $request->string('activity_id')->toString();
 
+        return Str::isUuid($id) ? Activity::where('hotel_id', $this->hotel->id)->find($id) : null;
+    }
+
+    /**
+     * A catalogue activity booked by name only would skip its hours and
+     * capacity. Only the whole name counts, whatever its case and spacing.
+     */
+    private function catalogueActivityNamed(string $name): ?Activity
+    {
         return Activity::where('hotel_id', $this->hotel->id)
-            ->find($request->string('activity_id')->toString());
+            ->whereRaw("lower(regexp_replace(trim(name), '\\s+', ' ', 'g')) = ?", [mb_strtolower(Str::squish($name))])
+            ->first();
     }
 
     private function resolveRecommendation(Request $request): ?Recommendation

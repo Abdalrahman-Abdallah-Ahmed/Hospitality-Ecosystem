@@ -12,7 +12,6 @@ use App\Enums\BookingStatus;
 use App\Models\Hotel;
 use App\Services\BookingService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Laravel\Ai\Contracts\Tool;
@@ -87,7 +86,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
 
             return match (BookingStatus::from($data['status'])) {
                 BookingStatus::CONFIRMED => $service->confirm($booking),
-                BookingStatus::REALISED => $service->realise($booking, $data['realised_at'] ? Carbon::parse($data['realised_at']) : null),
+                BookingStatus::REALISED => $service->realise($booking, $data['realised_at']),
                 BookingStatus::NO_SHOW => $service->markNoShow($booking),
                 BookingStatus::CANCELLED => $service->cancel($booking, $data['reason']),
                 default => $booking,
@@ -107,7 +106,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
             'booking' => $schema->string()->description("The booking's id or reference.")->required(),
             'status' => $schema->string()->enum(self::STATUSES)->required(),
             'reason' => $schema->string()->description('Required to cancel: why.'),
-            'realised_at' => $schema->string()->description('When the guest attended, if not now (ISO 8601).'),
+            'realised_at' => $schema->string()->description('When the guest attended, if not now, in hotel time. Never in the future.'),
             ...$this->deleteRequestSchema($schema, 'booking (only with status cancelled)'),
         ];
     }

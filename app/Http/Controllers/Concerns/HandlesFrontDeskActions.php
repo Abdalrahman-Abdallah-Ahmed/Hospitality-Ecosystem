@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Http\Resources\AffectedBookingsResource;
 use App\Http\Resources\ReservationResource;
 use App\Http\Resources\StayResource;
 use App\Http\Resources\TaskResource;
 use App\Models\Reservation;
 use App\Models\Stay;
+use App\Support\Bookings\AffectedBookings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -47,7 +49,7 @@ trait HandlesFrontDeskActions
     }
 
     /**
-     * @param  array{reservation: Reservation, stays: iterable<Stay>, cleaning_tasks: iterable}  $result
+     * @param  array{reservation: Reservation, stays: iterable<Stay>, cleaning_tasks: iterable, activity_bookings: AffectedBookings}  $result
      */
     private function checkedOut(array $result): JsonResponse
     {
@@ -55,6 +57,7 @@ trait HandlesFrontDeskActions
             'reservation' => ReservationResource::make($result['reservation']),
             'stays' => StayResource::collection($result['stays']),
             'cleaning_tasks' => TaskResource::collection($result['cleaning_tasks']),
+            'activity_bookings' => AffectedBookingsResource::make($result['activity_bookings']),
         ]);
     }
 
@@ -62,7 +65,7 @@ trait HandlesFrontDeskActions
      * `warnings`: an undo whose room was given away meanwhile — the room was
      * taken off the line; staff assign another.
      *
-     * @param  array{reservation: Reservation, stays: iterable<Stay>, warnings: list<string>}  $result
+     * @param  array{reservation: Reservation, stays: iterable<Stay>, warnings: list<string>, activity_bookings: AffectedBookings}  $result
      */
     private function noShowResult(string $message, array $result): JsonResponse
     {
@@ -70,6 +73,7 @@ trait HandlesFrontDeskActions
             'reservation' => ReservationResource::make($result['reservation']),
             'stays' => StayResource::collection($result['stays']),
             'warnings' => $result['warnings'],
+            'activity_bookings' => AffectedBookingsResource::make($result['activity_bookings']),
         ]);
     }
 }

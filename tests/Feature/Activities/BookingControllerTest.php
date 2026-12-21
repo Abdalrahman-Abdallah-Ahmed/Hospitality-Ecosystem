@@ -48,8 +48,8 @@ it('lets staff take a booking at the desk', function () {
 
     expect($booking->pax)->toBe(2)
         ->and($booking->created_by_user_id)->toBe($admin->id)
-        // Priced from the catalogue rather than trusted from the request.
-        ->and((float) $booking->expected_value)->toBe(60.0);
+        // Priced from the catalogue, 60 a person, rather than trusted from the request.
+        ->and((float) $booking->expected_value)->toBe(120.0);
 });
 
 it('lets an employee take a booking and move it through its lifecycle', function () {
@@ -465,4 +465,23 @@ it('answers ids that are not ids with a validation error', function () {
     bookingApi($admin, 'GET', '/api/booking?reservation_id=abc')->assertStatus(422)->assertJsonValidationErrors('reservation_id');
     abDeskBooking($hotel, abCruise($hotel), ['scheduled_for' => '2026-10-09 17:30', 'reservation_id' => 'RES-1'])
         ->assertStatus(422)->assertJsonValidationErrors('reservation_id');
+});
+
+it('takes a late walk-up while the activity is open, and refuses it after (spec 046, B4)', function () {
+    $hotel = avHotel();
+    $cruise = abCruise($hotel);
+
+    $this->travelTo('2026-10-09 17:35:00');
+    $id = abDeskBooking($hotel, $cruise, ['scheduled_for' => '2026-10-09 17:30'])->assertCreated()->json('body.id');
+
+    $this->travelTo('2026-10-09 19:30:00');
+    abDeskBooking($hotel, $cruise, ['scheduled_for' => '2026-10-09 17:30', 'capacity_override' => true])
+        ->assertStatus(422)
+        ->assertJsonPath('unavailable.reason', 'past_time')
+        ->assertJsonPath('unavailable.overridable', false);
+
+    abPatch($this, adminOfHotel($hotel), "/api/booking/{$id}", ['pax' => 2])->assertOk();
+    // A form that sends the time back unchanged is not moving the booking.
+    abPatch($this, adminOfHotel($hotel), "/api/booking/{$id}", ['scheduled_for' => '2026-10-09 17:30', 'pax' => 3])->assertOk();
+    abPatch($this, adminOfHotel($hotel), "/api/booking/{$id}", ['scheduled_for' => '2026-10-09 17:45'])->assertStatus(422);
 });

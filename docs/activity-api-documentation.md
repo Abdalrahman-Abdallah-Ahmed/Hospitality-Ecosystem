@@ -83,6 +83,7 @@ Every endpoint that returns an activity (`index`, `store`, `show`, `update`) eag
   "name": "Airport Pickup",
   "description": "Private airport transfer for guests.",
   "price": "35.50",
+  "price_basis": "per_person",
   "currency": "USD",
   "is_active": true,
   "available_from": "2026-10-01",
@@ -117,6 +118,7 @@ Every endpoint that returns an activity (`index`, `store`, `show`, `update`) eag
 Field notes for the UI:
 
 - `id`, `hotel_id`, and `category_id` are UUID strings, not integers.
+- `price_basis` says what `price` covers: `per_person` (multiplied by the party) or `per_booking` (one price for the whole party). *Added 2026-12-21*; activities made before are `per_person`. Show it next to every price.
 - `price` is cast as `decimal:2` — it comes back as a **string** (e.g. `"35.50"`), not a JSON number. Parse it before doing math on it.
 - `currency` is a free-text 3-character string, not a restricted enum server-side — the frontend should constrain it to real currency codes.
 - **Activities use `SoftDeletes`** — `DELETE` sets `deleted_at`, it does not remove the row (unlike rooms, which hard-delete). A deleted activity simply stops showing up in `index`/`show`. `deleted_at` is not part of the response body (`ActivityResource` doesn't output it).
@@ -198,7 +200,7 @@ All optional, same generic behavior as every other list endpoint in this API:
 | `page` | integer | `page=2` | Page number, 1-indexed. |
 | `per_page` | integer, 1–100 | `per_page=25` | Page size. Defaults to 15. |
 
-`filter`/`sort` are validated against the activities table's real columns: `id`, `hotel_id`, `category_id`, `name`, `description`, `price`, `currency`, `is_active`, `available_from`, `available_until`, `operating_hours`, `unavailable_periods`, `audience`, `duration_days`, `daily_capacity`, `created_at`, `updated_at`, `deleted_at`. An unknown key in either returns a `422`. Only filter or sort on the two date columns (e.g. `sort=available_from`). `operating_hours` and `unavailable_periods` are JSON and can't be matched usefully.
+`filter`/`sort` are validated against the activities table's real columns: `id`, `hotel_id`, `category_id`, `name`, `description`, `price`, `price_basis`, `currency`, `is_active`, `available_from`, `available_until`, `operating_hours`, `unavailable_periods`, `audience`, `duration_days`, `daily_capacity`, `created_at`, `updated_at`, `deleted_at`. An unknown key in either returns a `422`. Only filter or sort on the two date columns (e.g. `sort=available_from`). `operating_hours` and `unavailable_periods` are JSON and can't be matched usefully.
 
 ### Example Request
 
@@ -281,7 +283,7 @@ The file itself, not the JSON envelope, named `<module>-<hotel>-<YYYYMMDD-HHMM>.
 
 No matching records gives a header row only (CSV/Excel) or no `INSERT`s (SQL).
 
-Columns (CSV and Excel), in order: Name, Category, Description, Price, Currency, Active (Yes/No), Available From, Available Until, Audience, Duration (Days), Daily Capacity, Created At.
+Columns (CSV and Excel), in order: Name, Category, Description, Price, Price Basis (*added 2026-12-21*), Currency, Active (Yes/No), Available From, Available Until, Audience, Duration (Days), Daily Capacity, Created At.
 
 ### Errors
 
@@ -344,6 +346,7 @@ Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the se
 | `name` | required, string, max 255. No uniqueness constraint. |
 | `description` | optional, string. |
 | `price` | optional, numeric. Defaults to `0` at the database level if omitted. |
+| `price_basis` | optional, `per_person` (default) or `per_booking`; never `null`. Changing it does not change bookings already taken. |
 | `currency` | optional, string, max 3. Defaults to `USD` if omitted. |
 | `is_active` | optional, boolean. Defaults to `true` if omitted. |
 | `available_from`, `available_until` | optional, `Y-m-d` date or `null`. `available_until` must be on or after `available_from`. |
@@ -537,7 +540,7 @@ Past dates are allowed, for showing history; each day says whether it is past.
 | Field | Meaning |
 | --- | --- |
 | `open` | The activity runs that day by its own rules (active, in season, no closure, open that weekday). It does not consider places or whether the day is past. |
-| `reason` | Why a day is closed (`inactive`, `out_of_season`, `closure_period`, `closed_weekday`), or `fully_booked` for an open day with no places left. |
+| `reason` | Why a day is closed (`inactive`, `out_of_season`, `closure_period`, `closed_weekday`), `fully_booked` for an open day with no places left, or `past_time` for today once its last window has ended (*added 2026-12-21*; `past` is then `true`). |
 | `closure_reason` | The closure period's reason, when there is one. |
 | `windows` | That weekday's slots. Empty when the activity has no hours (open all day) or is closed that weekday. |
 | `booked` | People held on that date by pending, confirmed and realised bookings. |

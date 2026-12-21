@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Tools\Admin\AdminToolset;
+use App\Ai\Tools\CancelReservationTool;
 use App\Enums\Permission;
 use App\Enums\ReservationStatus;
 use App\Enums\UserRole;
@@ -17,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Ai\Tools\Request;
 
 /*
  * SPEC-055 User Stories 2, 3 and 6 (writes): the Admin AI changes records
@@ -272,7 +274,7 @@ it('books an activity, refuses a second identical booking, and never books past 
 
     aatExpectDone(aatCall($tool, ['guest' => $s['guest']->id, 'activity' => $s['activity']->name, 'scheduled_for' => $date, 'pax' => 1]));
 
-    $again = aatCall($tool, ['guest' => $s['guest']->id, 'activity' => $s['activity']->name, 'scheduled_for' => $date]);
+    $again = aatCall($tool, ['guest' => $s['guest']->id, 'activity' => $s['activity']->name, 'scheduled_for' => $date, 'pax' => 1]);
     expect($again['ok'])->toBeFalse()->and($again['message'])->toContain('Already exists');
 
     $other = aatGuest($s['hotel']);
@@ -327,4 +329,79 @@ it('cannot change a global article, and has no tool for policies, documents or g
     $names = collect(AdminToolset::for($s['admin']))->map->name();
 
     expect($names->filter(fn (string $name) => preg_match('/Polic|Document|Global/', $name))->all())->toBe([]);
+});
+
+it('asks how many people an activity booking is for (spec 046, B10)', function () {
+    $s = aatSeed();
+    $guest = aatGuest($s['hotel']);
+
+    expect(aatCall(aatTool($s['admin'], 'CreateActivityBookingTool'), [
+        'guest' => $guest->id, 'activity' => $s['activity']->name, 'scheduled_for' => now()->addDays(4)->toDateString(),
+    ]))->toBeString()->toContain('how many people')
+        ->and(Booking::withoutGlobalScope('hotel')->where('guest_id', $guest->id)->count())->toBe(0);
+});
+
+it('takes a late start the way the desk does', function () {
+    $s = aatSeed();
+    $this->travelTo(now()->startOfDay()->addHours(10)->addMinutes(5));
+    $hours = collect(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
+        ->mapWithKeys(fn (string $day) => [$day => [['start' => '10:00', 'end' => '12:00']]])->all();
+    $s['activity']->update(['operating_hours' => $hours]);
+
+    aatExpectDone(aatCall(aatTool($s['admin'], 'CreateActivityBookingTool'), [
+        'guest' => aatGuest($s['hotel'])->id, 'activity' => $s['activity']->name,
+        'scheduled_for' => now()->format('Y-m-d').' 10:00', 'pax' => 2,
+    ]));
+});
+
+it('refuses another guest\'s reservation, and keeps linking a guest in the house (spec 046, B8)', function () {
+    $s = aatSeed();
+    $stranger = aatGuest($s['hotel']);
+    $tool = aatTool($s['admin'], 'CreateActivityBookingTool');
+    $args = ['activity' => $s['activity']->name, 'scheduled_for' => now()->addDays(4)->toDateString(), 'pax' => 1];
+
+    expect(aatCall($tool, ['guest' => $stranger->id, 'reservation_code' => $s['code'], ...$args]))->toStartWith('Not done:')
+        ->and(Booking::withoutGlobalScope('hotel')->where('guest_id', $stranger->id)->count())->toBe(0);
+
+    $stay = fdStays($s['reservation'])[0];
+    $stay->forceFill(['status' => 'in_house', 'guest_id' => $s['guest']->id])->save();
+    $done = aatExpectDone(aatCall($tool, ['guest' => $s['guest']->id, ...$args]));
+
+    expect(Booking::withoutGlobalScope('hotel')->find($done['ids']['booking_id']))
+        ->stay_id->toBe($stay->id)
+        ->reservation_id->toBe($s['reservation']->id);
+});
+
+it('names the activity bookings a cancellation ends, before and after (spec 046, B2)', function () {
+    $s = aatSeed();
+    $s['booking']->forceFill(['reservation_id' => $s['reservation']->id])->save();
+    $prepaid = abBook($s['hotel'], $s['activity'], now()->addDays(3)->toDateString(), 1, [
+        'guest_id' => $s['guest']->id, 'reservation_id' => $s['reservation']->id, 'charge_model' => 'prepaid',
+    ]);
+    $tool = new CancelReservationTool($s['hotel']);
+    $request = new Request(['code' => $s['code']]);
+
+    expect($tool->confirmationSummary($request, 'en'))
+        ->toContain('will be cancelled', $s['booking']->reference, 'prepaid', $prepaid->reference)
+        ->and($tool->confirmationSummary($request, 'ar'))
+        ->toContain('سيتم إلغاء', $s['booking']->reference, 'مدفوعة مسبقًا', $prepaid->reference);
+
+    $done = json_decode((string) $tool->handle($request), true);
+
+    expect($done['changed']['activity_bookings'])
+        ->toHaveKey('cancelled.0.reference', $s['booking']->reference)
+        ->toHaveKey('kept_prepaid.0.reference', $prepaid->reference);
+});
+
+it('lists bookings left outside new reservation dates', function () {
+    $s = aatSeed();
+    $s['booking']->forceFill(['reservation_id' => $s['reservation']->id])->save();
+
+    $done = aatExpectDone(aatCall(aatTool($s['admin'], 'UpdateReservationTool'), [
+        'code' => $s['code'],
+        'departure_date' => $s['reservation']->arrival_date->copy()->addDay()->toDateString(),
+    ]));
+
+    expect($done['changed']['activity_bookings']['needs_attention'][0]['reference'])->toBe($s['booking']->reference)
+        ->and($s['booking']->fresh()->status->value)->toBe('pending');
 });

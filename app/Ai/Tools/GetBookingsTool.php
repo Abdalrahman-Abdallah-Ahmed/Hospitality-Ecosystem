@@ -26,7 +26,7 @@ class GetBookingsTool implements ReadsData, Tool
 
     public function description(): Stringable|string
     {
-        return 'List this hotel\'s activity bookings: reference, activity, guest, date and time, party size, status, '
+        return 'List this hotel\'s activity bookings: reference, activity, guest, date and time, party size, total and unit price, how it is paid, status, '
             .'and whether the guest has asked to cancel. Filter by guest (name or phone), activity name, date range '
             .'(YYYY-MM-DD), status, or only those with a pending cancellation request. Returns at most 50 with the total.';
     }
@@ -62,6 +62,11 @@ class GetBookingsTool implements ReadsData, Tool
             'guest' => $booking->guest ? trim($booking->guest->first_name.' '.$booking->guest->last_name) : null,
             'scheduled_for' => $booking->scheduled_for?->copy()->setTimezone($this->hotel->timezone ?: config('app.timezone'))->format('Y-m-d H:i') ?? $booking->scheduled_date?->toDateString(),
             'pax' => $booking->pax,
+            'total_price' => $booking->expected_value,
+            'unit_price' => $booking->unit_price,
+            'price_basis' => $booking->price_basis?->value,
+            'how_paid' => $booking->charge_model->value,
+            'currency' => $booking->currency,
             'status' => $booking->status->value,
             'cancellation_requested' => (bool) $booking->cancellation_requested,
         ]);

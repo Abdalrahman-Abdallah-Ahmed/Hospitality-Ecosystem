@@ -4,6 +4,7 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Admin\ListResult;
 use App\Ai\Tools\Contracts\ReadsData;
+use App\Enums\ActivityUnavailableReason;
 use App\Models\Activity;
 use App\Models\Hotel;
 use App\Services\ActivityAvailabilityService;
@@ -26,7 +27,7 @@ class GetActivitiesTool implements ReadsData, Tool
      */
     public function description(): Stringable|string
     {
-        return 'Retrieve the activities offered by the current hotel, including each activity\'s category, name, description, price, and when it can be done: available_from/available_until bound the season, operating_hours lists the time slots per weekday in the hotel\'s local time (a missing weekday means closed that day), and unavailable_periods lists date ranges when it is closed. A null value means no restriction. '
+        return 'Retrieve the activities offered by the current hotel, including each activity\'s category, name, description, price (price_basis says whether it is per_person or per_booking; always tell the guest which), and when it can be done: available_from/available_until bound the season, operating_hours lists the time slots per weekday in the hotel\'s local time (a missing weekday means closed that day), and unavailable_periods lists date ranges when it is closed. A null value means no restriction. '
             .'Pass a date (or a from/to range of at most '.ActivityAvailabilityService::AI_MAX_RANGE_DAYS.' days) to get live availability for those dates: whether each activity is open, why not, its time windows, and how many places remain. Always check a date this way before offering or booking an activity; never promise a place it did not confirm. '
             .'At most '.ListResult::MAX.' activities come back at once, by name. When partial is true, pass search to find a named activity or category, or offset to read the next page; never say the hotel lacks an activity you have not seen.';
     }
@@ -70,6 +71,7 @@ class GetActivitiesTool implements ReadsData, Tool
                 'name' => $activity->name,
                 'description' => $activity->description,
                 'price' => $activity->price,
+                'price_basis' => $activity->price_basis->value,
                 'currency' => $activity->currency,
                 'available_from' => $activity->available_from?->toDateString(),
                 'available_until' => $activity->available_until?->toDateString(),
@@ -118,7 +120,7 @@ class GetActivitiesTool implements ReadsData, Tool
         $row = [
             'date' => $day->date,
             'open' => $day->open && ! $day->past && ($day->remaining === null || $day->remaining > 0),
-            'reason' => $day->past ? 'past_date' : $day->reason?->value,
+            'reason' => $day->past && $day->reason !== ActivityUnavailableReason::PAST_TIME ? 'past_date' : $day->reason?->value,
             'windows' => $day->windows,
         ];
 

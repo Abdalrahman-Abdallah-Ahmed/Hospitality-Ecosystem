@@ -429,7 +429,8 @@ it('exports the activity catalogue with categories, numbers and dates', function
         ->and(exportColumn($rows, 'Available From'))->toBe(['2026-06-01'])
         ->and(exportColumn($rows, 'Daily Capacity'))->toBe(['12'])
         ->and($sheet->getCell('D2')->getValue())->toEqual(35.5)
-        ->and(Date::isDateTime($sheet->getCell('G2')))->toBeTrue()
+        ->and(exportColumn($rows, 'Price Basis'))->toBe(['Per Person'])
+        ->and(Date::isDateTime($sheet->getCell('H2')))->toBeTrue()
         ->and(exportEvents('hotel.activities_exported'))->toHaveCount(2);
 });
 

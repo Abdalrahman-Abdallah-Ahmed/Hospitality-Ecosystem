@@ -104,6 +104,7 @@ it('counts pending, confirmed and realised bookings but not cancelled or no-show
     $hotel = avHotel();
     $activity = abActivity($hotel, ['daily_capacity' => 10]);
     $service = app(BookingService::class);
+    $this->travelTo('2026-10-09 09:00:00');
 
     abBook($hotel, $activity, '2026-10-09', 2);                                     // pending
     $service->confirm(abBook($hotel, $activity, '2026-10-09', 2));                 // confirmed
@@ -231,4 +232,59 @@ it('marks an open date with no places left as fully booked', function () {
         ->and($day->reason)->toBe(ActivityUnavailableReason::FULLY_BOOKED)
         ->and($day->remaining)->toBe(0)
         ->and(BookingStatus::holdingCapacity())->toContain(BookingStatus::PENDING);
+});
+
+/*
+| Start times that have passed today (spec 046, B4). Monday 5 October.
+*/
+
+function abMorning($hotel)
+{
+    return abActivity($hotel, ['operating_hours' => [
+        'monday' => [['start' => '10:00', 'end' => '12:00']],
+        'tuesday' => [['start' => '10:00', 'end' => '12:00']],
+    ]]);
+}
+
+it('refuses a start time that has passed, and lets staff in while its window is open', function () {
+    $morning = abMorning(avHotel());
+
+    $this->travelTo('2026-10-05 10:05:00');
+    expect(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-05', '10:00', 1)))->toBe(ActivityUnavailableReason::PAST_TIME)
+        ->and(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-05', '10:05', 1)))->toBeNull()
+        ->and(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-05', '10:00', 1, allowLateStart: true)))->toBeNull()
+        ->and(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-06', '10:00', 1)))->toBeNull();
+
+    $this->travelTo('2026-10-05 17:00:00');
+    expect(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-05', '10:00', 1, allowLateStart: true)))->toBe(ActivityUnavailableReason::PAST_TIME)
+        ->and(ActivityUnavailableReason::PAST_TIME->overridable())->toBeFalse();
+});
+
+it('uses hotel time, not server time, to decide what has passed', function () {
+    $morning = abMorning(avHotel('Asia/Riyadh'));
+
+    // 08:00 UTC is 11:00 in Riyadh.
+    $this->travelTo('2026-10-05 08:00:00');
+    expect(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-05', '10:30', 1)))->toBe(ActivityUnavailableReason::PAST_TIME)
+        ->and(abRefusal(fn () => abService()->assertBookable($morning, '2026-10-05', '11:30', 1)))->toBeNull();
+});
+
+it('keeps an activity with no hours open all day', function () {
+    $pool = abActivity(avHotel());
+    $this->travelTo('2026-10-05 17:00:00');
+
+    expect(abRefusal(fn () => abService()->assertBookable($pool, '2026-10-05', null, 1)))->toBeNull()
+        ->and(abRefusal(fn () => abService()->assertBookable($pool, '2026-10-05', '10:00', 1)))->toBe(ActivityUnavailableReason::PAST_TIME)
+        ->and(abRefusal(fn () => abService()->assertBookable($pool, '2026-10-05', '10:00', 1, allowLateStart: true)))->toBeNull()
+        ->and(abService()->day($pool, '2026-10-05')->past)->toBeFalse();
+});
+
+it('reports today as past once every window has ended, and never suggests it', function () {
+    $morning = abMorning(avHotel());
+
+    expect(abService()->day($morning, '2026-10-05')->past)->toBeFalse();
+
+    $this->travelTo('2026-10-05 12:00:00');
+    expect(abService()->day($morning, '2026-10-05'))->past->toBeTrue()->reason->toBe(ActivityUnavailableReason::PAST_TIME)
+        ->and(abService()->nearestOpenDates($morning, '2026-10-06', 1, 3, '2026-10-05', '2026-10-12'))->toBe(['2026-10-12']);
 });
