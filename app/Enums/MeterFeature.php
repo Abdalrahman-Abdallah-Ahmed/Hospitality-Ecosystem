@@ -48,7 +48,7 @@ enum MeterFeature: string
     case USERS = 'users';
     case GUESTS = 'guests';
     case STAYS = 'stays';
-    // Rooms per account: the platform fee is priced by room-count band (spec 034).
+    // Rooms per account, metered only: a plan has one price and limits rooms per hotel (spec 045).
     case ROOMS = 'rooms';
 
     public function unit(): string

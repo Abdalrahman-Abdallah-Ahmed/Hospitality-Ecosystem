@@ -55,9 +55,11 @@ class BillingSeeder extends Seeder
             CreditRateSet::WHATSAPP_OUTBOUND => 0,
         ]));
 
+        // Each plan is a bundle (spec 045): one monthly price for the whole account.
         foreach ([
-            ['code' => 'starter', 'name' => 'Starter', 'credits' => 750, 'fees' => [150_000, 300_000, 500_000]],
-            ['code' => 'pro', 'name' => 'Pro', 'credits' => 3000, 'fees' => [250_000, 450_000, 750_000]],
+            ['code' => 'starter', 'name' => 'Starter', 'credits' => 1000, 'price' => 150_000, 'hotels' => 1, 'rooms' => 50],
+            ['code' => 'growth', 'name' => 'Growth', 'credits' => 5000, 'price' => 450_000, 'hotels' => 3, 'rooms' => 100],
+            ['code' => 'enterprise', 'name' => 'Enterprise', 'credits' => 15000, 'price' => 750_000, 'hotels' => null, 'rooms' => null],
         ] as $sample) {
             $plan = $catalogue->createPlan([
                 'code' => $sample['code'],
@@ -65,11 +67,9 @@ class BillingSeeder extends Seeder
                 'currency' => 'EGP',
                 'included_credits' => $sample['credits'],
                 'credit_rate_set_id' => $rates->id,
-                'bands' => [
-                    ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => $sample['fees'][0]],
-                    ['min_rooms' => 31, 'max_rooms' => 100, 'fee_minor' => $sample['fees'][1]],
-                    ['min_rooms' => 101, 'max_rooms' => null, 'fee_minor' => $sample['fees'][2]],
-                ],
+                'price_minor' => $sample['price'],
+                'max_hotels' => $sample['hotels'],
+                'max_rooms_per_hotel' => $sample['rooms'],
             ]);
 
             $catalogue->publishVersion($plan->versions()->first());
@@ -83,10 +83,10 @@ class BillingSeeder extends Seeder
             'currency' => 'EGP',
             'included_credits' => 100,
             'credit_rate_set_id' => $rates->id,
-            'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
+            'price_minor' => 0,
             'ai_features' => [AiFeature::CONCIERGE->value],
             'max_hotels' => 1,
-            'max_rooms' => 30,
+            'max_rooms_per_hotel' => 30,
         ]);
         $catalogue->publishVersion($free->versions()->first());
         $catalogue->setFreeFallback($free->refresh(), true);

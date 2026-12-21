@@ -37,7 +37,7 @@ it('gives platform orders of a paying account a due date, and no other order (FR
     expect($renewal->due_at->equalTo($renewal->created_at->copy()->addDays(7)))->toBeTrue();
 
     $subscription = $account->subscription()->first();
-    $added = app(Orders::class)->forHotelAdded($subscription, $hotel, now());
+    $added = blLegacyHotelAddedOrder($subscription);
     $topup = app(Orders::class)->forTopup($subscription, bsPack(), $owner);
     $adjustment = app(Orders::class)->adjust($subscription, 5000, 'extra', knSuperAdmin());
 
@@ -89,7 +89,7 @@ it('does not move grace for a second overdue order', function () {
     $renewal = pyGrace($account);
     $endsAt = $account->subscription()->first()->grace_ends_at;
 
-    $added = app(Orders::class)->forHotelAdded($account->subscription()->first(), $hotel, now());
+    $added = blLegacyHotelAddedOrder($account->subscription()->first());
     $this->travelTo($added->due_at->copy()->addMinute());
     pyEnforce();
 
@@ -123,7 +123,7 @@ it('reminds 7 and 1 days before grace ends, each once, and only the closest when
 it('keeps a cancelled subscription cancelled with its overdue order', function () {
     [$owner, $account, [$hotel]] = pyActive();
     app(Subscriptions::class)->cancel($account->subscription()->first());
-    $added = app(Orders::class)->forHotelAdded($account->subscription()->first(), $hotel, now());
+    $added = blLegacyHotelAddedOrder($account->subscription()->first());
 
     $this->travelTo($added->due_at->copy()->addMinute());
     pyEnforce();
@@ -144,7 +144,7 @@ it('keeps renewing in grace', function () {
 it('gives a resumed account its full grace for an order that fell overdue while cancelled', function () {
     [$owner, $account, [$hotel]] = pyActive();
     app(Subscriptions::class)->cancel($account->subscription()->first());
-    $added = app(Orders::class)->forHotelAdded($account->subscription()->first(), $hotel, now());
+    $added = blLegacyHotelAddedOrder($account->subscription()->first());
     $this->travelTo($added->due_at->copy()->addDays(20));
     pyEnforce();
     expect($account->subscription()->first()->state)->toBe(SubscriptionState::CANCELLED);

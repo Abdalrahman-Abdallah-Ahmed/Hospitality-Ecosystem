@@ -99,7 +99,7 @@ it('keeps its plan when another plan becomes the Free fallback, or its own is re
         $other = $catalogue->createPlan([
             'code' => 'free-b', 'name' => 'Free B', 'currency' => 'EGP', 'included_credits' => 5,
             'credit_rate_set_id' => $v1->credit_rate_set_id,
-            'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
+            'price_minor' => 0,
         ]);
         $catalogue->publishVersion($other->versions()->first());
         $catalogue->setFreeFallback($other->refresh(), true);

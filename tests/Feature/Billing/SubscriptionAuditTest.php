@@ -37,14 +37,14 @@ it('names the actor of each subscription change', function () {
     $asSuperAdmin()->putJson("/api/superadmin/accounts/{$account->id}/subscription/trial-hotel-limit", ['limit' => 2, 'reason' => 'x'])->assertOk();
     app('auth')->forgetGuards();
 
-    $starter = blPlan('starter', [100_000, 1, 1]);
+    $starter = blPlan('starter', 100_000);
     blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => $starter->plan_id])->assertCreated();
     $order = $account->subscription->fresh()->pendingOrder;
     app('auth')->forgetGuards();
     $asSuperAdmin()->postJson("/api/superadmin/orders/{$order->id}/mark-paid", ['reference' => 'r'])->assertOk();
     app('auth')->forgetGuards();
 
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('pro', [200_000, 1, 1])->plan_id])->assertOk();
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('pro', 200_000)->plan_id])->assertOk();
     blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => $starter->plan_id])->assertStatus(202);
     blCall($owner, 'POST', '/api/subscription/cancel')->assertOk();
     blCall($owner, 'POST', '/api/subscription/resume')->assertOk();

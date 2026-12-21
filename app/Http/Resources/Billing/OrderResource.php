@@ -23,10 +23,9 @@ class OrderResource extends JsonResource
             'service_from' => $this->service_from->toIso8601String(),
             'service_to' => $this->service_to->toIso8601String(),
             'lines' => $this->whenLoaded('lines', fn () => $this->lines->map(fn (OrderLine $line) => [
-                'hotel_id' => $line->hotel_id,
-                'hotel_name' => $line->hotel_name,
-                'room_count' => $line->room_count,
-                'band' => ['min_rooms' => $line->band_min_rooms, 'max_rooms' => $line->band_max_rooms],
+                'plan_name' => $line->plan_name,
+                'plan_version' => $line->plan_version,
+                'from_plan_name' => $line->from_plan_name,
                 'fee_minor' => $line->fee_minor,
                 'proration' => ['numerator' => $line->proration_numerator, 'denominator' => $line->proration_denominator],
                 'net_minor' => $line->net_minor,

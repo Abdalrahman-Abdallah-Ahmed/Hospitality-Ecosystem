@@ -92,6 +92,7 @@ use App\Services\StayLifecycleService;
 use App\Services\TransactionService;
 use App\Services\WhatsAppMessageService;
 use App\Support\Audit\EventLogger;
+use App\Support\Billing\Money;
 use App\Support\Knowledge\ChunkSynchronizer;
 use App\Support\Knowledge\Extraction\Segment;
 use App\Support\PhoneNumber;
@@ -2445,8 +2446,11 @@ function blSuperAdmin()
     return test()->withHeaders(apiHeaders())->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum');
 }
 
-/** A published plan with bands up to 30, 31 to 100 and 101+ rooms at the given fees (minor units). */
-function blPlan(string $code, array $fees = [100_000, 200_000, 300_000], int $credits = 1000, string $currency = 'EGP'): PlanVersion
+/**
+ * A published plan at one monthly price for the whole account (spec 045), with
+ * optional hotel and per-hotel room limits (null = none).
+ */
+function blPlan(string $code, int $price = 100_000, int $credits = 1000, string $currency = 'EGP', ?int $maxHotels = null, ?int $maxRooms = null): PlanVersion
 {
     $catalogue = app(PlanCatalogue::class);
     $rates = blRates();
@@ -2457,11 +2461,9 @@ function blPlan(string $code, array $fees = [100_000, 200_000, 300_000], int $cr
         'currency' => $currency,
         'included_credits' => $credits,
         'credit_rate_set_id' => $rates->id,
-        'bands' => [
-            ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => $fees[0]],
-            ['min_rooms' => 31, 'max_rooms' => 100, 'fee_minor' => $fees[1]],
-            ['min_rooms' => 101, 'max_rooms' => null, 'fee_minor' => $fees[2]],
-        ],
+        'price_minor' => $price,
+        'max_hotels' => $maxHotels,
+        'max_rooms_per_hotel' => $maxRooms,
     ]);
 
     return $catalogue->publishVersion($plan->versions()->first())->fresh();
@@ -2484,10 +2486,10 @@ function blFreePlan(int $credits = 100, ?int $maxHotels = 1, ?int $maxRooms = 30
         'currency' => 'EGP',
         'included_credits' => $credits,
         'credit_rate_set_id' => $rates->id,
-        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
+        'price_minor' => 0,
         'ai_features' => $features,
         'max_hotels' => $maxHotels,
-        'max_rooms' => $maxRooms,
+        'max_rooms_per_hotel' => $maxRooms,
     ]);
 
     $version = $catalogue->publishVersion($plan->versions()->first());
@@ -2543,6 +2545,39 @@ function blActivate(HotelGroup $account, PlanVersion $version): Subscription
 function blPay(Order $order, string $reference): Order
 {
     return app(SubscriptionPayments::class)->confirmPaid($order, $reference, PaymentDetails::manual(PaymentMethodKind::OTHER, now(), null));
+}
+
+/**
+ * An order of the retired `hotel_added` kind (spec 045): nothing creates one any
+ * more, but orders made before still fall overdue and can be paid or voided.
+ */
+function blLegacyHotelAddedOrder(Subscription $subscription): Order
+{
+    $net = 100_000;
+    $vat = Money::vat($net, (string) config('billing.vat_rate'));
+
+    $order = Order::create([
+        'hotel_group_id' => $subscription->hotel_group_id,
+        'subscription_id' => $subscription->id,
+        'subscription_period_id' => $subscription->current_period_id,
+        'kind' => OrderKind::HOTEL_ADDED,
+        'service_from' => now(),
+        'service_to' => $subscription->currentPeriod->ends_at,
+        'currency' => $subscription->terms['currency'],
+        'net_minor' => $net,
+        'vat_rate' => (string) config('billing.vat_rate'),
+        'vat_minor' => $vat,
+        'total_minor' => $net + $vat,
+        'idempotency_key' => 'legacy-hotel:'.Str::uuid7(),
+        'due_at' => now()->addDays((int) config('billing.payment_window_days')),
+    ]);
+
+    $order->lines()->create([
+        'plan_name' => $subscription->terms['plan_name'], 'plan_version' => $subscription->terms['plan_version'],
+        'fee_minor' => $net, 'proration_numerator' => 1, 'proration_denominator' => 1, 'net_minor' => $net,
+    ]);
+
+    return $order;
 }
 
 /** A request to the hotel API as $user. */

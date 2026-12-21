@@ -19,8 +19,8 @@ beforeEach(function () {
 
 it('cancels to the period end and clears a scheduled change (US6-1)', function () {
     [$owner, $account] = blAccount();
-    blActivate($account, blPlan('big', [200_000, 1, 1]));
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('small', [100_000, 1, 1])->plan_id])->assertStatus(202);
+    blActivate($account, blPlan('big', 200_000));
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('small', 100_000)->plan_id])->assertStatus(202);
 
     blCall($owner, 'POST', '/api/subscription/cancel')
         ->assertOk()

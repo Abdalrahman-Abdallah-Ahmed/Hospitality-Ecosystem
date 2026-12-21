@@ -23,27 +23,27 @@ it('gives paid plans every AI feature and no limits by default (FR-004)', functi
 
     expect($version->ai_features)->toBe(AiFeature::values())
         ->and($version->max_hotels)->toBeNull()
-        ->and($version->max_rooms)->toBeNull();
+        ->and($version->max_rooms_per_hotel)->toBeNull();
 });
 
 it('stores the new fields and copies them into the next version (FR-001)', function () {
     $plan = blSuperAdmin()->postJson('/api/superadmin/plans', [
         'code' => 'lite', 'name' => 'Lite', 'currency' => 'EGP', 'included_credits' => 50,
         'credit_rate_set_id' => blRates()->id,
-        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 50_000]],
-        'ai_features' => ['concierge', 'insights'], 'max_hotels' => 2, 'max_rooms' => 40,
+        'price_minor' => 50_000,
+        'ai_features' => ['concierge', 'insights'], 'max_hotels' => 2, 'max_rooms_per_hotel' => 40,
     ])->assertCreated()->json('body');
 
-    expect($plan['versions'][0])->toMatchArray(['ai_features' => ['concierge', 'insights'], 'max_hotels' => 2, 'max_rooms' => 40]);
+    expect($plan['versions'][0])->toMatchArray(['ai_features' => ['concierge', 'insights'], 'max_hotels' => 2, 'max_rooms_per_hotel' => 40]);
 
     $next = blSuperAdmin()->postJson("/api/superadmin/plans/{$plan['id']}/versions", ['included_credits' => 60])
         ->assertCreated()->json('body.versions.1');
-    expect($next)->toMatchArray(['ai_features' => ['concierge', 'insights'], 'max_hotels' => 2, 'max_rooms' => 40, 'included_credits' => 60]);
+    expect($next)->toMatchArray(['ai_features' => ['concierge', 'insights'], 'max_hotels' => 2, 'max_rooms_per_hotel' => 40, 'included_credits' => 60]);
 
     // An explicit null lifts a limit rather than copying it.
-    $lifted = blSuperAdmin()->postJson("/api/superadmin/plans/{$plan['id']}/versions", ['max_rooms' => null])
+    $lifted = blSuperAdmin()->postJson("/api/superadmin/plans/{$plan['id']}/versions", ['max_rooms_per_hotel' => null])
         ->assertCreated()->json('body.versions.2');
-    expect($lifted['max_rooms'])->toBeNull()->and($lifted['max_hotels'])->toBe(2);
+    expect($lifted['max_rooms_per_hotel'])->toBeNull()->and($lifted['max_hotels'])->toBe(2);
 });
 
 it('refuses unknown features, duplicates and zero limits', function (array $payload) {
@@ -54,7 +54,7 @@ it('refuses unknown features, duplicates and zero limits', function (array $payl
     'unknown feature' => [['ai_features' => ['teleport']]],
     'duplicate feature' => [['ai_features' => ['concierge', 'concierge']]],
     'zero hotels' => [['max_hotels' => 0]],
-    'zero rooms' => [['max_rooms' => 0]],
+    'zero rooms' => [['max_rooms_per_hotel' => 0]],
 ]);
 
 it('marks one plan as the Free fallback and only one (FR-002)', function () {
@@ -64,7 +64,7 @@ it('marks one plan as the Free fallback and only one (FR-002)', function () {
     $second = $catalogue->createPlan([
         'code' => 'free2', 'name' => 'Free 2', 'currency' => 'EGP', 'included_credits' => 10,
         'credit_rate_set_id' => blRates()->id,
-        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
+        'price_minor' => 0,
     ]);
     $catalogue->publishVersion($second->versions()->first());
 
@@ -83,7 +83,7 @@ it('refuses to mark a priced plan, or to give the Free plan a priced version', f
 
     $free = blFreePlan()->plan;
     blSuperAdmin()->postJson("/api/superadmin/plans/{$free->id}/versions", [
-        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 1]],
+        'price_minor' => 1,
     ])->assertStatus(422);
 });
 
@@ -94,8 +94,8 @@ it('shows the plan terms to the hotel, with whether it is the Free plan', functi
 
     $plans = collect(blCall($owner, 'GET', '/api/plans')->assertOk()->json('body.data'))->keyBy('code');
 
-    expect($plans['free'])->toMatchArray(['is_free' => true, 'ai_features' => ['concierge'], 'max_hotels' => 1, 'max_rooms' => 30])
-        ->and($plans['starter'])->toMatchArray(['is_free' => false, 'ai_features' => AiFeature::values(), 'max_hotels' => null, 'max_rooms' => null]);
+    expect($plans['free'])->toMatchArray(['is_free' => true, 'ai_features' => ['concierge'], 'max_hotels' => 1, 'max_rooms_per_hotel' => 30])
+        ->and($plans['starter'])->toMatchArray(['is_free' => false, 'ai_features' => AiFeature::values(), 'max_hotels' => null, 'max_rooms_per_hotel' => null]);
 });
 
 it('refuses to migrate subscribers between the Free plan and a paid plan (review)', function () {

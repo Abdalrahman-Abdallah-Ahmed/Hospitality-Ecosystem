@@ -5,7 +5,7 @@
 | Platform billing (spec 034)
 |--------------------------------------------------------------------------
 |
-| Trial and VAT settings for account subscriptions. Prices, room-count bands
+| Trial and VAT settings for account subscriptions. Prices, limits
 | and credit rates are data in the catalogue, never config.
 |
 */

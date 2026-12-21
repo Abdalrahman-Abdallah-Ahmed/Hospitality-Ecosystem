@@ -30,18 +30,20 @@ function pchHalfway($subscription): void
 it('upgrades now, charging the prorated difference and adding the full credit difference (US4-1, US4-5)', function () {
     Event::fake([SubscriptionUpgraded::class]);
     [$owner, $account] = blAccount([12, 12]);
-    $subscription = blActivate($account, blPlan('small', [100_000, 1, 1], credits: 1000));
+    $subscription = blActivate($account, blPlan('small', 100_000, credits: 1000));
     $periodEnd = $subscription->currentPeriod->ends_at;
     pchHalfway($subscription);
 
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('big', [200_000, 2, 2], credits: 3000)->plan_id])
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('big', 200_000, credits: 3000)->plan_id])
         ->assertOk()
         ->assertJsonPath('body.plan.code', 'big')
         ->assertJsonPath('body.order.kind', 'upgrade')
-        ->assertJsonPath('body.order.net_minor', 100_000);
+        ->assertJsonPath('body.order.net_minor', 50_000);
 
+    // One line: the price difference of 100,000 for the half period left, whatever the hotels.
     $order = Order::where('kind', OrderKind::UPGRADE)->with('lines')->firstOrFail();
-    expect($order->lines->pluck('net_minor')->all())->toBe([50_000, 50_000])
+    expect($order->lines)->toHaveCount(1)
+        ->and($order->lines[0]->only(['plan_name', 'from_plan_name', 'fee_minor', 'net_minor']))->toBe(['plan_name' => 'Big', 'from_plan_name' => 'Small', 'fee_minor' => 100_000, 'net_minor' => 50_000])
         ->and($subscription->fresh()->currentPeriod->ends_at->equalTo($periodEnd))->toBeTrue();
 
     Event::assertDispatched(SubscriptionUpgraded::class, fn ($event) => $event->credits === 2000
@@ -51,20 +53,16 @@ it('upgrades now, charging the prorated difference and adding the full credit di
 // A scheduled change keeps the version chosen; a newer version applies only through migration.
 it('schedules a cheaper plan for renewal and changes nothing now (US4-2, US4-4)', function () {
     [$owner, $account] = blAccount();
-    $big = blPlan('big', [200_000, 1, 1]);
+    $big = blPlan('big', 200_000);
     $subscription = blActivate($account, $big);
-    $small = blPlan('small', [100_000, 1, 1]);
+    $small = blPlan('small', 100_000);
 
     blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => $small->plan_id])
         ->assertStatus(202)
         ->assertJsonPath('body.plan.code', 'big')
         ->assertJsonPath('body.scheduled_change.plan.code', 'small');
 
-    $newer = app(PlanCatalogue::class)->createVersion($small->plan, ['bands' => [
-        ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => 90_000],
-        ['min_rooms' => 31, 'max_rooms' => 100, 'fee_minor' => 1],
-        ['min_rooms' => 101, 'max_rooms' => null, 'fee_minor' => 1],
-    ]]);
+    $newer = app(PlanCatalogue::class)->createVersion($small->plan, ['price_minor' => 90_000]);
     app(PlanCatalogue::class)->publishVersion($newer);
 
     $this->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());
@@ -78,8 +76,8 @@ it('schedules a cheaper plan for renewal and changes nothing now (US4-2, US4-4)'
 
 it('cancels a scheduled change (US4-3)', function () {
     [$owner, $account] = blAccount();
-    blActivate($account, blPlan('big', [200_000, 1, 1]));
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('small', [100_000, 1, 1])->plan_id])->assertStatus(202);
+    blActivate($account, blPlan('big', 200_000));
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('small', 100_000)->plan_id])->assertStatus(202);
 
     blCall($owner, 'DELETE', '/api/subscription/scheduled-change')->assertOk()->assertJsonPath('body.scheduled_change', null);
     blCall($owner, 'DELETE', '/api/subscription/scheduled-change')->assertStatus(422);
@@ -87,18 +85,18 @@ it('cancels a scheduled change (US4-3)', function () {
 
 it('treats an equal fee as a scheduled change', function () {
     [$owner, $account] = blAccount();
-    blActivate($account, blPlan('a', [100_000, 1, 1]));
+    blActivate($account, blPlan('a', 100_000));
 
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('b', [100_000, 1, 1], credits: 5000)->plan_id])->assertStatus(202);
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('b', 100_000, credits: 5000)->plan_id])->assertStatus(202);
 });
 
 it('prorates each upgrade in a period from its own moment', function () {
     [$owner, $account] = blAccount();
-    $subscription = blActivate($account, blPlan('a', [100_000, 1, 1]));
+    $subscription = blActivate($account, blPlan('a', 100_000));
     pchHalfway($subscription);
 
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('b', [200_000, 1, 1])->plan_id])->assertOk();
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('c', [300_000, 1, 1])->plan_id])->assertOk();
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('b', 200_000)->plan_id])->assertOk();
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('c', 300_000)->plan_id])->assertOk();
 
     expect(Order::where('kind', OrderKind::UPGRADE)->pluck('net_minor')->all())->toBe([50_000, 50_000]);
 });
@@ -107,5 +105,5 @@ it('refuses a plan change on a cancelled subscription', function () {
     [$owner, $account] = blAccount();
     app(Subscriptions::class)->cancel(blActivate($account, blPlan('a')));
 
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('b', [500_000, 1, 1])->plan_id])->assertStatus(422);
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('b', 500_000)->plan_id])->assertStatus(422);
 });

@@ -31,7 +31,7 @@ function pcSuperAdmin($test)
 
 it('records a pending choice and a first order, leaving the trial running (US2-1, US2-2)', function () {
     [$owner, $account] = blAccount([12, 45]);
-    $version = blPlan('starter', [100_000, 200_000, 300_000], credits: 1500);
+    $version = blPlan('starter', 100_000, credits: 1500);
 
     $body = blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => $version->plan_id])
         ->assertCreated()
@@ -43,11 +43,11 @@ it('records a pending choice and a first order, leaving the trial running (US2-1
     $order = Order::with('lines')->findOrFail($body['pending_choice']['order_id']);
 
     expect($order->kind)->toBe(OrderKind::FIRST_PERIOD)
-        ->and($order->lines->pluck('net_minor', 'room_count')->all())->toBe([12 => 100_000, 45 => 200_000])
-        ->and($order->net_minor)->toBe(300_000)
-        ->and($order->vat_minor)->toBe(42_000)
-        ->and($order->total_minor)->toBe(342_000)
-        ->and($body['pending_choice']['total_minor'])->toBe(342_000);
+        ->and($order->lines->pluck('net_minor', 'plan_name')->all())->toBe(['Starter' => 100_000]) // one price for both hotels
+        ->and($order->net_minor)->toBe(100_000)
+        ->and($order->vat_minor)->toBe(14_000)
+        ->and($order->total_minor)->toBe(114_000)
+        ->and($body['pending_choice']['total_minor'])->toBe(114_000);
 
     $snapshot = $account->subscription->fresh()->pending_terms;
     expect($snapshot['plan_version'])->toBe(1)
@@ -79,7 +79,7 @@ it('activates the plan when the first order is paid (US2-1a, US2-3)', function (
 it('voids an unpaid choice when the owner chooses again (US2-1b)', function () {
     [$owner, $account] = blAccount();
     $starter = blPlan('starter');
-    $pro = blPlan('pro', [150_000, 250_000, 350_000]);
+    $pro = blPlan('pro', 150_000);
 
     blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => $starter->plan_id])->assertCreated();
     $first = $account->subscription->fresh()->pendingOrder;
@@ -155,7 +155,7 @@ it('refuses a self-serve change to a plan in another currency', function () {
     [$owner, $account] = blAccount();
     blActivate($account, blPlan('starter'));
 
-    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('usd', [1, 2, 3], currency: 'USD')->plan_id])
+    blCall($owner, 'POST', '/api/subscription/plan', ['plan_id' => blPlan('usd', 1, currency: 'USD')->plan_id])
         ->assertStatus(422);
 });
 
@@ -165,7 +165,8 @@ it('lists published plans without credit rates', function () {
 
     $plan = blCall($owner, 'GET', '/api/plans')->assertOk()->json('body.data.0');
 
-    expect($plan)->toHaveKeys(['id', 'code', 'currency', 'bands', 'included_credits'])
+    expect($plan)->toHaveKeys(['id', 'code', 'currency', 'price_minor', 'included_credits'])
+        ->not->toHaveKey('bands')
         ->not->toHaveKey('credit_rates');
 });
 
@@ -177,6 +178,6 @@ it('lists and shows the account orders', function () {
     blCall($owner, 'GET', '/api/subscription/orders')->assertOk()->assertJsonPath('body.data.0.id', $order->id);
     blCall($owner, 'GET', "/api/subscription/orders/{$order->id}")
         ->assertOk()
-        ->assertJsonPath('body.lines.0.room_count', 12)
+        ->assertJsonPath('body.lines.0.plan_name', 'Starter')
         ->assertJsonPath('body.vat_rate', '0.1400');
 });

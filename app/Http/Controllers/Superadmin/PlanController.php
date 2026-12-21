@@ -118,7 +118,7 @@ class PlanController extends Controller
             'status' => $plan->status->value,
             'is_free_fallback' => $plan->is_free_fallback,
             'versions' => $plan->versions->map(fn (PlanVersion $version) => [
-                ...$version->only(['id', 'version', 'currency', 'included_credits', 'credit_rate_set_id', 'bands', 'ai_features', 'max_hotels', 'max_rooms']),
+                ...$version->only(['id', 'version', 'currency', 'included_credits', 'credit_rate_set_id', 'price_minor', 'ai_features', 'max_hotels', 'max_rooms_per_hotel']),
                 'published_at' => $version->published_at?->toIso8601String(),
                 'subscribers' => (int) ($subscribers[$version->id] ?? 0),
             ])->all(),

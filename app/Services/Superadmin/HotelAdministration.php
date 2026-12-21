@@ -5,10 +5,8 @@ namespace App\Services\Superadmin;
 use App\Exceptions\DomainRuleException;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
-use App\Models\Room;
 use App\Models\User;
 use App\Services\Billing\PlanLimits;
-use App\Services\Billing\Subscriptions;
 use App\Services\Superadmin\Concerns\AppliesAuditedChanges;
 use App\Support\Audit\EventLogger;
 use App\Support\Tenancy\TenantContext;
@@ -25,7 +23,6 @@ class HotelAdministration
 
     public function __construct(
         private readonly PlanLimits $planLimits,
-        private readonly Subscriptions $subscriptions,
     ) {}
 
     /**
@@ -44,15 +41,14 @@ class HotelAdministration
                 throw new DomainRuleException('The slug has already been taken.', 422);
             }
 
-            // A restored hotel brings its rooms back (spec 044).
-            $this->planLimits->assertCanAddHotel($account, $trashed ? $this->roomsOf($trashed) : 0);
+            // A restored hotel brings its rooms back, which the per-hotel limit checks (spec 045).
+            $this->planLimits->assertCanAddHotel($account, $trashed);
 
             if ($trashed) {
                 $trashed->restore();
                 $trashed->update($attributes);
 
                 EventLogger::recordPlatform('platform.hotel.created', $trashed, context: ['restored' => true]);
-                $this->subscriptions->hotelJoined($trashed);
 
                 return $trashed->refresh();
             }
@@ -65,7 +61,6 @@ class HotelAdministration
             ]);
 
             EventLogger::recordPlatform('platform.hotel.created', $hotel);
-            $this->subscriptions->hotelJoined($hotel);
 
             return $hotel->refresh();
         }));
@@ -81,15 +76,11 @@ class HotelAdministration
 
             if ($destination !== $hotel->hotel_group_id) {
                 $this->refuseMoveLeavingCrossAccountLinks($hotel);
-                $this->planLimits->assertCanAddHotel(HotelGroup::findOrFail($destination), $this->roomsOf($hotel));
+                $this->planLimits->assertCanAddHotel(HotelGroup::findOrFail($destination), $hotel);
             }
 
             if ($changes = $this->applyChanges($hotel, $attributes)) {
                 EventLogger::recordPlatform('platform.hotel.updated', $hotel, $changes);
-            }
-
-            if ($hotel->wasChanged('hotel_group_id')) {
-                $this->subscriptions->hotelJoined($hotel);
             }
 
             return $hotel;
@@ -103,12 +94,6 @@ class HotelAdministration
 
             EventLogger::recordPlatform('platform.hotel.deleted', $hotel);
         });
-    }
-
-    /** The rooms a hotel brings to an account it joins (spec 044 limits). */
-    private function roomsOf(Hotel $hotel): int
-    {
-        return Room::query()->withoutGlobalScope('hotel')->where('hotel_id', $hotel->getKey())->count();
     }
 
     /**

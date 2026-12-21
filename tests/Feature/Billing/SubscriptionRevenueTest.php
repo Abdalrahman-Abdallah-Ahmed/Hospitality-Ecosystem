@@ -51,11 +51,11 @@ it('keeps amounts in different currencies apart and converts each with its own m
     ExchangeRate::create(['currency' => 'EGP', 'usd_per_unit' => '0.02', 'effective_from' => now()->subYear()->toDateString()]);
     ExchangeRate::create(['currency' => 'KWD', 'usd_per_unit' => '3.25', 'effective_from' => now()->subYear()->toDateString()]);
 
-    $subscription = blActivate($account, blPlan('egp', [100_000, 1, 1]));
+    $subscription = blActivate($account, blPlan('egp', 100_000));
     $this->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());
     app(Subscriptions::class)->cancel($subscription);
     (new AdvanceSubscriptionsJob)->handle(app(Subscriptions::class));
-    blActivate($account, blPlan('kwd', [10_000, 1, 1], currency: 'KWD'));
+    blActivate($account, blPlan('kwd', 10_000, currency: 'KWD'));
 
     $revenue = app(SubscriptionRevenue::class)->forRange($account, now()->subMonths(2), now()->addMonth());
 

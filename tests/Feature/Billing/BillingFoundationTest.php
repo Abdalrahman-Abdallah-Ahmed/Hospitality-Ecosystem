@@ -6,10 +6,10 @@ use App\Enums\SubscriptionState;
 use App\Exceptions\DomainRuleException;
 use App\Models\HotelGroup;
 use App\Models\Order;
-use App\Models\PlanVersion;
 use App\Models\Room;
 use App\Models\Subscription;
 use App\Models\UsageCounter;
+use App\Services\Billing\PlanCatalogue;
 use App\Support\Billing\BillingPeriods;
 use App\Support\Billing\Money;
 use Carbon\CarbonImmutable;
@@ -17,7 +17,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 /*
-| Spec 034 foundation: band rules, frozen records, money and period arithmetic,
+| Spec 034 foundation: the price and limit rules, frozen records, money and period arithmetic,
 | one subscription per account, and rooms as a seat.
 */
 
@@ -28,27 +28,26 @@ beforeEach(function () {
     config(['app.api_key' => 'test-api-key']);
 });
 
-it('accepts bands that cover every room count once', function () {
-    PlanVersion::assertValidBands([
-        ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => 1],
-        ['min_rooms' => 31, 'max_rooms' => null, 'fee_minor' => 2],
-    ]);
+it('accepts one whole price and limits that are empty or at least 1', function () {
+    $version = blPlan('starter', 100_000, maxHotels: 3, maxRooms: 30);
 
-    expect(PlanVersion::bandFor([
-        ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => 1],
-        ['min_rooms' => 31, 'max_rooms' => null, 'fee_minor' => 2],
-    ], 30)['fee_minor'])->toBe(1);
+    expect($version->price_minor)->toBe(100_000)
+        ->and($version->max_hotels)->toBe(3)
+        ->and($version->max_rooms_per_hotel)->toBe(30);
+    expect(blPlan('open', 0)->max_rooms_per_hotel)->toBeNull();
 });
 
-it('refuses bands with a gap, an overlap, a closed end or a negative fee', function (array $bands) {
-    expect(fn () => PlanVersion::assertValidBands($bands))->toThrow(DomainRuleException::class);
+it('refuses a negative price and a limit below 1', function (array $attributes) {
+    $draft = app(PlanCatalogue::class)->createPlan([
+        'code' => 'draft', 'name' => 'Draft', 'currency' => 'EGP', 'included_credits' => 1,
+        'credit_rate_set_id' => blRates()->id, 'price_minor' => 1,
+    ])->versions()->first();
+
+    expect(fn () => app(PlanCatalogue::class)->updateDraftVersion($draft, $attributes))->toThrow(DomainRuleException::class);
 })->with([
-    'gap' => [[['min_rooms' => 0, 'max_rooms' => 10, 'fee_minor' => 1], ['min_rooms' => 12, 'max_rooms' => null, 'fee_minor' => 1]]],
-    'overlap' => [[['min_rooms' => 0, 'max_rooms' => 10, 'fee_minor' => 1], ['min_rooms' => 10, 'max_rooms' => null, 'fee_minor' => 1]]],
-    'closed end' => [[['min_rooms' => 0, 'max_rooms' => 10, 'fee_minor' => 1]]],
-    'not from zero' => [[['min_rooms' => 1, 'max_rooms' => null, 'fee_minor' => 1]]],
-    'negative fee' => [[['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => -1]]],
-    'empty' => [[]],
+    'negative price' => [['price_minor' => -1]],
+    'zero hotels' => [['max_hotels' => 0]],
+    'zero rooms per hotel' => [['max_rooms_per_hotel' => 0]],
 ]);
 
 it('freezes a published plan version', function () {

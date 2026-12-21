@@ -5,7 +5,6 @@ use App\Enums\SubscriptionState;
 use App\Models\Order;
 use App\Models\PaymentAttempt;
 use App\Notifications\BillingStandingNotification;
-use App\Services\Billing\Orders;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 
@@ -53,7 +52,7 @@ it('waits for every overdue order (US3-2)', function () {
     config(['billing.grace_days' => 14]);
     [, $account, [$hotel]] = pyActive();
     $renewal = pyRenew($account);
-    $added = app(Orders::class)->forHotelAdded($account->subscription()->first(), $hotel, now());
+    $added = blLegacyHotelAddedOrder($account->subscription()->first());
     $this->travelTo($added->due_at->copy()->addMinute());
     pyEnforce();
 

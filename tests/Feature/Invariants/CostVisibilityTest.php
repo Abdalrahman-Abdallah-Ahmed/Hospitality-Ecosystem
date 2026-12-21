@@ -89,7 +89,7 @@ function cvSeed(): array
     $admin = adminOfHotel($hotel);
 
     // Revenue for margin now comes from orders (spec 034).
-    $order = blActivate($hotel->hotelGroup, blPlan('cv-seed', [424_242, 1, 1]))->currentPeriod->order_id;
+    $order = blActivate($hotel->hotelGroup, blPlan('cv-seed', 424_242))->currentPeriod->order_id;
     // A payment attempt carrying provider data that a hotel user must never see (spec 038).
     $attempt = PaymentAttempt::create([
         'hotel_group_id' => $hotel->hotel_group_id, 'order_id' => $order, 'provider' => 'sentinel-provider',

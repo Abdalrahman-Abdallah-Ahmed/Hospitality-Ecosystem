@@ -163,10 +163,10 @@ class Subscription extends Model
         return $this->state === SubscriptionState::TRIAL ? $this->trial_hotel_limit : ($this->terms['max_hotels'] ?? null);
     }
 
-    /** The account's room limit, across its hotels (spec 044); null = none. */
-    public function maxRooms(): ?int
+    /** The room limit of each hotel (spec 044, per hotel since spec 045); null = none. */
+    public function maxRoomsPerHotel(): ?int
     {
-        return $this->state === SubscriptionState::TRIAL ? $this->trial_room_limit : ($this->terms['max_rooms'] ?? null);
+        return $this->state === SubscriptionState::TRIAL ? $this->trial_room_limit : ($this->terms['max_rooms_per_hotel'] ?? null);
     }
 
     public function daysRemainingInTrial(): ?int

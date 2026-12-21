@@ -27,8 +27,8 @@ it('creates, publishes and marks the Free plan through the API', function () {
     $plan = blSuperAdmin()->postJson('/api/superadmin/plans', [
         'code' => 'free', 'name' => 'Free', 'currency' => 'EGP', 'included_credits' => 100,
         'credit_rate_set_id' => $rates,
-        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 0]],
-        'ai_features' => ['concierge'], 'max_hotels' => 1, 'max_rooms' => 30,
+        'price_minor' => 0,
+        'ai_features' => ['concierge'], 'max_hotels' => 1, 'max_rooms_per_hotel' => 30,
     ])->assertCreated()->json('body');
 
     blSuperAdmin()->postJson("/api/superadmin/plans/{$plan['id']}/versions/{$plan['versions'][0]['id']}/publish")->assertOk();
@@ -36,7 +36,7 @@ it('creates, publishes and marks the Free plan through the API', function () {
         ->assertOk()
         ->assertJsonPath('body.is_free_fallback', true)
         ->assertJsonPath('body.versions.0.ai_features', ['concierge'])
-        ->assertJsonPath('body.versions.0.max_rooms', 30);
+        ->assertJsonPath('body.versions.0.max_rooms_per_hotel', 30);
 });
 
 it('filters accounts on Free and counts them apart, with upgrades from Free (SC-006)', function () {

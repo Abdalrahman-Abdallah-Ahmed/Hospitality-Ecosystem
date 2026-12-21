@@ -152,7 +152,7 @@ class ReservationImportWriter
         try {
             app(PlanLimits::class)->assertCanAddRooms($hotel);
         } catch (BillingRuleException $e) {
-            throw new DraftRejected("room {$unit['room_number']} is new, and the plan allows at most {$e->extra['max']} rooms.");
+            throw new DraftRejected("room {$unit['room_number']} is new, and the plan allows at most {$e->extra['max']} rooms per hotel.");
         }
 
         return Room::create([

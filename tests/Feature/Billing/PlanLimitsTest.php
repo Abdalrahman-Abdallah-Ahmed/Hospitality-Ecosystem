@@ -16,9 +16,10 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
 
 /*
-| Spec 044, User Story 4: a trial and the Free plan hold at most Free's hotels
-| and rooms (FR-014, FR-015); a paid account over them cannot move to Free
-| (FR-015a); rooms already there stay usable (FR-015b).
+| Spec 044, User Story 4, with the rooms limit per hotel since spec 045: a trial
+| and the Free plan hold at most Free's hotels, and each hotel at most its rooms
+| (FR-014, FR-015); a paid account over them cannot move to Free (FR-015a);
+| rooms already there stay usable (FR-015b).
 */
 
 uses(RefreshDatabase::class);
@@ -31,7 +32,7 @@ beforeEach(function () {
 
 function plRoom(User $user, Hotel $hotel, string $number)
 {
-    return blCall($user, 'POST', '/api/room', ['hotel_id' => $hotel->id, 'room_number' => $number, 'room_type_id' => roomTypeIdFor($hotel)]);
+    return spRequest(test(), $user, 'POST', '/api/room', ['hotel_id' => $hotel->id, 'room_number' => $number, 'room_type_id' => roomTypeIdFor($hotel)], ['X-Hotel-Id' => $hotel->id]);
 }
 
 it('gives a trial the Free plan\'s limits and holds rooms to them (FR-015)', function () {
@@ -63,20 +64,27 @@ it('holds a Free account to its limits and lifts them on upgrade', function () {
     plRoom($owner, $hotel, '901')->assertCreated();
 });
 
-it('counts every hotel of the account but never another account\'s rooms', function () {
-    blFreePlan(maxRooms: 3);
-    [$owner, $account, [$hotel]] = blAccount([3]);
+it('counts each hotel\'s own rooms, never the account\'s or another account\'s (Q5)', function () {
+    blFreePlan(maxHotels: 5, maxRooms: 3);
+    [$owner, $account, [$full, $roomy]] = blAccount([3, 1]);
     blAccount([10]);
 
-    plRoom($owner, $hotel, '901')->assertStatus(422);
+    plRoom($owner, $full, '901')
+        ->assertStatus(422)
+        ->assertJsonPath('body.limit', 'rooms')
+        ->assertJsonPath('body.current', 3)
+        ->assertJsonPath('body.hotel.id', $full->id);
+    plRoom($owner, $roomy, '901')->assertCreated();
+    plRoom($owner, $roomy, '902')->assertCreated();
+    plRoom($owner, $roomy, '903')->assertStatus(422)->assertJsonPath('body.hotel.id', $roomy->id);
 
-    Room::where('hotel_id', $hotel->id)->first()->delete();
-    plRoom($owner, $hotel, '901')->assertCreated();
+    Room::where('hotel_id', $full->id)->first()->delete();
+    plRoom($owner, $full, '901')->assertCreated();
 });
 
-it('refuses setup batches past the limit as a whole', function () {
-    blFreePlan(maxRooms: 3);
-    [$owner, , [$hotel]] = blAccount([0]);
+it('refuses setup batches past the limit as a whole, counting only that hotel (Q6)', function () {
+    blFreePlan(maxHotels: 5, maxRooms: 3);
+    [$owner, , [$hotel]] = blAccount([0, 3]);
 
     $body = [
         'answers' => ['property_type' => 'hotel', 'size' => 'from_21_to_80', 'facilities' => []],
@@ -87,19 +95,23 @@ it('refuses setup batches past the limit as a whole', function () {
 
     hsCall($owner, 'POST', '/api/hotel-setup', $body)
         ->assertStatus(422)
-        ->assertJsonPath('body.reason', 'plan_limit');
+        ->assertJsonPath('body.reason', 'plan_limit')
+        ->assertJsonPath('body.hotel.id', $hotel->id);
 
     expect(Room::where('hotel_id', $hotel->id)->count())->toBe(0);
 });
 
-it('tells the advisor the limit instead of creating the room', function () {
-    blFreePlan(maxRooms: 1);
-    [$owner, , [$hotel]] = blAccount([1]);
+it('tells the advisor the limit instead of creating the room, hotel by hotel (Q6)', function () {
+    blFreePlan(maxHotels: 5, maxRooms: 3);
+    [, , [$full, $roomy]] = blAccount([3, 1]);
 
-    $reply = (string) (new CreateRoomTool($hotel))->handle(new Request(['room_number' => '777', 'room_type' => 'Std']));
+    $reply = (string) (new CreateRoomTool($full))->handle(new Request(['room_number' => '777', 'room_type' => 'Std']));
 
     expect($reply)->toContain('Nothing was created')
-        ->and(Room::where('hotel_id', $hotel->id)->count())->toBe(1);
+        ->and(Room::where('hotel_id', $full->id)->count())->toBe(3);
+
+    (new CreateRoomTool($roomy))->handle(new Request(['room_number' => '778', 'room_type' => 'Std']));
+    expect(Room::where('hotel_id', $roomy->id)->count())->toBe(2);
 });
 
 it('holds hotels to the limit: trial reason on a trial, plan reason on Free', function () {
@@ -149,30 +161,43 @@ it('keeps a paid account over Free\'s limits off Free (FR-015a)', function () {
     expect($subscription->fresh()->state)->toBe(SubscriptionState::EXPIRED);
 });
 
-it('shows the limits and what is used on the subscription', function () {
+it('shows the limits and what each hotel holds on the subscription', function () {
     blFreePlan(maxRooms: 30);
-    [$owner] = blAccount([12]);
+    [$owner, , [$a, $b]] = blAccount([12, 0]);
 
-    blCall($owner, 'GET', '/api/subscription')->assertOk()
-        ->assertJsonPath('body.limits.rooms', ['max' => 30, 'current' => 12])
-        ->assertJsonPath('body.limits.hotels', ['max' => 1, 'current' => 1]);
+    $limits = blCall($owner, 'GET', '/api/subscription')->assertOk()
+        ->assertJsonPath('body.limits.hotels', ['max' => 1, 'current' => 2])
+        ->assertJsonPath('body.limits.rooms_per_hotel.max', 30)
+        ->json('body.limits');
+
+    expect($limits)->not->toHaveKey('rooms')
+        ->and($limits['rooms_per_hotel']['hotels'])->toBe([
+            ['id' => $a->id, 'name' => $a->name, 'current' => 12],
+            ['id' => $b->id, 'name' => $b->name, 'current' => 0],
+        ]);
 });
 
-it('counts the rooms a hotel brings when it is moved in or restored (review)', function () {
-    blFreePlan(maxHotels: 2, maxRooms: 30);
-    [, $free, [$freeHotel]] = blAccount([20]);
+it('checks the rooms a hotel brings when it is moved in or restored, against the per-hotel limit (Q7)', function () {
+    blFreePlan(maxHotels: 5, maxRooms: 20);
+    [, $free] = blAccount([18]);
     app(Subscriptions::class)->moveToFree($free->subscription, 'trial_ended');
     $big = Hotel::create(['name' => 'Big', 'slug' => 'big-'.Str::random(6), 'currency' => 'EGP']);
-    avRooms($big, avType($big, 'Std'), 15);
+    avRooms($big, avType($big, 'Std'), 25);
+    $small = Hotel::create(['name' => 'Small', 'slug' => 'small-'.Str::random(6), 'currency' => 'EGP']);
+    avRooms($small, avType($small, 'Std'), 15);
 
     blSuperAdmin()->putJson("/api/superadmin/hotels/{$big->id}", ['hotel_group_id' => $free->id])
-        ->assertStatus(422)->assertJsonPath('body.reason', 'plan_limit')->assertJsonPath('body.limit', 'rooms');
+        ->assertStatus(422)->assertJsonPath('body.reason', 'plan_limit')->assertJsonPath('body.limit', 'rooms')
+        ->assertJsonPath('body.current', 25)->assertJsonPath('body.hotel.name', 'Big');
 
-    avRooms($second = Hotel::create(['name' => 'Gone', 'slug' => 'gone-'.Str::random(6), 'currency' => 'EGP', 'hotel_group_id' => $free->id]), avType($second, 'Std'), 15);
-    $second->delete();
+    // 18 + 15 rooms in the account is more than 20, but no hotel is.
+    blSuperAdmin()->putJson("/api/superadmin/hotels/{$small->id}", ['hotel_group_id' => $free->id])->assertOk();
 
-    blSuperAdmin()->postJson("/api/superadmin/accounts/{$free->id}/hotels", ['name' => 'Gone', 'slug' => $second->slug, 'city' => 'Cairo'])
-        ->assertStatus(422)->assertJsonPath('body.limit', 'rooms');
+    avRooms($gone = Hotel::create(['name' => 'Gone', 'slug' => 'gone-'.Str::random(6), 'currency' => 'EGP', 'hotel_group_id' => $free->id]), avType($gone, 'Std'), 25);
+    $gone->delete();
+
+    blSuperAdmin()->postJson("/api/superadmin/accounts/{$free->id}/hotels", ['name' => 'Gone', 'slug' => $gone->slug, 'city' => 'Cairo'])
+        ->assertStatus(422)->assertJsonPath('body.limit', 'rooms')->assertJsonPath('body.hotel.name', 'Gone');
 });
 
 it('refuses any plan whose limits the account is over, and migrates only those who fit (FR-015a)', function () {
@@ -180,8 +205,8 @@ it('refuses any plan whose limits the account is over, and migrates only those w
     $small = $catalogue->createPlan([
         'code' => 'small', 'name' => 'Small', 'currency' => 'EGP', 'included_credits' => 10,
         'credit_rate_set_id' => blRates()->id,
-        'bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 10_000]],
-        'max_rooms' => 20,
+        'price_minor' => 10_000,
+        'max_rooms_per_hotel' => 20,
     ]);
     $catalogue->publishVersion($small->versions()->first());
     [$owner, $account] = blAccount([45]);
@@ -196,7 +221,7 @@ it('refuses any plan whose limits the account is over, and migrates only those w
     app(Subscriptions::class)->moveToFree($fits->subscription, 'trial_ended');
     app(Subscriptions::class)->moveToFree($over->subscription, 'trial_ended');
 
-    $catalogue->publishVersion($catalogue->createVersion($v1->plan, ['max_rooms' => 20]));
+    $catalogue->publishVersion($catalogue->createVersion($v1->plan, ['max_rooms_per_hotel' => 20]));
 
     expect($fits->subscription->fresh()->migrate_to_plan_version_id)->not->toBeNull()
         ->and($over->subscription->fresh()->migrate_to_plan_version_id)->toBeNull();

@@ -7,9 +7,9 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One hotel's part of an order (spec 034). Hotel name, room count and band are
- * copied at the moment the order was made, so the line explains itself even
- * after the hotel changes or is deleted.
+ * One plan's part of an order (spec 034, 045): its price for a period, or the
+ * price difference of an upgrade. The plan's name and version are copied when
+ * the order is made, so the line explains itself after the plan is renamed.
  */
 class OrderLine extends Model
 {
@@ -20,14 +20,12 @@ class OrderLine extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'order_id', 'hotel_id', 'hotel_name', 'room_count', 'band_min_rooms', 'band_max_rooms',
+        'order_id', 'plan_name', 'plan_version', 'from_plan_name',
         'fee_minor', 'proration_numerator', 'proration_denominator', 'net_minor',
     ];
 
     protected $casts = [
-        'room_count' => 'integer',
-        'band_min_rooms' => 'integer',
-        'band_max_rooms' => 'integer',
+        'plan_version' => 'integer',
         'fee_minor' => 'integer',
         'proration_numerator' => 'integer',
         'proration_denominator' => 'integer',

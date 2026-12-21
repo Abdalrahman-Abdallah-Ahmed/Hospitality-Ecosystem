@@ -26,10 +26,7 @@ function pcatAdmin($test)
     return $test->withHeaders(apiHeaders())->actingAs(User::factory()->role(UserRole::SUPER_ADMIN)->create(), 'sanctum');
 }
 
-const PCAT_BANDS = [
-    ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => 100_000],
-    ['min_rooms' => 31, 'max_rooms' => null, 'fee_minor' => 200_000],
-];
+const PCAT_PRICE = 100_000;
 
 it('creates, versions and publishes a plan through the API', function () {
     $rates = pcatAdmin($this)->postJson('/api/superadmin/credit-rate-sets', ['rates' => ['ai_messages' => 1, 'whatsapp_outbound' => 0]])
@@ -38,7 +35,7 @@ it('creates, versions and publishes a plan through the API', function () {
 
     $plan = pcatAdmin($this)->postJson('/api/superadmin/plans', [
         'code' => 'starter', 'name' => 'Starter', 'currency' => 'EGP',
-        'included_credits' => 750, 'credit_rate_set_id' => $rates, 'bands' => PCAT_BANDS,
+        'included_credits' => 750, 'credit_rate_set_id' => $rates, 'price_minor' => PCAT_PRICE,
     ])->assertCreated()->assertJsonPath('body.status', 'draft')->json('body');
 
     $versionId = $plan['versions'][0]['id'];
@@ -51,12 +48,12 @@ it('creates, versions and publishes a plan through the API', function () {
         ->assertStatus(422);
 });
 
-it('refuses invalid bands and unpublished rate sets', function () {
+it('refuses unpublished rate sets, bands, max_rooms and a negative price', function () {
     $draft = CreditRateSet::create(['version' => 9, 'rates' => ['ai_messages' => 1]]);
 
     pcatAdmin($this)->postJson('/api/superadmin/plans', [
         'code' => 'x', 'name' => 'X', 'currency' => 'EGP', 'included_credits' => 1,
-        'credit_rate_set_id' => $draft->id, 'bands' => PCAT_BANDS,
+        'credit_rate_set_id' => $draft->id, 'price_minor' => PCAT_PRICE,
     ])->assertStatus(422);
 
     blPlan('seed');
@@ -65,22 +62,71 @@ it('refuses invalid bands and unpublished rate sets', function () {
     pcatAdmin($this)->postJson('/api/superadmin/plans', [
         'code' => 'y', 'name' => 'Y', 'currency' => 'EGP', 'included_credits' => 1,
         'credit_rate_set_id' => $published->id,
-        'bands' => [['min_rooms' => 0, 'max_rooms' => 10, 'fee_minor' => 1], ['min_rooms' => 12, 'max_rooms' => null, 'fee_minor' => 1]],
+        'price_minor' => -1,
     ])->assertStatus(422);
+
+    // The retired fields fail loudly instead of being ignored (spec 045).
+    foreach (['bands' => [['min_rooms' => 0, 'max_rooms' => null, 'fee_minor' => 1]], 'max_rooms' => 30] as $field => $value) {
+        pcatAdmin($this)->postJson('/api/superadmin/plans', [
+            'code' => 'z', 'name' => 'Z', 'currency' => 'EGP', 'included_credits' => 1,
+            'credit_rate_set_id' => $published->id, 'price_minor' => 1, $field => $value,
+        ])->assertStatus(422)->assertJsonValidationErrors([$field]);
+    }
 
     pcatAdmin($this)->postJson('/api/superadmin/credit-rate-sets', ['rates' => ['not_a_meter' => 1]])->assertStatus(422);
 });
 
+it('creates and publishes a bundle: price, hotels, rooms per hotel, credits and features (Q15)', function () {
+    $rates = blRates()->id;
+
+    $plan = pcatAdmin($this)->postJson('/api/superadmin/plans', [
+        'code' => 'growth', 'name' => 'Growth', 'currency' => 'EGP', 'included_credits' => 5000,
+        'credit_rate_set_id' => $rates, 'price_minor' => 400_000, 'max_hotels' => 3, 'max_rooms_per_hotel' => 30,
+        'ai_features' => ['concierge', 'insights'],
+    ])->assertCreated()->json('body');
+
+    expect($plan['versions'][0])->toMatchArray([
+        'price_minor' => 400_000, 'max_hotels' => 3, 'max_rooms_per_hotel' => 30, 'included_credits' => 5000, 'ai_features' => ['concierge', 'insights'],
+    ])->not->toHaveKeys(['bands', 'max_rooms']);
+
+    pcatAdmin($this)->postJson("/api/superadmin/plans/{$plan['id']}/versions/{$plan['versions'][0]['id']}/publish")->assertOk();
+    [$owner] = blAccount();
+
+    expect(blCall($owner, 'GET', '/api/plans')->json('body.data.0'))
+        ->toMatchArray(['code' => 'growth', 'price_minor' => 400_000, 'max_hotels' => 3, 'max_rooms_per_hotel' => 30]);
+});
+
+it('treats an empty limit as unlimited and a new version copies what it does not change', function () {
+    $plan = pcatAdmin($this)->postJson('/api/superadmin/plans', [
+        'code' => 'open', 'name' => 'Open', 'currency' => 'EGP', 'included_credits' => 10,
+        'credit_rate_set_id' => blRates()->id, 'price_minor' => 1_000, 'max_hotels' => null,
+    ])->assertCreated()->json('body');
+
+    expect($plan['versions'][0]['max_hotels'])->toBeNull()->and($plan['versions'][0]['max_rooms_per_hotel'])->toBeNull();
+
+    $next = pcatAdmin($this)->postJson("/api/superadmin/plans/{$plan['id']}/versions", ['price_minor' => 2_000])
+        ->assertCreated()->json('body.versions.1');
+    expect($next['price_minor'])->toBe(2_000);
+});
+
+it('refuses a price that is missing or negative, and a limit of zero', function (array $override) {
+    pcatAdmin($this)->postJson('/api/superadmin/plans', [
+        'code' => 'bad', 'name' => 'Bad', 'currency' => 'EGP', 'included_credits' => 1,
+        'credit_rate_set_id' => blRates()->id, 'price_minor' => 1, ...$override,
+    ])->assertStatus(422);
+})->with([
+    'no price' => [['price_minor' => null]],
+    'negative price' => [['price_minor' => -5]],
+    'zero hotels' => [['max_hotels' => 0]],
+    'zero rooms per hotel' => [['max_rooms_per_hotel' => 0]],
+]);
+
 it('keeps an existing subscriber on its version until migrated (US7-1, US7-2, SC-005)', function () {
     [, $account] = blAccount();
-    $v1 = blPlan('starter', [100_000, 1, 1]);
+    $v1 = blPlan('starter', 100_000);
     $subscription = blActivate($account, $v1);
 
-    $v2 = pcatAdmin($this)->postJson("/api/superadmin/plans/{$v1->plan_id}/versions", ['bands' => [
-        ['min_rooms' => 0, 'max_rooms' => 30, 'fee_minor' => 120_000],
-        ['min_rooms' => 31, 'max_rooms' => 100, 'fee_minor' => 1],
-        ['min_rooms' => 101, 'max_rooms' => null, 'fee_minor' => 1],
-    ]])->assertCreated()->json('body.versions.1.id');
+    $v2 = pcatAdmin($this)->postJson("/api/superadmin/plans/{$v1->plan_id}/versions", ['price_minor' => 120_000])->assertCreated()->json('body.versions.1.id');
     pcatAdmin($this)->postJson("/api/superadmin/plans/{$v1->plan_id}/versions/{$v2}/publish")->assertOk();
 
     $this->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());

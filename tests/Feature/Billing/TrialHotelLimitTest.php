@@ -33,7 +33,12 @@ it('refuses a second hotel on a trial account (US1-5)', function () {
 
     tlAddHotel($this, $account->id, 'Second')
         ->assertStatus(422)
-        ->assertJsonPath('body.reason', 'trial_hotel_limit');
+        ->assertJsonPath('body.reason', 'trial_hotel_limit')
+        // Spec 045, FR-015: the same breach shape as every other limit refusal.
+        ->assertJsonPath('body.limit', 'hotels')
+        ->assertJsonPath('body.max', 1)
+        ->assertJsonPath('body.current', 1)
+        ->assertJsonPath('body.hotel', null);
 
     expect(Hotel::where('hotel_group_id', $account->id)->count())->toBe(1);
 });

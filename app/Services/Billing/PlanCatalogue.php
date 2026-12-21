@@ -22,37 +22,42 @@ use Illuminate\Support\Facades\DB;
 class PlanCatalogue
 {
     /** What a plan version prices; the rest of a version is bookkeeping. */
-    private const VERSION_FIELDS = ['currency', 'included_credits', 'credit_rate_set_id', 'bands', 'ai_features', 'max_hotels', 'max_rooms'];
+    private const VERSION_FIELDS = ['currency', 'included_credits', 'credit_rate_set_id', 'price_minor', 'ai_features', 'max_hotels', 'max_rooms_per_hotel'];
 
     /** Version fields where null is a value (no limit), not "copy the latest". */
-    private const NULLABLE_FIELDS = ['max_hotels', 'max_rooms'];
+    private const NULLABLE_FIELDS = ['max_hotels', 'max_rooms_per_hotel'];
 
     /**
      * What a subscription stores of a version (FR-010). Reading this copy,
      * never the catalogue, is what keeps a catalogue edit from changing an
      * existing customer's price.
      *
-     * @param  array{bands?: array, included_credits?: int}|null  $custom
+     * @param  array{price_minor?: int, included_credits?: int, max_hotels?: int|null, max_rooms_per_hotel?: int|null}|null  $custom
      * @return array<string, mixed>
      */
     public function snapshot(PlanVersion $version, ?array $custom = null): array
     {
         $version->loadMissing(['plan', 'creditRateSet']);
 
+        // A custom key that is present wins, even as null (no limit): `??` would fall
+        // back to the plan for an unlimited custom limit.
+        $pick = fn (string $key, mixed $planValue) => $custom !== null && array_key_exists($key, $custom) ? $custom[$key] : $planValue;
+
         return [
             'plan_code' => $version->plan->code,
+            'plan_name' => $version->plan->name,
             'plan_version' => $version->version,
             'currency' => $version->currency,
-            'bands' => $custom['bands'] ?? $version->bands,
-            'included_credits' => $custom['included_credits'] ?? $version->included_credits,
+            'price_minor' => $pick('price_minor', $version->price_minor),
+            'included_credits' => $pick('included_credits', $version->included_credits),
             'credit_rate_set_id' => $version->credit_rate_set_id,
             'credit_rate_set_version' => $version->creditRateSet->version,
             'credit_rates' => $version->creditRateSet->rates,
             'custom' => $custom !== null,
             // Spec 044: what the plan includes and allows.
             'ai_features' => $version->ai_features ?? AiFeature::values(),
-            'max_hotels' => $version->max_hotels,
-            'max_rooms' => $version->max_rooms,
+            'max_hotels' => $pick('max_hotels', $version->max_hotels),
+            'max_rooms_per_hotel' => $pick('max_rooms_per_hotel', $version->max_rooms_per_hotel),
         ];
     }
 
@@ -120,7 +125,7 @@ class PlanCatalogue
 
     public function publishVersion(PlanVersion $version): PlanVersion
     {
-        $this->assertFreeWhenFallback($version->plan, $version->bands ?? []);
+        $this->assertFreeWhenFallback($version->plan, $version->price_minor);
 
         return DB::transaction(function () use ($version) {
             if (! $version->isPublished()) {
@@ -181,7 +186,7 @@ class PlanCatalogue
      */
     private function scheduleMigration(Builder $subscriptions, PlanVersion $to): int
     {
-        if ($to->max_hotels !== null || $to->max_rooms !== null) {
+        if ($to->max_hotels !== null || $to->max_rooms_per_hotel !== null) {
             $limits = app(PlanLimits::class);
             $fitting = $subscriptions->with('account')->get()
                 ->filter(fn (Subscription $subscription) => $subscription->account && $limits->fits($subscription->account, $to))
@@ -247,7 +252,7 @@ class PlanCatalogue
         return DB::transaction(function () use ($plan, $fallback) {
             if ($fallback) {
                 $version = $plan->currentVersion ?? throw new DomainRuleException('Publish a version before marking the plan as the Free plan.', 422);
-                $this->assertFreeWhenFallback($plan, $version->bands, true);
+                $this->assertFreeWhenFallback($plan, $version->price_minor, true);
 
                 Plan::query()->whereKeyNot($plan->id)->where('is_free_fallback', true)->get()
                     ->each(fn (Plan $other) => $other->forceFill(['is_free_fallback' => false])->save());
@@ -263,23 +268,24 @@ class PlanCatalogue
     /**
      * A Free plan's versions charge nothing (spec 044): Free accounts follow
      * their plan's newest version and never get an order.
-     *
-     * @param  array<int, mixed>  $bands
      */
-    private function assertFreeWhenFallback(Plan $plan, array $bands, bool $marking = false): void
+    private function assertFreeWhenFallback(Plan $plan, mixed $price, bool $marking = false): void
     {
-        $free = $bands !== [] && collect($bands)->every(fn ($band) => ($band['fee_minor'] ?? null) === 0);
-
-        if (($marking || $plan->is_free_fallback) && ! $free) {
-            throw new DomainRuleException('The Free plan must charge nothing: every room-count band needs a fee of 0.', 422);
+        if (($marking || $plan->is_free_fallback) && $price !== 0) {
+            throw new DomainRuleException('The Free plan must charge nothing: its price must be 0.', 422);
         }
     }
 
     /** @param  array<string, mixed>  $data */
     private function assertValidVersion(array $data, Plan $plan): void
     {
-        PlanVersion::assertValidBands($data['bands'] ?? []);
-        $this->assertFreeWhenFallback($plan, $data['bands'] ?? []);
+        $price = $data['price_minor'] ?? null;
+
+        if (! is_int($price) || $price < 0) {
+            throw new DomainRuleException('The price must be a whole amount in minor units, zero or more.', 422);
+        }
+
+        $this->assertFreeWhenFallback($plan, $price);
 
         $features = $data['ai_features'] ?? [];
 
@@ -287,7 +293,7 @@ class PlanCatalogue
             throw new DomainRuleException('AI features must be distinct values from: '.implode(', ', AiFeature::values()).'.', 422);
         }
 
-        foreach (['max_hotels', 'max_rooms'] as $limit) {
+        foreach (['max_hotels', 'max_rooms_per_hotel'] as $limit) {
             if (($data[$limit] ?? null) !== null && (! is_int($data[$limit]) || $data[$limit] < 1)) {
                 throw new DomainRuleException("The {$limit} limit must be empty or at least 1.", 422);
             }

@@ -10,9 +10,9 @@ use App\Models\Subscription;
 use App\Models\User;
 
 /**
- * Changing the plan of an active subscription (spec 034, R8): a plan costing
- * the account more applies now, with a prorated order and the full credit
- * difference; anything else waits for renewal.
+ * Changing the plan of an active subscription (spec 034, R8; spec 045): a plan
+ * with a higher price applies now, with an order for the prorated price
+ * difference and the full credit difference; anything else waits for renewal.
  */
 class PlanChanges
 {
@@ -38,7 +38,7 @@ class PlanChanges
         app(PlanLimits::class)->assertFits($subscription->account, $version);
 
         $newTerms = $this->catalogue->snapshot($version);
-        if ($this->orders->costsMore($subscription, $subscription->terms['bands'], $newTerms['bands'])) {
+        if ($newTerms['price_minor'] > $subscription->terms['price_minor']) {
             return ['upgraded', $this->upgrade($subscription, $version, $newTerms, $by)];
         }
 

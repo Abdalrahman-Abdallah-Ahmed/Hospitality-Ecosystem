@@ -270,7 +270,7 @@ it('reads margin from subscription orders, and returns null where there is no re
     $admin = User::factory()->role(UserRole::SUPER_ADMIN)->create();
 
     ExchangeRate::create(['currency' => 'EGP', 'usd_per_unit' => '0.02', 'effective_from' => now()->subYear()->toDateString()]);
-    blActivate($paying->hotelGroup, blPlan('margin', [5_210_000, 1, 1]));
+    blActivate($paying->hotelGroup, blPlan('margin', 5_210_000));
 
     // 100 USD of cost each.
     logCall($paying, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 100_000_000]);
@@ -305,7 +305,7 @@ it('reads margin from subscription orders, and returns null where there is no re
 
 it('returns a null margin when an order currency has no exchange rate', function () {
     $hotel = costHotel('NoRate');
-    blActivate($hotel->hotelGroup, blPlan('gbp', [100_000, 1, 1], currency: 'GBP'));
+    blActivate($hotel->hotelGroup, blPlan('gbp', 100_000, currency: 'GBP'));
 
     expect(app(SubscriptionRevenue::class)->forRange($hotel->hotelGroup, now()->startOfMonth(), now()->addDay()))
         ->usd->toBeNull()
@@ -466,7 +466,7 @@ it('alerts on a thin margin without throttling anything', function () {
     // abuse stop is a different mechanism with a different purpose.
     config(['ai_cost.daily_ceiling_usd' => 1000.00]);
     ExchangeRate::create(['currency' => 'EGP', 'usd_per_unit' => '0.02', 'effective_from' => now()->subYear()->toDateString()]);
-    blActivate($hotel->hotelGroup, blPlan('thin', [100_000, 1, 1]));
+    blActivate($hotel->hotelGroup, blPlan('thin', 100_000));
 
     // 60 USD of cost against a few dollars of month-to-date revenue.
     logCall($hotel, AiTriggerKind::GUEST_MESSAGE, ['inputTokens' => 60_000_000]);

@@ -4,7 +4,8 @@ namespace App\Enums;
 
 /**
  * The billing-standing notices sent to an account's owner and admins (spec
- * 036), and the move to the Free plan (spec 044).
+ * 036), the move to the Free plan (spec 044) and the plans an account outgrew
+ * (spec 045).
  */
 enum BillingNoticeKind: string
 {
@@ -15,4 +16,8 @@ enum BillingNoticeKind: string
     case EXPIRED = 'expired';
     case RESTORED = 'restored';
     case MOVED_TO_FREE = 'moved_to_free';
+
+    // Spec 045: a plan the account has outgrown. Both carry the breach.
+    case CHANGE_DROPPED = 'change_dropped';
+    case FREE_NOT_FITTING = 'free_not_fitting';
 }

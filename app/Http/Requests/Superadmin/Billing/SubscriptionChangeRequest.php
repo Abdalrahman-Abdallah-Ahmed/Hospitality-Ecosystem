@@ -19,10 +19,10 @@ class SubscriptionChangeRequest extends FormRequest
     {
         return [
             'reason' => ['required', 'string', 'max:500'],
-            'bands' => ['sometimes', 'array', 'min:1'],
-            'bands.*.min_rooms' => ['required_with:bands', 'integer', 'min:0'],
-            'bands.*.max_rooms' => ['present_with:bands', 'nullable', 'integer', 'min:0'],
-            'bands.*.fee_minor' => ['required_with:bands', 'integer', 'min:0'],
+            'price_minor' => ['sometimes', 'integer', 'min:0'],
+            'bands' => ['prohibited'],
+            'max_hotels' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'max_rooms_per_hotel' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'included_credits' => ['sometimes', 'integer', 'min:0'],
             'ends_at' => ['sometimes', 'date'],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:1000'],

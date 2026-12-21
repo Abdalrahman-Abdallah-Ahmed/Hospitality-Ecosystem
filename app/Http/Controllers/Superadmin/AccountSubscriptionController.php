@@ -68,7 +68,7 @@ class AccountSubscriptionController extends Controller
     {
         $subscription = $this->subscriptions->setCustomTerms(
             $this->subscriptionOf($account),
-            $request->safe()->only(['bands', 'included_credits']),
+            $request->safe()->only(['price_minor', 'included_credits', 'max_hotels', 'max_rooms_per_hotel']),
             $request->validated('reason'),
         );
 

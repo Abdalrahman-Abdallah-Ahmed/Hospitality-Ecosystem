@@ -58,8 +58,19 @@ return [
     'standing_moved_to_free_body' => 'You can keep running your hotel as before: rooms, reservations, check-ins, housekeeping and tasks all keep working. The AI concierge keeps answering guests with a small monthly allowance of credits; the AI advisor, insights, recommendations and proactive messages are not included. Choose a paid plan at any time to switch everything back on.',
     'not_in_plan' => 'This AI feature is not included in your plan. Choose a paid plan to use it.',
     'not_in_plan_whatsapp_reply' => 'The AI assistant is not included in your plan. Choose a paid plan in the dashboard to use it.',
-    'plan_limit_hotels' => 'Your plan has reached its hotel limit. Choose a plan that allows more hotels.',
-    'plan_limit_rooms' => 'Your plan allows up to :max rooms. Choose a paid plan to add more.',
+    'plan_limit_hotels' => 'The plan allows up to :max hotels. Choose a plan that allows more hotels.',
+    'plan_limit_rooms' => 'The plan allows up to :max rooms in each hotel, and :hotel has :current. Choose a plan with more rooms per hotel.',
     'free_starts_after_trial' => 'The Free plan starts by itself when your trial ends. Choose a paid plan to keep every feature.',
     'moves_to_free' => 'Your account moves to the Free plan at the end of the paid period.',
+    // Spec 045: a plan the account has outgrown. The unnamed sentence goes to
+    // recipients who cannot open the hotel it is about.
+    'standing_change_dropped_title' => 'Your scheduled plan change was cancelled',
+    'standing_change_dropped_body_hotels' => 'You scheduled :plan, which allows up to :max hotels, but your account now has :current. Your account stays on its current plan and renews at its current price.',
+    'standing_change_dropped_body_rooms' => 'You scheduled :plan, which allows up to :max rooms in each hotel, but :hotel now has :current. Your account stays on its current plan and renews at its current price.',
+    'standing_change_dropped_body_rooms_unnamed' => 'You scheduled :plan, which allows up to :max rooms in each hotel, but one of your hotels now has more. Your account stays on its current plan and renews at its current price.',
+    'standing_free_not_fitting_title' => 'Your account is read-only',
+    'standing_free_not_fitting_body_hotels' => 'Your subscription has ended, and the Free plan allows up to :max hotels, but your account has :current. Your account is read-only until you choose a plan that fits.',
+    'standing_free_not_fitting_body_rooms' => 'Your subscription has ended, and the Free plan allows up to :max rooms in each hotel, but :hotel has :current. Your account is read-only until you choose a plan that fits.',
+    'standing_free_not_fitting_body_rooms_unnamed' => 'Your subscription has ended, and the Free plan allows up to :max rooms in each hotel, but one of your hotels has more. Your account is read-only until you choose a plan that fits.',
+    'custom_price_on_free' => 'An account on the Free plan cannot have a price: it is never charged. Assign a paid plan first.',
 ];

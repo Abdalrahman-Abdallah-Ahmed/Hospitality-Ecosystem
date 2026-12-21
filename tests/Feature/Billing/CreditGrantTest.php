@@ -67,9 +67,9 @@ it('grants each renewal its own period credits', function () {
 
 it('grants an upgrade the difference in included credits for 12 months (FR-007)', function () {
     [, $account] = blAccount();
-    $subscription = blActivate($account, blPlan('starter', [100_000, 200_000, 300_000], credits: 1000));
+    $subscription = blActivate($account, blPlan('starter', 100_000, credits: 1000));
 
-    app(PlanChanges::class)->change($subscription, blPlan('pro', [150_000, 250_000, 350_000], credits: 3000), null);
+    app(PlanChanges::class)->change($subscription, blPlan('pro', 150_000, credits: 3000), null);
 
     $grant = CreditGrant::query()->where('hotel_group_id', $account->id)->where('source', CreditGrantSource::UPGRADE)->sole();
 
@@ -85,8 +85,8 @@ it('grants once however many times an event arrives (FR-004)', function () {
     TrialStarted::dispatch($subscription);
     TrialStarted::dispatch($subscription);
 
-    $upgraded = blActivate($account, blPlan('starter', [100_000, 200_000, 300_000], credits: 1000));
-    app(PlanChanges::class)->change($upgraded, blPlan('pro', [150_000, 250_000, 350_000], credits: 3000), null);
+    $upgraded = blActivate($account, blPlan('starter', 100_000, credits: 1000));
+    app(PlanChanges::class)->change($upgraded, blPlan('pro', 150_000, credits: 3000), null);
     $upgrade = CreditGrant::query()->where('source', CreditGrantSource::UPGRADE)->sole();
     SubscriptionUpgraded::dispatch($upgraded->fresh(), Order::findOrFail($upgrade->origin_id), 2000, now()->addYear());
 

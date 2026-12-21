@@ -305,7 +305,7 @@ Both parameters are optional and default to the current calendar month.
 ### Margin
 
 Revenue comes from the account's orders (spec 034): the net amount, VAT
-excluded, of every `first_period`, `period`, `upgrade` and `hotel_added` order
+excluded, of every `first_period`, `period`, `upgrade` and `hotel_added` order (the last only on orders made before spec 045)
 whose service time overlaps the range, apportioned by the overlapping time. A
 voided order counts for nothing. It is converted to USD with the exchange rate
 in effect when each order's service began, and both are shown: `revenue` in

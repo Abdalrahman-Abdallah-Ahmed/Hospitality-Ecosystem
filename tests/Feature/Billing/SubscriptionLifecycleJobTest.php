@@ -75,26 +75,27 @@ it('renews from the old period end with a new order (US5-1, US5-6)', function ()
 
     $order = $subscription->currentPeriod->order()->with('lines')->first();
     expect($order->kind)->toBe(OrderKind::PERIOD)
-        ->and($order->lines[0]->only(['room_count', 'band_min_rooms', 'band_max_rooms', 'fee_minor', 'net_minor']))
-        ->toBe(['room_count' => 12, 'band_min_rooms' => 0, 'band_max_rooms' => 30, 'fee_minor' => 100_000, 'net_minor' => 100_000])
+        ->and($order->lines)->toHaveCount(1)
+        ->and($order->lines[0]->only(['plan_name', 'plan_version', 'from_plan_name', 'fee_minor', 'net_minor']))
+        ->toBe(['plan_name' => 'Starter', 'plan_version' => 1, 'from_plan_name' => null, 'fee_minor' => 100_000, 'net_minor' => 100_000])
         ->and($order->vat_minor)->toBe(14_000)
         ->and($order->total_minor)->toBe(114_000);
 });
 
-it('bills a room count that crossed a band from the next period only (US5-2)', function () {
-    [, $account, [$hotel]] = blAccount([28]);
-    $subscription = blActivate($account, blPlan('starter'));
-    avRooms($hotel, avType($hotel, 'Extra'), 5);
-
-    expect($subscription->currentPeriod->order->net_minor)->toBe(100_000);
+it('renews an account of three hotels with one line at the plan\'s price (Q10)', function () {
+    [, $account] = blAccount([12, 45, 3]);
+    $subscription = blActivate($account, blPlan('starter', 100_000));
 
     $this->travelTo($subscription->currentPeriod->ends_at->copy()->addMinute());
     ljRun();
 
-    expect($subscription->fresh()->currentPeriod->order->net_minor)->toBe(200_000);
+    $order = $subscription->fresh()->currentPeriod->order()->with('lines')->first();
+    expect($order->lines)->toHaveCount(1)
+        ->and($order->lines[0]->only(['plan_name', 'fee_minor', 'net_minor']))->toBe(['plan_name' => 'Starter', 'fee_minor' => 100_000, 'net_minor' => 100_000])
+        ->and($order->net_minor)->toBe(100_000);
 });
 
-it('charges a hotel added mid-period, prorated, and refunds none removed (US5-3, US5-4)', function () {
+it('makes no order for a hotel added mid-period, and refunds none removed (spec 045, Q9)', function () {
     [, $account, [$hotel]] = blAccount([12]);
     $subscription = blActivate($account, blPlan('starter'));
     $period = $subscription->currentPeriod;
@@ -105,9 +106,8 @@ it('charges a hotel added mid-period, prorated, and refunds none removed (US5-3,
         ->postJson("/api/superadmin/accounts/{$account->id}/hotels", ['name' => 'Second', 'slug' => 'second-'.uniqid(), 'city' => 'Luxor'])
         ->assertCreated();
 
-    $added = Order::where('kind', OrderKind::HOTEL_ADDED)->with('lines')->firstOrFail();
-    expect($added->net_minor)->toBe(50_000)
-        ->and($added->lines[0]->hotel_name)->toBe('Second');
+    expect(Order::where('kind', OrderKind::HOTEL_ADDED)->count())->toBe(0)
+        ->and(Order::where('subscription_id', $subscription->id)->count())->toBe(1);
 
     $hotel->delete();
 

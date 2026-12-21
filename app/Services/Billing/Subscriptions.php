@@ -11,7 +11,6 @@ use App\Events\Billing\TrialStarted;
 use App\Exceptions\BillingRuleException;
 use App\Exceptions\DomainRuleException;
 use App\Models\CreditGrant;
-use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\PlanVersion;
 use App\Models\Subscription;
@@ -22,6 +21,7 @@ use App\Services\Notifications\StaffNotices;
 use App\Support\Audit\EventLogger;
 use App\Support\Billing\BillingPeriods;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -54,7 +54,7 @@ class Subscriptions
             'trial_ends_at' => now()->addDays((int) config('billing.trial_days')),
             'trial_credit_allowance' => (int) config('billing.trial_credit_allowance'),
             'trial_hotel_limit' => $free?->max_hotels ?? (int) config('billing.trial_hotel_limit'),
-            'trial_room_limit' => $free?->max_rooms,
+            'trial_room_limit' => $free?->max_rooms_per_hotel,
         ])->save();
 
         $this->audit($subscription, 'trial_started');
@@ -198,10 +198,21 @@ class Subscriptions
             $automatic = in_array($cause, ['trial_ended', 'cancellation_ended'], true);
             $version = $this->catalogue->freeFallback();
 
-            if ($automatic && (! $version
-                || ! app(PlanLimits::class)->fits($subscription->account, $version)
-                || $subscription->overdueTotals() !== [])) {
-                return $this->expire($subscription);
+            // A deleted account keeps its subscription row: it ends, and never goes to Free.
+            $deleted = $subscription->account === null;
+            $breach = $automatic && $version ? $this->breachOf($subscription, $version) : null;
+            $owes = $automatic && $subscription->overdueTotals() !== [];
+
+            if ($automatic && (! $version || $deleted || $breach || $owes)) {
+                $expired = $this->expire($subscription);
+
+                // A cancelled account over the Free plan's limits is told why it is read-only
+                // (spec 045, FR-012b); one that owes an order is told about that, not limits.
+                if ($breach && ! $owes && $cause === 'cancellation_ended') {
+                    BillingStandingNotification::toAccount($subscription->hotel_group_id, BillingNoticeKind::FREE_NOT_FITTING, ['plan' => $version->plan->name, ...$breach]);
+                }
+
+                return $expired;
             }
 
             if (! $version) {
@@ -234,7 +245,7 @@ class Subscriptions
 
             BillingStandingNotification::toAccount($subscription->hotel_group_id, BillingNoticeKind::MOVED_TO_FREE, [
                 'state' => SubscriptionState::FREE->value,
-                ...array_intersect_key($terms, array_flip(['included_credits', 'ai_features', 'max_hotels', 'max_rooms'])),
+                ...array_intersect_key($terms, array_flip(['included_credits', 'ai_features', 'max_hotels', 'max_rooms_per_hotel'])),
             ]);
 
             return $subscription;
@@ -374,19 +385,6 @@ class Subscriptions
         });
     }
 
-    /**
-     * A hotel joined an account mid-period: charge its band, prorated to the
-     * period end (FR-023). Accounts with no paid period are not charged.
-     */
-    public function hotelJoined(Hotel $hotel): void
-    {
-        $subscription = Subscription::query()->where('hotel_group_id', $hotel->hotel_group_id)->first();
-
-        if ($subscription?->currentPeriod && in_array($subscription->state, [SubscriptionState::ACTIVE, SubscriptionState::GRACE, SubscriptionState::CANCELLED], true)) {
-            $this->orders->forHotelAdded($subscription, $hotel, now());
-        }
-    }
-
     public function extendTrial(Subscription $subscription, CarbonInterface $endsAt, string $reason): Subscription
     {
         return $this->locked($subscription, function (Subscription $subscription) use ($endsAt, $reason) {
@@ -432,16 +430,17 @@ class Subscriptions
      * Custom terms for one account (US7-4). They apply to every order made from
      * now on; orders already made keep their amounts.
      *
-     * @param  array{bands?: array, included_credits?: int}  $custom
+     * @param  array{price_minor?: int, included_credits?: int, max_hotels?: int|null, max_rooms_per_hotel?: int|null}  $custom  a key left out keeps the plan's value, a null limit is unlimited
      */
     public function setCustomTerms(Subscription $subscription, array $custom, string $reason): Subscription
     {
-        if (isset($custom['bands'])) {
-            PlanVersion::assertValidBands($custom['bands']);
-        }
-
         return $this->locked($subscription, function (Subscription $subscription) use ($custom, $reason) {
             $version = $subscription->planVersion ?? throw new DomainRuleException('Assign a plan before setting custom terms.', 422);
+
+            // A Free account never gets an order, so a price there would never be charged (R10).
+            if ($subscription->state === SubscriptionState::FREE && ($custom['price_minor'] ?? 0) > 0) {
+                throw new DomainRuleException(__('billing.custom_price_on_free'), 422);
+            }
 
             $subscription->forceFill([
                 'terms' => $this->catalogue->snapshot($version, $custom),
@@ -492,25 +491,75 @@ class Subscriptions
         EventLogger::recordPlatform("billing.{$verb}", $subscription, context: $context);
     }
 
+    /**
+     * Apply what is waiting for a new period: a super admin's migration first, then
+     * the owner's scheduled change. Each is checked against the account's hotels
+     * and rooms at this moment (spec 045, R7): one the account has outgrown is
+     * cleared and recorded, and the period starts on the terms it has. A migration
+     * is skipped without a notice, because the owner never asked for it; a
+     * scheduled change is dropped and the owner told. A migration that applies
+     * clears the scheduled change, as before.
+     */
     private function applyPendingVersion(Subscription $subscription): void
     {
-        $versionId = $subscription->migrate_to_plan_version_id ?? $subscription->scheduled_plan_version_id;
+        $version = $this->waitingVersion($subscription, $subscription->migrate_to_plan_version_id, 'migration_skipped')
+            ?? $this->waitingVersion($subscription, $subscription->scheduled_plan_version_id, 'scheduled_change_dropped', BillingNoticeKind::CHANGE_DROPPED);
 
+        $subscription->forceFill([
+            'migrate_to_plan_version_id' => null,
+            'scheduled_plan_version_id' => null,
+            ...($version ? [
+                'plan_version_id' => $version->id,
+                'terms' => $this->catalogue->snapshot($version),
+                'has_custom_terms' => false,
+            ] : []),
+        ])->save();
+
+        if ($version) {
+            $this->audit($subscription, 'plan_version_applied', ['plan_version_id' => $version->id]);
+        }
+    }
+
+    /**
+     * The version waiting for this period, or null when there is none or the
+     * account has outgrown it. An outgrown one is recorded as $verb and, with
+     * $notice, the account is told.
+     */
+    private function waitingVersion(Subscription $subscription, ?string $versionId, string $verb, ?BillingNoticeKind $notice = null): ?PlanVersion
+    {
         if (! $versionId) {
-            return;
+            return null;
         }
 
         $version = PlanVersion::findOrFail($versionId);
 
-        $subscription->forceFill([
-            'plan_version_id' => $version->id,
-            'terms' => $this->catalogue->snapshot($version),
-            'has_custom_terms' => false,
-            'scheduled_plan_version_id' => null,
-            'migrate_to_plan_version_id' => null,
-        ])->save();
+        if (! $breach = $this->breachOf($subscription, $version)) {
+            return $version;
+        }
 
-        $this->audit($subscription, 'plan_version_applied', ['plan_version_id' => $version->id]);
+        $this->audit($subscription, $verb, [
+            'plan_version_id' => $version->id,
+            ...Arr::except($breach, 'hotel'),
+            'hotel_id' => $breach['hotel']['id'] ?? null,
+        ]);
+
+        if ($notice) {
+            BillingStandingNotification::toAccount($subscription->hotel_group_id, $notice, ['plan' => $version->plan->name, ...$breach]);
+        }
+
+        return null;
+    }
+
+    /**
+     * The limit of $version the account is over, or null when it fits. A deleted
+     * account has no hotels, so nothing to be over: without this, one of them
+     * would stop the lifecycle job for every account after it.
+     *
+     * @return array{limit: string, max: int, current: int, hotel: array{id: string, name: string}|null}|null
+     */
+    private function breachOf(Subscription $subscription, PlanVersion $version): ?array
+    {
+        return $subscription->account ? app(PlanLimits::class)->breachOf($subscription->account, $version) : null;
     }
 
     private function startPeriod(Subscription $subscription, CarbonInterface $start, CarbonInterface $end, ?string $orderId = null): SubscriptionPeriod

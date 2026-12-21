@@ -99,8 +99,8 @@ class SubscriptionResource extends JsonResource
     }
 
     /**
-     * The terms a hotel may see: currency, bands and included credits, and
-     * since spec 044 the AI features and the hotel and room limits.
+     * The terms a hotel may see: currency, the monthly price of the whole account (spec 045),
+     * included credits, the AI features and the hotel and per-hotel room limits.
      *
      * @param  array<string, mixed>  $terms
      * @return array<string, mixed>
@@ -110,10 +110,10 @@ class SubscriptionResource extends JsonResource
         return [
             'currency' => $terms['currency'],
             'included_credits' => $terms['included_credits'],
-            'bands' => $terms['bands'],
+            'price_minor' => $terms['price_minor'],
             'ai_features' => $terms['ai_features'] ?? AiFeature::values(),
             'max_hotels' => $terms['max_hotels'] ?? null,
-            'max_rooms' => $terms['max_rooms'] ?? null,
+            'max_rooms_per_hotel' => $terms['max_rooms_per_hotel'] ?? null,
         ];
     }
 }

@@ -130,7 +130,7 @@ Each order gains `due_at` (null when it can never be overdue), `overdue` (bool),
 
 ## When an order stays unpaid
 
-Only **platform orders of a paying account** can fall overdue: `period` (renewal), `upgrade` and `hotel_added`. First orders only delay a plan's start; top-ups and adjustments are never overdue. A cancelled subscription's orders show as overdue but change nothing; if the owner resumes it, the account becomes read-only at once until they are paid.
+Only **platform orders of a paying account** can fall overdue: `period` (renewal), `upgrade` and `hotel_added` (no longer created since spec 045; an old one still falls due). First orders only delay a plan's start; top-ups and adjustments are never overdue. A cancelled subscription's orders show as overdue but change nothing; if the owner resumes it, the account becomes read-only at once until they are paid.
 
 1. **Due date**: 7 days after the order is created. Until then everything works as normal.
 2. **Billing suspension** (`state: billing_suspended`) as soon as the order is overdue (checked every 15 minutes): the account is **read-only**, exactly like an expired trial, but with its own reason. Login and reads work. No AI runs. Renewals pause. Top-ups are refused. The owner and every admin get a `billing.suspended` notice.
