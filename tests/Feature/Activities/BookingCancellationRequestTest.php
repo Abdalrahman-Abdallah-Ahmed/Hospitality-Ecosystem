@@ -55,15 +55,18 @@ function abAdmin($hotel): User
 
 it('emails each hotel admin once, and nothing else', function () {
     [$hotel, $booking] = abRequested();
+    // Read before the second admin exists: the clock is frozen, so both share
+    // a created_at and abAdmin() could pick either one afterwards.
+    $admin = abAdmin($hotel);
     $secondAdmin = User::factory()->role(UserRole::ADMIN)->create(['hotel_id' => $hotel->id]);
     $guest = Guest::withoutGlobalScope('hotel')->find($booking->guest_id);
 
     // Asking again sends nothing more.
     EventLogger::asAiAgent(fn () => app(BookingCancellationService::class)->request($booking, $guest, 'again'));
 
-    Notification::assertSentToTimes(abAdmin($hotel), BookingCancellationRequestedNotification::class, 1);
+    Notification::assertSentToTimes($admin, BookingCancellationRequestedNotification::class, 1);
     Notification::assertNotSentTo($secondAdmin, BookingCancellationRequestedNotification::class);
-    Notification::assertNotSentTo(abAdmin($hotel), AiTaskCreatedNotification::class);
+    Notification::assertNotSentTo($admin, AiTaskCreatedNotification::class);
 });
 
 it('emails every admin of the hotel', function () {
