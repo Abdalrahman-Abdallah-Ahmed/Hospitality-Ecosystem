@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Support\PhoneSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
 
@@ -62,6 +63,11 @@ trait Filterable
         return $query->where(function (Builder $query) use ($columns, $term) {
             foreach ($columns as $column) {
                 $query->orWhere($column, 'like', '%'.$term.'%');
+            }
+
+            // A phone typed locally finds the one saved in full (spec 047).
+            if (in_array('phone_number', $columns, true)) {
+                PhoneSearch::orMatching($query, $term);
             }
         });
     }

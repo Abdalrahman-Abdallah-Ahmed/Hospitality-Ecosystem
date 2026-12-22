@@ -253,7 +253,7 @@ HTTP `422`:
 | `name` | required, string, max 255. |
 | `email` | required, string, max 255, must be unique across all users. |
 | `password` | required, string, max 255. Hashed automatically — **do not** pre-hash it client-side. Unlike `POST /api/register`, there is **no `password_confirmation` field** on this endpoint. |
-| `phone_number` | optional, string, must be unique across all users if sent. |
+| `phone_number` | optional, string. Saved with its country code, completed with the user's hotel's country (see [Phone numbers](guest-api-documentation.md#phone-numbers)); `422` when it cannot be. Unique across all users **by its digits**, so `01121212122` is taken when `+201121212122` is. |
 | `role` | optional, `admin` or `employee`. Defaults to `employee` if omitted. `admin` is only for the account owner, and `super_admin` is refused for every caller — see below. |
 | `hotel_group_id`, `group_role` | Ignored for every caller — see below. |
 | `team_id` | optional, must reference an existing team, and that team must belong to the resolved hotel (see below) — otherwise `403`. |

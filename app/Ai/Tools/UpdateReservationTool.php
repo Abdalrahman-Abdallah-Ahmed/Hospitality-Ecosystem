@@ -128,7 +128,7 @@ class UpdateReservationTool implements ConfirmsBeforeRunning, Tool, WritesData
                 'first_name' => $schema->string(),
                 'last_name' => $schema->string(),
                 'email' => $schema->string(),
-                'phone_number' => $schema->string(),
+                'phone_number' => $schema->string()->description('Exactly as the admin gave it: do not add or guess a country code.'),
                 'is_primary' => $schema->boolean(),
             ]))->description('Complete replacement list. Exactly one entry must be primary.'),
             'special_requests' => $schema->string(),

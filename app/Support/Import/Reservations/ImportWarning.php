@@ -2,7 +2,7 @@
 
 namespace App\Support\Import\Reservations;
 
-use App\Support\Import\PhoneNormalizer;
+use App\Enums\PhoneProblem;
 
 /**
  * The warning codes an import row can carry (data-model.md). A warning is
@@ -20,9 +20,9 @@ final class ImportWarning
 
     public const RESTORED = 'restored';
 
-    public const PHONE_COUNTRY_UNKNOWN = PhoneNormalizer::WARNING_COUNTRY_UNKNOWN;
+    public const PHONE_COUNTRY_UNKNOWN = PhoneProblem::COUNTRY_UNKNOWN->value;
 
-    public const PHONE_UNRECOGNIZED = PhoneNormalizer::WARNING_UNRECOGNIZED;
+    public const PHONE_UNRECOGNIZED = PhoneProblem::UNRECOGNIZED->value;
 
     public const BOOKING_UNRESOLVED = 'booking_unresolved';
 

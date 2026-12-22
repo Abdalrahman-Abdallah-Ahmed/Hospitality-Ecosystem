@@ -94,7 +94,7 @@ it('groups the rows of one reference into one reservation with a line per room',
         ->and($lines[2]->roomType->name)->toBe('Suite')
         ->and($reservation->reservationGuests)->toHaveCount(2)
         ->and($reservation->guest->first_name)->toBe('Mona')
-        ->and($reservation->guest->phone_number)->toBe('201001234568')
+        ->and($reservation->guest->phone_number)->toBe('+201001234568')
         ->and($import->created_rooms)->toBe(['215'])
         ->and($import->created_room_types)->toBe(['Suite']);
 });

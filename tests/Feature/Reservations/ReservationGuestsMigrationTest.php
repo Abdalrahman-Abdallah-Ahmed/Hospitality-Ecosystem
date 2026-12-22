@@ -11,7 +11,7 @@ function legacyReservationForGuest($hotel, string $code): array
 {
     $guest = Guest::create([
         'hotel_id' => $hotel->id,
-        'phone_number' => '+'.random_int(1000000000, 9999999999),
+        'phone_number' => '+2010'.random_int(10000000, 99999999),
     ]);
     $reservation = Reservation::create([
         'hotel_id' => $hotel->id,

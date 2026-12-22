@@ -29,7 +29,7 @@ beforeEach(function () {
 function vrHotel(): Hotel
 {
     $hotel = avHotel();
-    $hotel->update(['name' => 'Grand Harbor Hotel', 'address' => '12 Corniche Road', 'phone' => '+971 4 000 0000', 'email' => 'stay@grandharbor.test']);
+    $hotel->update(['name' => 'Grand Harbor Hotel', 'address' => '12 Corniche Road', 'phone' => '+971 4 400 0000', 'email' => 'stay@grandharbor.test']);
 
     return $hotel->fresh();
 }

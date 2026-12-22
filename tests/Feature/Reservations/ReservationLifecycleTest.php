@@ -108,7 +108,7 @@ it('lets the AI cancel only what the table allows', function () {
 it('lets the import record a past no-show', function () {
     [$admin, $hotel] = adminWithHotel();
     imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'status'], [
-        ['555-0901', now()->subDays(10)->toDateString(), now()->subDays(8)->toDateString(), 'no_show'],
+        ['+20 100 555 0901', now()->subDays(10)->toDateString(), now()->subDays(8)->toDateString(), 'no_show'],
     ]));
 
     $reservation = Reservation::where('hotel_id', $hotel->id)->sole();

@@ -206,6 +206,11 @@ or edits a user. A model that is not audited but that a session can write uses
   accounts-by-balance reports, and `BillingOverdueController`) pass plain arrays and use no Resource,
   and `Superadmin\DashboardController` adds cost to the usage section itself, because
   `CostVisibilityTest` keeps cost out of `app/Services/Reports/`.
+- **Phone numbers** (spec 047): a guest's, user's or hotel's phone is saved only through the
+  `App\Models\Concerns\SavesFullPhoneNumbers` trait on the model (`+` and the digits with the country
+  code, or a `ValidationException` on that column), never by a request rule alone. Look a person up with
+  `PhoneNormalizer::lookupDigits($typed, $hotel->phoneCountry())`, never `PhoneNumber::digits()` alone, or a
+  number typed locally misses the saved one. `PhoneNumber::digits()` is for comparing digits only.
 - **Other helpers**: `resolveHotel()` (the hotel the request works in; a submitted
   `hotel_id` is never used), `invalidRelation()` (reject cross-tenant foreign keys),
   `unsetAttributes()` (strip client-supplied `hotel_id` before writing).

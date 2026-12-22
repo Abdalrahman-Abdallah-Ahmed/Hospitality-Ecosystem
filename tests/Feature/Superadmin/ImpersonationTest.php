@@ -567,7 +567,7 @@ it('keeps an AI write as ai_agent and names the super admin', function () {
     app('auth')->forgetGuards();
     Auth::setUser($s['admin']->withAccessToken(PersonalAccessToken::findToken($token)));
 
-    aatCall(aatTool($s['admin'], 'CreateGuestTool', 'conv-1'), ['phone_number' => '+44 7700 900124', 'first_name' => 'ThroughAi'], 'call-1');
+    aatCall(aatTool($s['admin'], 'CreateGuestTool', 'conv-1'), ['phone_number' => '+44 7911 123124', 'first_name' => 'ThroughAi'], 'call-1');
 
     $guest = Guest::withoutGlobalScope('hotel')->where('first_name', 'ThroughAi')->firstOrFail();
     $event = EventLog::withoutGlobalScopes()->where('event_type', 'guest.created')->where('subject_id', $guest->id)->firstOrFail();

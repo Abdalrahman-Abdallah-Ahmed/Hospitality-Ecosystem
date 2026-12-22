@@ -528,11 +528,14 @@ it('keeps one hotel out of another hotel reservation imports and their data (SPE
     Storage::fake('local');
     [$adminA, $hotelA] = adminWithHotel();
     [$adminB, $hotelB] = adminWithHotel();
-    $guestB = Guest::create(['hotel_id' => $hotelB->id, 'phone_number' => '201001234567']);
+    // A number written with its country code and no "+" needs the hotel's country (spec 047).
+    $hotelA->update(['country_code' => 'EG']);
+    $hotelB->update(['country_code' => 'EG']);
+    $guestB = Guest::create(['hotel_id' => $hotelB->id, 'phone_number' => '+201001234567']);
     $reservationB = createReservationWithRooms($hotelB, [[]], ['reservation_id' => 'SHARED-1', 'guest_id' => $guestB->id]);
     $roomB = Room::create(['hotel_id' => $hotelB->id, 'room_type_id' => roomTypeIdFor($hotelB), 'room_number' => '301']);
 
-    $importB = imImport($this, $adminB, imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['555-0100', '2026-09-01', '2026-09-04']]));
+    $importB = imImport($this, $adminB, imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['+20 100 555 0100', '2026-09-01', '2026-09-04']]));
 
     // Hotel A's import names hotel B's reference, guest phone and room number.
     $importA = imImport($this, $adminA, imCsv(['reservation_reference', 'guest_phone', 'room_number', 'arrival_date', 'departure_date'], [
@@ -557,7 +560,7 @@ it('keeps one hotel out of another hotel import previews (016)', function () {
     Storage::fake('local');
     [$adminA] = adminWithHotel();
     [$adminB] = adminWithHotel();
-    $csv = fn () => imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['555-0100', '2026-09-01', '2026-09-04']]);
+    $csv = fn () => imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['+20 100 555 0100', '2026-09-01', '2026-09-04']]);
 
     $previewA = imPreview($this, $adminA, $csv())->assertCreated()->json('body.id');
     $previewB = imPreview($this, $adminB, $csv())->assertCreated()->json('body.id');
@@ -667,4 +670,26 @@ it('keeps one hotel out of another hotel advisor conversations (spec 043)', func
     $opened = $call('GET', "/api/ai-advisor/conversations/{$mine}?before={$bMessage}")->assertOk();
 
     expect($opened->getContent())->not->toContain('HOTEL-B-SECRET');
+});
+
+it('never matches or changes another hotel guest holding the same phone number (spec 047)', function () {
+    [$adminA, $hotelA] = wp5AdminWithHotel();
+    [$adminB, $hotelB] = wp5AdminWithHotel();
+    $hotelA->update(['country_code' => 'EG']);
+    $hotelB->update(['country_code' => 'EG']);
+
+    $theirs = Guest::create(['hotel_id' => $hotelB->id, 'first_name' => 'Theirs', 'phone_number' => '+201121212122']);
+
+    $created = $this->withHeaders(wp5Headers())->actingAs($adminA, 'sanctum')
+        ->postJson('/api/guest', ['hotel_id' => $hotelA->id, 'first_name' => 'Ours', 'phone_number' => '01121212122'])
+        ->assertCreated();
+
+    expect($created->json('body.id'))->not->toBe($theirs->id)
+        ->and($created->json('body.phone_number'))->toBe('+201121212122')
+        ->and(Guest::withoutGlobalScope('hotel')->where('phone_number', '+201121212122')->count())->toBe(2)
+        ->and($theirs->fresh()->first_name)->toBe('Theirs')
+        ->and($theirs->fresh()->hotel_id)->toBe($hotelB->id);
+
+    $ids = collect($this->withHeaders(wp5Headers())->actingAs($adminA, 'sanctum')->getJson('/api/guest?search=01121212122')->assertOk()->json('body.data'))->pluck('id');
+    expect($ids)->toContain($created->json('body.id'))->not->toContain($theirs->id);
 });

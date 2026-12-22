@@ -271,7 +271,7 @@ it('sends the model only the guest fields the advisor needs', function () {
         'first_name' => 'Ada',
         'last_name' => 'Lovelace',
         'email' => 'ada@example.com',
-        'phone_number' => '201151793758',
+        'phone_number' => '+201151793758',
     ]);
     Reservation::create([
         'hotel_id' => $hotel->id,

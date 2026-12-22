@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Concerns\BelongsToHotel;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\GuestIdentityService;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +18,7 @@ use Laravel\Ai\Models\ConversationMessage;
 
 class Guest extends Model
 {
-    use BelongsToHotel, Filterable, HasUuids, RecordsEvents, SoftDeletes;
+    use BelongsToHotel, Filterable, HasUuids, RecordsEvents, SavesFullPhoneNumbers, SoftDeletes;
 
     protected $keyType = 'string';
 
@@ -102,6 +104,20 @@ class Guest extends Model
             'preferred_language', 'nationality', 'preferences', 'loyalty_status', 'is_vip',
             'external_id', 'channel', 'master_guest_id',
         ];
+    }
+
+    protected function phoneColumns(): array
+    {
+        return ['phone_number'];
+    }
+
+    /**
+     * The guest's hotel. A new guest has no hotel_id yet when it is saved
+     * (BelongsToHotel stamps it later), so the request's hotel stands in.
+     */
+    protected function countryForPhones(): ?string
+    {
+        return Hotel::phoneCountryFor($this->hotel_id ?: TenantContext::currentHotelId());
     }
 
     public function memories(): HasMany

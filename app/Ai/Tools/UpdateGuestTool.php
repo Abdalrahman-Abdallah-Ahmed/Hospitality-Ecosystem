@@ -70,6 +70,11 @@ class UpdateGuestTool implements Tool, WritesData
             return $result;
         }
 
+        // The number as saved, with its country code, not as it was typed.
+        if (isset($changes['phone_number'])) {
+            $changes['phone_number'] = $result->phone_number;
+        }
+
         return $this->done(['guest_id' => $guest->id], $changes);
     }
 
@@ -80,7 +85,7 @@ class UpdateGuestTool implements Tool, WritesData
             'first_name' => $schema->string(),
             'last_name' => $schema->string(),
             'email' => $schema->string(),
-            'phone_number' => $schema->string()->description('International format.'),
+            'phone_number' => $schema->string()->description('Exactly as the admin gave it: do not add or guess a country code.'),
             'preferred_language' => $schema->string()->description('Language code, e.g. "en", "ar".'),
             'nationality' => $schema->string(),
             'preferences' => $schema->array()->items($schema->string())->description('The guest\'s preferences, replacing the current list.'),

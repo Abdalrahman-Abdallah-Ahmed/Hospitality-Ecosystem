@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Tools\GetOwnReservationTool;
+use App\Enums\SenderType;
 use App\Enums\UserRole;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -221,8 +222,8 @@ it('recognizes an admin whose number was saved with formatting from the digits M
 it('prefers an upcoming stay over a past one when a number is a guest at two hotels', function () {
     $pastHotel = recognitionHotel('Past Hotel');
     $nextHotel = recognitionHotel('Next Hotel');
-    $pastGuest = Guest::create(['hotel_id' => $pastHotel->id, 'phone_number' => '201151793758']);
-    $nextGuest = Guest::create(['hotel_id' => $nextHotel->id, 'phone_number' => '201151793758']);
+    $pastGuest = Guest::create(['hotel_id' => $pastHotel->id, 'phone_number' => '+201151793758']);
+    $nextGuest = Guest::create(['hotel_id' => $nextHotel->id, 'phone_number' => '+201151793758']);
 
     Reservation::create([
         'hotel_id' => $pastHotel->id,
@@ -247,9 +248,9 @@ it('prefers an upcoming stay over a past one when a number is a guest at two hot
 });
 
 it('picks the most recently created guest when none of a number\'s guests has a reservation', function () {
-    $older = Guest::create(['hotel_id' => recognitionHotel('Older Hotel')->id, 'phone_number' => '201151793758']);
+    $older = Guest::create(['hotel_id' => recognitionHotel('Older Hotel')->id, 'phone_number' => '+201151793758']);
     $this->travel(1)->minutes();
-    $newer = Guest::create(['hotel_id' => recognitionHotel('Newer Hotel')->id, 'phone_number' => '201151793758']);
+    $newer = Guest::create(['hotel_id' => recognitionHotel('Newer Hotel')->id, 'phone_number' => '+201151793758']);
 
     $recognition = senderRecognitionService()->resolve('201151793758');
 
@@ -313,4 +314,17 @@ it('does not recognize an employee through their paired device', function () {
     adminPairedTo201151793758(null, role: UserRole::EMPLOYEE);
 
     expect(senderRecognitionService()->resolve('201151793758')->type->value)->toBe('unknown');
+});
+
+it('never recognises a sender whose digits only end like a guest\'s number (spec 047)', function () {
+    $hotel = recognitionHotel('Exact Hotel');
+    $hotel->update(['country_code' => 'EG']);
+    Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '01121212122']);
+
+    $service = app(SenderRecognitionService::class);
+
+    expect($service->resolve('201121212122')->type)->toBe(SenderType::GUEST)
+        ->and($service->resolve('1121212122')->type)->toBe(SenderType::UNKNOWN)
+        ->and($service->resolve('01121212122')->type)->toBe(SenderType::UNKNOWN)
+        ->and($service->resolve('2011212121')->type)->toBe(SenderType::UNKNOWN);
 });

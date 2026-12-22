@@ -431,7 +431,7 @@ it('runs an insights job for the chosen hotel', function () {
 
 it('keeps a WhatsApp sender on their default hotel, whatever they chose on the web', function () {
     [$a, $b, , $owner] = mhAccount();
-    $owner->update(['phone_number' => '201000000111']);
+    $owner->update(['phone_number' => '+201000000111']);
 
     spRequest($this, $owner, 'GET', '/api/user', headers: mhChoose($b))->assertOk();
 

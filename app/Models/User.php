@@ -8,9 +8,11 @@ use App\Enums\NotificationKind;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
+use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\Metering\MeteringService;
 use App\Services\Notifications\NotificationChannels;
 use App\Support\Impersonation\CurrentImpersonation;
+use App\Support\PhoneNumber;
 use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
 use Database\Factories\UserFactory;
@@ -33,7 +35,7 @@ use Laravel\Sanctum\NewAccessToken;
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
-    use Filterable, HasApiTokens, HasFactory, HasUuids, Notifiable {
+    use Filterable, HasApiTokens, HasFactory, HasUuids, Notifiable, SavesFullPhoneNumbers {
         HasApiTokens::createToken as issueToken;
     }
 
@@ -195,6 +197,33 @@ class User extends Authenticatable implements HasLocalePreference
         return $withTrashed
             ? HotelGroup::withTrashed()->find($accountId)
             : HotelGroup::find($accountId);
+    }
+
+    protected function phoneColumns(): array
+    {
+        return ['phone_number'];
+    }
+
+    /**
+     * The user's own (stored) home hotel, never `$user->hotel`, which an admin's
+     * hotel switcher points at another hotel for the length of a request.
+     */
+    protected function countryForPhones(): ?string
+    {
+        return Hotel::phoneCountryFor($this->hotel_id);
+    }
+
+    /**
+     * users.phone_number is unique, but the column holds whatever was typed, so
+     * "01121212122" would pass the unique rule against "+201121212122" and then
+     * be a second user on one number. Compared by digits, across every hotel.
+     */
+    protected function phoneIsTaken(string $column, string $digits): bool
+    {
+        return self::query()
+            ->when($this->exists, fn ($query) => $query->whereKeyNot($this->getKey()))
+            ->whereRaw(PhoneNumber::DIGITS_SQL.' = ?', [$digits])
+            ->exists();
     }
 
     public function hotel()

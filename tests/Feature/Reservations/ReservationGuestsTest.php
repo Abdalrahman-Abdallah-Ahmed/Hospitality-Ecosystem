@@ -10,6 +10,7 @@ use App\Models\ReservationGuest;
 use App\Models\RoomType;
 use App\Support\Reservations\ReservationCreator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -115,7 +116,7 @@ it('reuses a guest found by phone or an unambiguous same-hotel email', function 
 
     $reservation = partyReservation($hotel, $type, $primary, guests: [
         ['guest_id' => $primary->id, 'is_primary' => true],
-        ['phone_number' => '201000000002', 'is_primary' => false],
+        ['phone_number' => '+201000000002', 'is_primary' => false],
     ]);
 
     expect($reservation->reservationGuests()->where('guest_id', $byPhone->id)->exists())->toBeTrue()
@@ -620,4 +621,105 @@ it('accepts a contact-named entry listed before entries with a guest_id', functi
         ]])
         ->assertOk()
         ->assertJsonPath('body.guest_count', 2);
+});
+
+// --- Phone numbers are saved in full (spec 047) ----------------------------
+
+it('saves a guest named on a reservation with a local number in full', function () {
+    [$hotel, $type, $primary] = partyFixture();
+    $hotel->update(['country_code' => 'EG']);
+
+    $reservation = partyReservation($hotel, $type, $primary, guests: [
+        ['guest_id' => $primary->id, 'is_primary' => true],
+        ['phone_number' => '01001230002', 'first_name' => 'Mona', 'is_primary' => false],
+    ]);
+
+    $added = Guest::where('hotel_id', $hotel->id)->where('first_name', 'Mona')->sole();
+    expect($added->phone_number)->toBe('+201001230002')
+        ->and($reservation->reservationGuests()->where('guest_id', $added->id)->exists())->toBeTrue();
+});
+
+it('refuses a bad number on one entry, naming it, and leaves no reservation or guest behind', function () {
+    [$hotel, $type, $primary] = partyFixture();
+    $hotel->update(['country_code' => 'EG']);
+
+    try {
+        partyReservation($hotel, $type, $primary, guests: [
+            ['guest_id' => $primary->id, 'is_primary' => true],
+            ['phone_number' => '0112121', 'first_name' => 'Mona', 'is_primary' => false],
+        ]);
+        $this->fail('The bad number was accepted.');
+    } catch (ValidationException $e) {
+        expect(array_keys($e->errors()))->toBe(['guests.1.phone_number']);
+    }
+
+    expect(Reservation::where('hotel_id', $hotel->id)->count())->toBe(0)
+        ->and(Guest::where('hotel_id', $hotel->id)->count())->toBe(1);
+});
+
+it('refuses a bad number even when the same entry names a guest by email', function () {
+    [$hotel, $type, $primary] = partyFixture();
+    $hotel->update(['country_code' => 'EG']);
+    gsGuest($hotel, ['email' => 'known@example.test']);
+
+    expect(fn () => partyReservation($hotel, $type, $primary, guests: [
+        ['guest_id' => $primary->id, 'is_primary' => true],
+        ['phone_number' => '0112121', 'email' => 'known@example.test', 'is_primary' => false],
+    ]))->toThrow(ValidationException::class);
+});
+
+it('treats two forms of one number in one list as the same guest', function () {
+    [$hotel, $type, $primary] = partyFixture();
+    $hotel->update(['country_code' => 'EG']);
+
+    try {
+        partyReservation($hotel, $type, $primary, guests: [
+            ['guest_id' => $primary->id, 'is_primary' => true],
+            ['phone_number' => '01001230009', 'is_primary' => false],
+            ['phone_number' => '+20 100 123 0009', 'is_primary' => false],
+        ]);
+        $this->fail('The same guest was accepted twice.');
+    } catch (ValidationException $e) {
+        expect(array_keys($e->errors()))->toBe(['guests.1.guest_id']);
+    }
+});
+
+it('accepts an entry that names a guest and repeats their number, as saved or typed locally', function () {
+    [$hotel, $type, $primary] = partyFixture();
+    $hotel->update(['country_code' => 'EG']);
+    $legacy = gsGuest($hotel, ['phone_number' => '+201001230004']);
+    DB::table('guests')->where('id', $legacy->id)->update(['phone_number' => '0112121']);
+    $full = gsGuest($hotel, ['phone_number' => '+201001230005']);
+
+    $first = partyReservation($hotel, $type, $primary, guests: [
+        ['guest_id' => $primary->id, 'is_primary' => true],
+        ['guest_id' => $legacy->id, 'phone_number' => '0112121', 'is_primary' => false],
+    ]);
+    $second = partyReservation($hotel, $type, $primary, ['reservation_id' => 'PARTY-2'], [
+        ['guest_id' => $primary->id, 'is_primary' => true],
+        ['guest_id' => $full->id, 'phone_number' => '01001230005', 'is_primary' => false],
+    ]);
+
+    expect($first->reservationGuests()->count())->toBe(2)
+        ->and($second->reservationGuests()->count())->toBe(2);
+
+});
+
+it('never reads another hotel guest\'s saved number to decide which error to give', function () {
+    [$hotel, $type, $primary] = partyFixture();
+    $otherHotel = avHotel();
+    $foreign = gsGuest($otherHotel, ['phone_number' => '+201001230006']);
+    DB::table('guests')->where('id', $foreign->id)->update(['phone_number' => '0112121']);
+
+    try {
+        partyReservation($hotel, $type, $primary, guests: [
+            ['guest_id' => $primary->id, 'is_primary' => true],
+            ['guest_id' => $foreign->id, 'phone_number' => '0112121', 'is_primary' => false],
+        ]);
+        $this->fail('Another hotel\'s guest was accepted.');
+    } catch (ValidationException $e) {
+        // The same answer as for a number that matches no one: the other
+        // hotel's saved number is never compared.
+        expect(array_keys($e->errors()))->toBe(['guests.1.phone_number']);
+    }
 });

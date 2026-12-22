@@ -29,8 +29,8 @@ it('rejects only the reservations that need a room past the limit', function () 
     $import = imImport($this, $owner, imCsv(
         ['guest_phone', 'guest_first_name', 'guest_last_name', 'room_number', 'arrival_date', 'departure_date'],
         [
-            ['555-0400', 'Kept', 'Guest', $existing, '2026-09-01', '2026-09-04'],
-            ['555-0401', 'New', 'Room', '999', '2026-09-01', '2026-09-04'],
+            ['+20 100 555 0400', 'Kept', 'Guest', $existing, '2026-09-01', '2026-09-04'],
+            ['+20 100 555 0401', 'New', 'Room', '999', '2026-09-01', '2026-09-04'],
         ],
     ));
 
@@ -49,7 +49,7 @@ it('counts only the importing hotel\'s rooms, whatever the account\'s other hote
 
     $import = imImport($this, $owner, imCsv(
         ['guest_phone', 'guest_first_name', 'guest_last_name', 'room_number', 'arrival_date', 'departure_date'],
-        [['555-0402', 'New', 'Room', '999', '2026-09-01', '2026-09-04']],
+        [['+20 100 555 0402', 'New', 'Room', '999', '2026-09-01', '2026-09-04']],
     ));
 
     expect($import->rows()->first()->outcome)->toBe(ImportRowOutcome::IMPORTED)

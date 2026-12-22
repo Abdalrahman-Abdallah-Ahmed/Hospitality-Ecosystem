@@ -54,8 +54,8 @@ The payload now nests hotel fields under a `hotel` object:
 | `hotel.timezone` | no | defaults to `UTC` server-side if omitted |
 | `hotel.currency` | no | 3-letter ISO code, defaults to `USD` if omitted |
 | `hotel.email` | no | valid email, unique in `hotels` |
-| `hotel.phone` | no | max 255 |
-| `hotel.whatsapp_number` | no | max 255 |
+| `hotel.phone` | no | max 255. Saved with its country code, completed with `hotel.country_code`; a 3 to 6 digit hotline is kept as typed. `422` on `hotel.phone` when it cannot be |
+| `hotel.whatsapp_number` | no | max 255. Saved with its country code, completed with `hotel.country_code`. `422` on `hotel.whatsapp_number` when it cannot be |
 
 Only `hotel.name` and `hotel.city` are required on the hotel side — the rest can be
 left out of the initial register form and filled in later from hotel settings if you

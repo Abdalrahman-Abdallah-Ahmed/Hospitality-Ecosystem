@@ -7,6 +7,7 @@ use App\Ai\Tools\Contracts\ReadsData;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Hotel;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -46,7 +47,7 @@ class GetBookingsTool implements ReadsData, Tool
 
         if ($request->filled('guest')) {
             $guest = trim($request->string('guest')->toString());
-            $digits = (string) PhoneNumber::digits($guest);
+            $digits = (string) PhoneNormalizer::lookupDigits($guest, $this->hotel->phoneCountry());
 
             $query->whereHas('guest', fn (Builder $query) => $query
                 ->whereRaw("concat_ws(' ', first_name, last_name) ilike ?", ['%'.addcslashes($guest, '%_\\').'%'])

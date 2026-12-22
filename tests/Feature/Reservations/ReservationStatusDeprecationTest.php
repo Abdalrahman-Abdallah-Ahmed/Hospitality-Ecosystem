@@ -167,7 +167,7 @@ it('moves an in-house guest to another room and leaves the old one dirty', funct
 it('lets the import record a checked-out stay as history, with no cleaning task', function () {
     [$hotel] = fdHotel();
     $path = tempnam(sys_get_temp_dir(), 'reservations').'.csv';
-    file_put_contents($path, "guest_phone,arrival_date,departure_date,room_type,status\n555-0101,2026-01-10,2026-01-12,Deluxe,checked_out");
+    file_put_contents($path, "guest_phone,arrival_date,departure_date,room_type,status\n+20 100 555 0101,2026-01-10,2026-01-12,Deluxe,checked_out");
 
     $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs(adminOfHotel($hotel), 'sanctum')
         ->post('/api/reservation/import', ['file' => new UploadedFile($path, 'reservations.csv', 'text/csv', null, true)], ['Accept' => 'application/json'])

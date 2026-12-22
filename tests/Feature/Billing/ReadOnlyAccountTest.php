@@ -81,7 +81,7 @@ it('answers a guest with the unavailable reply and no AI run (US3-5)', function 
     $whatsApp = gsFakeWhatsApp();
     GuestConciergeAgent::fake()->preventStrayPrompts();
     [, $account, [$hotel]] = blAccount();
-    $guest = gsGuest($hotel, ['phone_number' => '201000000888']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000888']);
     roExpire($account);
 
     $job = new ProcessInboundWhatsAppMessageJob(

@@ -287,7 +287,7 @@ it('never lets an AI actor override, even if the flag reaches the domain operati
 it('records imported reservations beyond availability as they are, showing up as overbooked', function () {
     [$hotel] = gDeluxe(1);
     $path = tempnam(sys_get_temp_dir(), 'reservations').'.csv';
-    file_put_contents($path, "guest_phone,arrival_date,departure_date,room_type\n555-0101,2027-03-12,2027-03-13,Deluxe\n555-0102,2027-03-12,2027-03-13,Deluxe\n555-0103,2027-03-12,2027-03-13,Deluxe");
+    file_put_contents($path, "guest_phone,arrival_date,departure_date,room_type\n+20 100 555 0101,2027-03-12,2027-03-13,Deluxe\n+20 100 555 0102,2027-03-12,2027-03-13,Deluxe\n+20 100 555 0103,2027-03-12,2027-03-13,Deluxe");
 
     $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs(adminOfHotel($hotel), 'sanctum')
         ->post('/api/reservation/import', ['file' => new UploadedFile($path, 'reservations.csv', 'text/csv', null, true)], ['Accept' => 'application/json'])

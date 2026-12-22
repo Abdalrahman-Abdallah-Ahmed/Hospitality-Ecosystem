@@ -55,7 +55,7 @@ it('escalates every message, replies once in 24 hours, and runs no AI (US2-2)', 
     $whatsApp = gsFakeWhatsApp();
     GuestConciergeAgent::fake()->preventStrayPrompts();
     [, $account, [$hotel]] = blAccount();
-    $guest = gsGuest($hotel, ['phone_number' => '201000000777']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000777']);
     crDrain($account);
 
     $first = wceMessage($guest, $hotel, 'Is breakfast included?');
@@ -84,7 +84,7 @@ it('answers an Arabic-speaking guest in Arabic', function () {
     $whatsApp = gsFakeWhatsApp();
     GuestConciergeAgent::fake()->preventStrayPrompts();
     [, $account, [$hotel]] = blAccount();
-    $guest = gsGuest($hotel, ['phone_number' => '201000000778', 'preferred_language' => 'ar']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000778', 'preferred_language' => 'ar']);
     crDrain($account);
 
     wceMessage($guest, $hotel, 'مرحبا');
@@ -97,7 +97,7 @@ it('lets a reply already running finish and debits it in full (FR-021)', functio
     gsFakeWhatsApp();
     GuestConciergeAgent::fake(['Yes, from 7 to 10.']);
     [, $account, [$hotel]] = blAccount();
-    $guest = gsGuest($hotel, ['phone_number' => '201000000779']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000779']);
     crDrain($account);
     app(CreditLedger::class)->grant($account->id, CreditGrantSource::TOPUP, 1, now()->addYear(), 'topup:one');
 

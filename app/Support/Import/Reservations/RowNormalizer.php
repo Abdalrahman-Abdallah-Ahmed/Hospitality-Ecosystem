@@ -4,11 +4,12 @@ namespace App\Support\Import\Reservations;
 
 use App\Enums\ImportDateOrder;
 use App\Enums\ImportDecimalMark;
+use App\Enums\PhoneProblem;
 use App\Enums\ReservationStatus;
 use App\Models\Hotel;
 use App\Support\Import\DateParser;
 use App\Support\Import\Digits;
-use App\Support\Import\PhoneNormalizer;
+use App\Support\PhoneNormalizer;
 use Carbon\CarbonImmutable;
 use JsonException;
 
@@ -379,12 +380,14 @@ class RowNormalizer
      */
     private function guest(NormalizedRow $row, array $guest, Hotel $hotel, string $field): array
     {
-        $phone = PhoneNormalizer::normalize($guest['phone'], $hotel->country_code);
-        $guest['phone'] = $phone['digits'];
-        if ($phone['warning'] === PhoneNormalizer::WARNING_COUNTRY_UNKNOWN) {
-            $row->warn($phone['warning'], "The phone number in {$field} has no country code and the hotel has none set; it was kept as written.");
-        } elseif ($phone['warning'] === PhoneNormalizer::WARNING_UNRECOGNIZED) {
-            $row->warn($phone['warning'], "The phone number in {$field} is not a valid number for the hotel's country; it was kept as written. Check it for a typo.");
+        // Kept as digits while the file is matched against the hotel's guests;
+        // the writer saves them with their "+" (spec 047).
+        $phone = PhoneNormalizer::normalize($guest['phone'], $hotel->phoneCountry());
+        $guest['phone'] = $phone['phone'] !== null ? ltrim($phone['phone'], '+') : null;
+        if ($phone['problem'] === PhoneProblem::COUNTRY_UNKNOWN) {
+            $row->warn($phone['problem']->value, "The phone number in {$field} has no country code and the hotel has none set, so the guest is imported without it. Set the hotel's country, or write the number with + and its country code.");
+        } elseif ($phone['problem'] === PhoneProblem::UNRECOGNIZED) {
+            $row->warn($phone['problem']->value, "The phone number in {$field} is not a valid number for the hotel's country, so the guest is imported without it. Check it for a typo.");
         }
 
         if ($guest['email'] !== null) {
@@ -398,6 +401,8 @@ class RowNormalizer
             'first_name' => $guest['first_name'],
             'last_name' => $guest['last_name'],
             'phone' => $guest['phone'],
+            // A number was typed but dropped: the row already says why.
+            'phone_dropped' => $phone['problem'] !== null,
             'email' => $guest['email'],
             'external_id' => $guest['external_id'],
             'guest_id' => $guest['guest_id'] ?? null,

@@ -66,7 +66,7 @@ it('answers guests on Free and spends credits', function () {
     [, $hotel] = fpcFreeHotel();
     $whatsApp = gsFakeWhatsApp();
     GuestConciergeAgent::fake(['Breakfast is from 7 to 10.']);
-    $guest = gsGuest($hotel, ['phone_number' => '201000000888']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000888']);
 
     fpcMessage($guest, $hotel, 'When is breakfast?');
 
@@ -95,7 +95,7 @@ it('does not report the plan gate on a plan with recommendations', function () {
 
 it('tells an admin on WhatsApp that the advisor is not in the plan', function () {
     [$owner, $hotel] = fpcFreeHotel();
-    $owner->update(['phone_number' => '201000000999']);
+    $owner->update(['phone_number' => '+201000000999']);
     $whatsApp = gsFakeWhatsApp();
     AdminAdvisorAgent::fake()->preventStrayPrompts();
 

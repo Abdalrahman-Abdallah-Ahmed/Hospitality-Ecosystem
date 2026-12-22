@@ -21,7 +21,7 @@ class GuestReservationSeeder extends Seeder
             'first_name' => 'Sara',
             'last_name' => 'Ahmed',
             'email' => 'sara.ahmed@example.test',
-            'phone_number' => '201000000099',
+            'phone_number' => '+201000000099',
             'preferred_language' => 'en',
             'nationality' => 'EG',
             'loyalty_status' => 'silver',

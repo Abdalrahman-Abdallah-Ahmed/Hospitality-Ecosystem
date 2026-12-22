@@ -184,7 +184,7 @@ class ReservationImportWriter
                     'hotel_id' => $hotel->id,
                     'first_name' => $guest['first_name'],
                     'last_name' => $guest['last_name'],
-                    'phone_number' => $guest['phone'],
+                    'phone_number' => $guest['phone'] ? '+'.$guest['phone'] : null,
                     'email' => $guest['email'],
                     'external_id' => $guest['external_id'],
                     'external_source' => $guest['external_id'] !== null ? 'import' : null,
@@ -239,7 +239,7 @@ class ReservationImportWriter
         $fill = array_filter([
             'first_name' => blank($record->first_name) ? $guest['first_name'] : null,
             'last_name' => blank($record->last_name) ? $guest['last_name'] : null,
-            'phone_number' => blank($record->phone_number) ? $guest['phone'] : null,
+            'phone_number' => blank($record->phone_number) && $guest['phone'] ? '+'.$guest['phone'] : null,
             'email' => blank($record->email) ? $guest['email'] : null,
         ], fn ($value) => $value !== null);
 

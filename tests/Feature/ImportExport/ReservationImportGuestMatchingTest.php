@@ -4,6 +4,7 @@ use App\Enums\ImportRowOutcome;
 use App\Models\Guest;
 use App\Models\Reservation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -35,7 +36,7 @@ function gmPrimary(string $ref): ?string
 it('reuses an existing guest matched by phone, email or old-system id', function () {
     [$admin, $hotel] = imHotel();
     $sara = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'phone_number' => '+201001234567', 'email' => 'Sara@Example.com']);
-    $omar = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Omar', 'phone_number' => '201009999999', 'external_id' => 'G-77', 'external_source' => 'import']);
+    $omar = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Omar', 'phone_number' => '+201009999999', 'external_id' => 'G-77', 'external_source' => 'import']);
 
     $import = imImport($this, $admin, imCsv(GM_HEADER, [
         gmRow('M-1', ['phone' => '0020 100 123 4567']),
@@ -52,7 +53,7 @@ it('reuses an existing guest matched by phone, email or old-system id', function
 
 it('leaves a reservation unresolved when phone and email point at different guests, writing nothing', function () {
     [$admin, $hotel] = imHotel();
-    Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Ahmed', 'last_name' => 'Saleh', 'phone_number' => '201001234567']);
+    Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Ahmed', 'last_name' => 'Saleh', 'phone_number' => '+201001234567']);
     Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Mona', 'last_name' => 'Saleh', 'email' => 'mona@example.com']);
 
     $import = imImport($this, $admin, imCsv(GM_HEADER, [gmRow('U-1', ['phone' => '01001234567', 'email' => 'mona@example.com'])]));
@@ -83,7 +84,7 @@ it('leaves a reservation unresolved when its guest details point at two people n
 
 it('never overwrites a matched guest, but fills in what is empty', function () {
     [$admin, $hotel] = imHotel();
-    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'last_name' => 'Ali', 'phone_number' => '201001234567']);
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'last_name' => 'Ali', 'phone_number' => '+201001234567']);
 
     imImport($this, $admin, imCsv(GM_HEADER, [gmRow('O-1', ['first' => 'Sarah', 'last' => 'Aly', 'phone' => '01001234567', 'email' => 'sara@example.com', 'ext' => 'OLD-9'])]));
 
@@ -99,7 +100,7 @@ it('never overwrites a matched guest, but fills in what is empty', function () {
 it('never matches a guest of another hotel', function () {
     [$admin, $hotel] = imHotel();
     [, $other] = imHotel();
-    $foreign = Guest::create(['hotel_id' => $other->id, 'phone_number' => '201001234567', 'email' => 'sara@example.com']);
+    $foreign = Guest::create(['hotel_id' => $other->id, 'phone_number' => '+201001234567', 'email' => 'sara@example.com']);
 
     imImport($this, $admin, imCsv(GM_HEADER, [gmRow('X-1', ['phone' => '01001234567', 'email' => 'sara@example.com'])]));
 
@@ -133,15 +134,70 @@ it('matches an existing guest on everything the file says about the person, acro
         ->and(gmPrimary('A-1'))->toBe($existing->id)
         ->and(gmPrimary('A-2'))->toBe($existing->id)
         ->and(Guest::where('hotel_id', $hotel->id)->count())->toBe(1)
-        ->and($existing->fresh()->phone_number)->toBe('201005550001');
+        ->and($existing->fresh()->phone_number)->toBe('+201005550001');
 });
 
 it('matches a guest whose phone was stored without the country code', function () {
     [$admin, $hotel] = imHotel();
-    $existing = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Karim', 'phone_number' => '01001234567']);
+    $existing = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Karim', 'phone_number' => '+201001234567']);
+    // Saved before numbers were completed on save: written straight to the table.
+    DB::table('guests')->where('id', $existing->id)->update(['phone_number' => '01001234567']);
 
     imImport($this, $admin, imCsv(GM_HEADER, [gmRow('N-1', ['phone' => '01001234567'])]));
 
     expect(gmPrimary('N-1'))->toBe($existing->id)
         ->and(Guest::where('hotel_id', $hotel->id)->count())->toBe(1);
+});
+
+// --- Phone numbers are saved in full (spec 047) ---------------------------
+
+it('saves a local phone with its country code', function () {
+    [$admin, $hotel] = imHotel();
+
+    $import = imImport($this, $admin, imCsv(GM_HEADER, [gmRow('P-1', ['phone' => '01121212122'])]));
+
+    expect($import->imported)->toBe(1)
+        ->and(Guest::where('hotel_id', $hotel->id)->value('phone_number'))->toBe('+201121212122');
+});
+
+it('imports a guest without a phone it cannot complete, with one warning naming the reason', function () {
+    [$admin, $hotel] = imHotel();
+
+    $import = imImport($this, $admin, imCsv(GM_HEADER, [gmRow('P-2', ['phone' => '0112121', 'email' => 'p2@example.com'])]));
+    $codes = collect(imRows($import)[2]->warnings)->pluck('code');
+
+    expect($import->imported)->toBe(1)
+        ->and(Guest::where('hotel_id', $hotel->id)->value('phone_number'))->toBeNull()
+        ->and($codes->all())->toBe(['phone_unrecognized']);
+});
+
+it('fails the row of a guest whose only identifier is a phone it cannot complete', function () {
+    [$admin] = imHotel();
+
+    $import = imImport($this, $admin, imCsv(GM_HEADER, [gmRow('P-3', ['phone' => '0112121'])]));
+
+    expect($import->imported)->toBe(0)
+        ->and(collect(imRows($import)[2]->warnings)->pluck('code')->all())->toBe(['phone_unrecognized'])
+        ->and(imRows($import)[2]->outcome)->not->toBe(ImportRowOutcome::IMPORTED);
+});
+
+it('uses the account country when the hotel has none, and drops a number with no country at all', function () {
+    [$admin, $hotel] = imHotel();
+    $hotel->update(['country_code' => null]);
+    $hotel->hotelGroup()->update(['country_code' => 'EG']);
+
+    $import = imImport($this, $admin, imCsv(GM_HEADER, [gmRow('P-4', ['phone' => '01121212122'])]));
+    expect(Guest::where('hotel_id', $hotel->id)->value('phone_number'))->toBe('+201121212122');
+
+    $hotel->hotelGroup()->update(['country_code' => null]);
+    $import = imImport($this, $admin, imCsv(GM_HEADER, [
+        gmRow('P-5', ['phone' => '201001110005', 'email' => 'p5@example.com']),
+        gmRow('P-6', ['phone' => '0020 100 111 0006']),
+    ]));
+    $rows = imRows($import);
+
+    expect(collect($rows[2]->warnings)->pluck('code')->all())->toBe(['phone_country_unknown'])
+        ->and($rows[3]->warnings)->toBe([])
+        ->and(Guest::where('hotel_id', $hotel->id)->pluck('phone_number')->filter()->sort()->values()->all())
+        ->toBe(['+201001110006', '+201121212122']);
 });

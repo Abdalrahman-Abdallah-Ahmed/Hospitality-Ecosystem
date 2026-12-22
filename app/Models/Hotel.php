@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsImpersonatedWrites;
+use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\Metering\MeteringService;
 use App\Support\Housekeeping\HotelOperationalDefaults;
 use App\Support\Proactive\ProactiveSettings;
@@ -17,10 +18,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class Hotel extends Model
 {
-    use Filterable, HasFactory, HasUuids, RecordsImpersonatedWrites, SoftDeletes;
+    use Filterable, HasFactory, HasUuids, RecordsImpersonatedWrites, SavesFullPhoneNumbers, SoftDeletes;
 
     protected $keyType = 'string';
 
@@ -107,6 +109,60 @@ class Hotel extends Model
 
             self::recountAccount($hotel->getOriginal('hotel_group_id'));
         });
+    }
+
+    protected function phoneColumns(): array
+    {
+        return ['phone', 'whatsapp_number'];
+    }
+
+    protected function countryForPhones(): ?string
+    {
+        return $this->phoneCountry();
+    }
+
+    /** The hotel's contact phone may be a short hotline; its WhatsApp number may not. */
+    protected function allowsShortPhone(string $column): bool
+    {
+        return $column === 'phone';
+    }
+
+    /**
+     * The country a phone number typed without one belongs to (spec 047): the
+     * hotel's own, else its account's. Null when neither is set.
+     */
+    public function phoneCountry(): ?string
+    {
+        // Read from the attributes, so a hotel not saved yet (or saved with a
+        // new country in this request) answers with what it is about to hold.
+        $own = strtoupper(trim((string) $this->country_code));
+
+        if ($own !== '' || ! $this->hotel_group_id) {
+            return $own !== '' ? $own : null;
+        }
+
+        $account = strtoupper(trim((string) DB::table('hotel_groups')->where('id', $this->hotel_group_id)->value('country_code')));
+
+        return $account !== '' ? $account : null;
+    }
+
+    /**
+     * The same, by id and in one query, for code that holds a hotel_id and not
+     * the hotel (a guest or user being saved).
+     */
+    public static function phoneCountryFor(?string $hotelId): ?string
+    {
+        if (! $hotelId) {
+            return null;
+        }
+
+        $country = DB::table('hotels')
+            ->leftJoin('hotel_groups', 'hotel_groups.id', '=', 'hotels.hotel_group_id')
+            ->where('hotels.id', $hotelId)
+            ->selectRaw("coalesce(nullif(hotels.country_code, ''), nullif(hotel_groups.country_code, '')) as country")
+            ->value('country');
+
+        return $country ? strtoupper($country) : null;
     }
 
     private function recountSeats(): void

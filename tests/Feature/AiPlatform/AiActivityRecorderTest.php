@@ -129,7 +129,7 @@ it('records a permission refusal by the Admin AI guard without running the tool'
     $s = aatSeed();
     $employee = aatEmployee($s['hotel'], [Permission::GUESTS_VIEW]);
 
-    $result = aatCall(aatTool($employee, 'CreateGuestTool', 'conv-7'), ['phone_number' => '+44 7700 900555', 'first_name' => 'Nope']);
+    $result = aatCall(aatTool($employee, 'CreateGuestTool', 'conv-7'), ['phone_number' => '+44 7911 123555', 'first_name' => 'Nope']);
 
     $row = AiActivity::withoutGlobalScope('hotel')->sole();
 

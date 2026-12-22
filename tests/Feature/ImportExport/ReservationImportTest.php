@@ -51,14 +51,14 @@ it('rejects an employee without the import permission', function () {
     [, $hotel] = adminWithHotel();
     $worker = User::factory()->role(UserRole::EMPLOYEE)->create(['hotel_id' => $hotel->id]);
 
-    imUpload($this, $worker, imCsv(IM_HEADER, [['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]))->assertStatus(403);
+    imUpload($this, $worker, imCsv(IM_HEADER, [['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]))->assertStatus(403);
 });
 
 it('queues the import and answers at once with the import', function () {
     Queue::fake();
     [$admin, $hotel] = adminWithHotel();
 
-    $response = imUpload($this, $admin, imCsv(IM_HEADER, [['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']], 'september.csv'))
+    $response = imUpload($this, $admin, imCsv(IM_HEADER, [['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']], 'september.csv'))
         ->assertStatus(202)
         ->assertJsonPath('body.status', 'queued')
         ->assertJsonPath('body.file_name', 'september.csv')
@@ -86,7 +86,7 @@ it('validates the date order and the file size', function () {
 
 it('takes a decimal mark on a direct upload, defaulting to auto (016)', function () {
     [$admin] = imHotel();
-    $file = fn () => imCsv([...IM_HEADER, 'reservation_value'], [['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04', '25,200']]);
+    $file = fn () => imCsv([...IM_HEADER, 'reservation_value'], [['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04', '25,200']]);
 
     $auto = imImport($this, $admin, $file());
     expect($auto->decimal_mark->value)->toBe('auto')
@@ -105,7 +105,7 @@ it('takes a decimal mark on a direct upload, defaulting to auto (016)', function
 it('refuses a super admin\'s own token, named hotel or not', function () {
     [, $hotel] = adminWithHotel();
     $super = User::factory()->role(UserRole::SUPER_ADMIN)->create();
-    $file = fn () => imCsv(IM_HEADER, [['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]);
+    $file = fn () => imCsv(IM_HEADER, [['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]);
 
     assertSuperAdminRefused(imUpload($this, $super, $file()));
     assertSuperAdminRefused(imUpload($this, $super, $file(), ['hotel_id' => $hotel->id]));
@@ -120,12 +120,12 @@ it('accounts for every data row, with a reason for each one not imported', funct
     $room = Room::create(['hotel_id' => $hotel->id, 'room_type_id' => roomTypeIdFor($hotel), 'room_number' => '101']);
 
     $import = imImport($this, $admin, imCsv(IM_HEADER, [
-        ['555-0100', 'Ann', 'Lee', '101', '2026-09-01', '2026-09-04'],
-        ['555-0200', 'Bob', 'Ray', '', '2026-09-02', '2026-09-05'],
-        ['555-0300', 'No', 'Arrival', '', '', '2026-09-06'],
-        ['555-0400', 'Bad', 'Date', '', '2026-13-45', '2026-09-06'],
+        ['+20 100 555 0100', 'Ann', 'Lee', '101', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0200', 'Bob', 'Ray', '', '2026-09-02', '2026-09-05'],
+        ['+20 100 555 0300', 'No', 'Arrival', '', '', '2026-09-06'],
+        ['+20 100 555 0400', 'Bad', 'Date', '', '2026-13-45', '2026-09-06'],
         ['', '', '', '', '', ''],
-        ['555-0500', 'Back', 'Wards', '', '2026-09-06', '2026-09-03'],
+        ['+20 100 555 0500', 'Back', 'Wards', '', '2026-09-06', '2026-09-03'],
     ]));
 
     $rows = imRows($import);
@@ -156,7 +156,7 @@ it('accounts for every data row, with a reason for each one not imported', funct
 it('fails a file missing a required column, naming it, and writes nothing', function () {
     [$admin, $hotel] = adminWithHotel();
 
-    $import = imImport($this, $admin, imCsv(['guest_phone', 'departure_date'], [['555-0100', '2026-09-04']]));
+    $import = imImport($this, $admin, imCsv(['guest_phone', 'departure_date'], [['+20 100 555 0100', '2026-09-04']]));
 
     expect($import->status)->toBe(ImportStatus::FAILED)
         ->and($import->failure_reason)->toContain('arrival_date')
@@ -176,7 +176,7 @@ it('does not count blank rows after the data', function () {
     [$admin] = adminWithHotel();
 
     $import = imImport($this, $admin, imCsv(IM_HEADER, [
-        ['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04'],
         ...array_fill(0, 50, ['', '', '', '', '', '']),
     ]));
 
@@ -189,7 +189,7 @@ it('reports progress chunk by chunk', function () {
     Queue::fake();
     [$admin] = adminWithHotel();
 
-    $id = imUpload($this, $admin, imCsv(IM_HEADER, collect(range(1, 5))->map(fn ($i) => ["555-010{$i}", 'Guest', "{$i}", '', '2026-09-01', '2026-09-04'])->all()))->json('body.id');
+    $id = imUpload($this, $admin, imCsv(IM_HEADER, collect(range(1, 5))->map(fn ($i) => ["+20 100 555 010{$i}", 'Guest', "{$i}", '', '2026-09-01', '2026-09-04'])->all()))->json('body.id');
 
     app()->call([new PrepareReservationImportJob($id), 'handle']);
 
@@ -208,11 +208,11 @@ it('reports progress chunk by chunk', function () {
 
 it('lists the hotel imports newest first, and filters rows by outcome', function () {
     [$admin] = adminWithHotel();
-    $first = imImport($this, $admin, imCsv(IM_HEADER, [['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']], 'first.csv'));
+    $first = imImport($this, $admin, imCsv(IM_HEADER, [['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']], 'first.csv'));
     $this->travel(1)->minutes();
     $second = imImport($this, $admin, imCsv(IM_HEADER, [
-        ['555-0200', 'Bob', 'Ray', '', '2026-09-01', '2026-09-04'],
-        ['555-0300', 'No', 'Date', '', '', '2026-09-04'],
+        ['+20 100 555 0200', 'Bob', 'Ray', '', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0300', 'No', 'Date', '', '', '2026-09-04'],
     ], 'second.csv'));
 
     imGet($this, $admin, '/api/reservation/imports')
@@ -235,7 +235,7 @@ it('lists the hotel imports newest first, and filters rows by outcome', function
 
 it('downloads the report of a finished import, and refuses while it runs', function () {
     [$admin, $hotel] = adminWithHotel();
-    $import = imImport($this, $admin, imCsv(IM_HEADER, [['555-0300', 'No', 'Date', '', '', '2026-09-04']]));
+    $import = imImport($this, $admin, imCsv(IM_HEADER, [['+20 100 555 0300', 'No', 'Date', '', '', '2026-09-04']]));
     Excel::fake();
 
     $this->withHeaders(apiHeaders())->actingAs($admin, 'sanctum')
@@ -251,8 +251,8 @@ it('records one audit event per run with the uploader as actor, and none per res
     [$admin, $hotel] = adminWithHotel();
 
     $import = imImport($this, $admin, imCsv(IM_HEADER, [
-        ['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04'],
-        ['555-0200', 'Bob', 'Ray', '', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0200', 'Bob', 'Ray', '', '2026-09-01', '2026-09-04'],
     ]));
 
     $event = EventLog::where('event_type', 'hotel.reservations_imported')->sole();
@@ -266,7 +266,7 @@ it('records one audit event per run with the uploader as actor, and none per res
 it('finishes the run and records no actor when the uploader is deleted mid-run', function () {
     Queue::fake();
     [$admin] = adminWithHotel();
-    $id = imUpload($this, $admin, imCsv(IM_HEADER, [['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]))->json('body.id');
+    $id = imUpload($this, $admin, imCsv(IM_HEADER, [['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]))->json('body.id');
 
     $admin->forceDelete();
     auth()->forgetGuards();
@@ -282,7 +282,7 @@ it('finishes the run and records no actor when the uploader is deleted mid-run',
 it('creates a room the file names but the hotel does not have, under the default type', function () {
     [$admin, $hotel] = adminWithHotel();
 
-    $import = imImport($this, $admin, imCsv(IM_HEADER, [['555-0300', 'New', 'Room', '204', '2026-09-01', '2026-09-04']]));
+    $import = imImport($this, $admin, imCsv(IM_HEADER, [['+20 100 555 0300', 'New', 'Room', '204', '2026-09-01', '2026-09-04']]));
 
     $room = Room::where('hotel_id', $hotel->id)->where('room_number', '204')->sole();
     expect($import->created_rooms)->toBe(['204'])
@@ -292,7 +292,7 @@ it('creates a room the file names but the hotel does not have, under the default
 });
 
 it('recognizes an existing guest whatever the phone formatting', function () {
-    [$admin, $hotel] = adminWithHotel();
+    [$admin, $hotel] = imHotel();
     $existing = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '+20 115 179 3758']);
 
     imImport($this, $admin, imCsv(IM_HEADER, [['201151793758', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04']]));
@@ -304,7 +304,7 @@ it('recognizes an existing guest whatever the phone formatting', function () {
 it('files a type-only row as one unassigned line of that type', function () {
     [$admin, $hotel] = adminWithHotel();
 
-    imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'room_type'], [['555-0100', '2026-09-01', '2026-09-04', 'Suite']]));
+    imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'room_type'], [['+20 100 555 0100', '2026-09-01', '2026-09-04', 'Suite']]));
 
     $line = ReservationRoom::sole();
     expect($line->room_id)->toBeNull()
@@ -318,7 +318,7 @@ it('records legacy parties and deactivated room types as they are (FR-010)', fun
     $retired->update(['is_active' => false]);
     Room::create(['hotel_id' => $hotel->id, 'room_type_id' => $retired->id, 'room_number' => '301']);
 
-    imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'adults', 'room_number'], [['555-0100', '2026-09-01', '2026-09-04', 9, '301']]));
+    imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'adults', 'room_number'], [['+20 100 555 0100', '2026-09-01', '2026-09-04', 9, '301']]));
 
     expect(Reservation::sole()->adults)->toBe(9)
         ->and(ReservationRoom::sole()->room_type_id)->toBe($retired->id);
@@ -328,8 +328,8 @@ it('imports a named party with child ages through the shared reservation rules',
     [$admin] = adminWithHotel();
 
     imImport($this, $admin, imCsv(['guest_phone', 'guest_first_name', 'arrival_date', 'departure_date', 'adults', 'children', 'children_ages', 'guests'], [[
-        '555-0201', 'Primary', '2026-11-01', '2026-11-04', 1, 2, '5,8',
-        json_encode([['phone_number' => '555-0201', 'is_primary' => true], ['phone_number' => '555-0202', 'first_name' => 'Additional']]),
+        '+20 100 555 0201', 'Primary', '2026-11-01', '2026-11-04', 1, 2, '5,8',
+        json_encode([['phone_number' => '+20 100 555 0201', 'is_primary' => true], ['phone_number' => '+20 100 555 0202', 'first_name' => 'Additional']]),
     ]]));
 
     $reservation = Reservation::sole();
@@ -341,10 +341,10 @@ it('imports a named party with child ages through the shared reservation rules',
 it('rejects a guest list naming another hotel guest, writing nothing', function () {
     [$admin, $hotel] = adminWithHotel();
     [, $other] = adminWithHotel();
-    $foreign = Guest::create(['hotel_id' => $other->id, 'phone_number' => '555-0205']);
+    $foreign = Guest::create(['hotel_id' => $other->id, 'phone_number' => '+20 100 555 0205']);
 
     $import = imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'adults', 'guests'], [[
-        '555-0204', '2026-11-01', '2026-11-04', 2, json_encode([['guest_id' => $foreign->id]]),
+        '+20 100 555 0204', '2026-11-01', '2026-11-04', 2, json_encode([['guest_id' => $foreign->id]]),
     ]]));
 
     expect($import->invalid)->toBe(1)
@@ -355,7 +355,7 @@ it('rejects a guest list naming another hotel guest, writing nothing', function 
 it('writes nothing for a reservation that fails, leaving no stray guest or room', function () {
     [$admin, $hotel] = adminWithHotel();
 
-    imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'room_number', 'status'], [['555-0199', '2026-09-01', '2026-09-04', '777', 'typo']]));
+    imImport($this, $admin, imCsv(['guest_phone', 'arrival_date', 'departure_date', 'room_number', 'status'], [['+20 100 555 0199', '2026-09-01', '2026-09-04', '777', 'typo']]));
 
     expect(Guest::where('hotel_id', $hotel->id)->exists())->toBeFalse()
         ->and(Room::where('hotel_id', $hotel->id)->where('room_number', '777')->exists())->toBeFalse();
@@ -365,7 +365,7 @@ it('keeps the import within the hotel it was started for', function () {
     [$admin, $hotel] = adminWithHotel();
     [, $other] = adminWithHotel();
 
-    $import = imImport($this, $admin, imCsv(IM_HEADER, [['555-0100', 'Ann', 'Lee', '101', '2026-09-01', '2026-09-04']]));
+    $import = imImport($this, $admin, imCsv(IM_HEADER, [['+20 100 555 0100', 'Ann', 'Lee', '101', '2026-09-01', '2026-09-04']]));
 
     expect(Reservation::withoutGlobalScope('hotel')->where('hotel_id', $other->id)->exists())->toBeFalse()
         ->and(Room::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->count())->toBe(1)
@@ -378,8 +378,8 @@ it('lists the rows a failed run never wrote in the report', function () {
     config(['reservation_import.write_chunk_size' => 1]);
     [$admin] = adminWithHotel();
     $id = imUpload($this, $admin, imCsv(IM_HEADER, [
-        ['555-0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04'],
-        ['555-0200', 'Bob', 'Ray', '', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04'],
+        ['+20 100 555 0200', 'Bob', 'Ray', '', '2026-09-01', '2026-09-04'],
     ]))->json('body.id');
 
     app()->call([new PrepareReservationImportJob($id), 'handle']);

@@ -414,6 +414,8 @@ function avHotel(string $timezone = 'UTC'): Hotel
         'slug' => 'availability-hotel-'.$admin->id,
         'currency' => 'USD',
         'timezone' => $timezone,
+        // Phone numbers need a country to be completed with (spec 047).
+        'country_code' => 'EG',
     ]);
     $admin->update(['hotel_id' => $hotel->id]);
 
@@ -1135,7 +1137,7 @@ function aatArgs(string $tool, array $s): array
         'GetRecommendationsForReviewTool' => ['guest' => $s['guest']->last_name],
         'DecideRecommendationTool' => ['recommendation_id' => $s['recommendation']->id, 'action' => 'approve'],
         'GetReportTool' => ['report' => 'dashboard'],
-        'CreateGuestTool' => ['phone_number' => '+44 7700 '.random_int(100000, 999999), 'first_name' => 'New'],
+        'CreateGuestTool' => ['phone_number' => '+2010'.random_int(10000000, 99999999), 'first_name' => 'New'],
         'UpdateGuestTool' => ['guest_id' => $s['guest']->id, 'nationality' => 'FR'],
         'CreateReservationTool' => [
             'guest_phone' => $s['guest']->phone_number,

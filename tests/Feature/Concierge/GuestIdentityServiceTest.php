@@ -33,6 +33,7 @@ it('computes the same identity hash for the same email regardless of case or whi
 
 it('computes the same identity hash for the same phone number regardless of formatting', function () {
     $hotel = identityTestHotel();
+    $hotel->update(['country_code' => 'EG']);
 
     $a = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '+20 115 179 3758']);
     $b = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '201151793758']);

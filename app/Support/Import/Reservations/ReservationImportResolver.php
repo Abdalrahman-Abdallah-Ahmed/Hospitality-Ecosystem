@@ -14,7 +14,7 @@ use App\Models\Reservation;
 use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
-use App\Support\Import\PhoneNormalizer;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use App\Support\Reservations\RoomAssignmentRules;
 use Carbon\CarbonImmutable;
@@ -216,7 +216,7 @@ class ReservationImportResolver
      */
     private function lookupKeys(array $guest): array
     {
-        $national = $guest['phone'] ? PhoneNormalizer::nationalDigits($guest['phone'], $this->hotel->country_code) : null;
+        $national = $guest['phone'] ? PhoneNormalizer::nationalDigits($guest['phone'], $this->hotel->phoneCountry()) : null;
 
         return [...ReservationMapper::identityKeys($guest), ...($national ? ["phone:{$national}"] : [])];
     }

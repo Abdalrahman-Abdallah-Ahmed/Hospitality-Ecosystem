@@ -170,7 +170,7 @@ it('reuses the existing guest instead of duplicating when the same phone number 
     $response = $this->withHeaders(guestApiHeaders())->actingAs($admin, 'sanctum')
         ->postJson('/api/guest', [
             'hotel_id' => $hotel->id,
-            'phone_number' => '201151793758',
+            'phone_number' => '+201151793758',
             'channel' => 'booking_com',
             'external_id' => 'bk-1',
         ]);

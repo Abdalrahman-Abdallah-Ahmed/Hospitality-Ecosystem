@@ -40,6 +40,7 @@ function notifiedHotel(string $name = 'Notify Hotel'): Hotel
         'name' => $name,
         'slug' => 'notify-'.uniqid(),
         'currency' => 'USD',
+        'country_code' => 'EG',
     ]);
 }
 
@@ -210,7 +211,7 @@ it('emails the admins when a reservation is created through whatsapp', function 
 it('does not email admins about a reservation created through the api', function () {
     $hotel = notifiedHotel();
     $admin = notifiedUser($hotel, UserRole::ADMIN);
-    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'phone_number' => '201222333444']);
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'phone_number' => '+201222333444']);
 
     $this->withHeader('X-API-KEY', 'test-api-key')->actingAs($admin, 'sanctum')
         ->postJson('/api/reservation', [
@@ -257,7 +258,7 @@ it('renders the task and reservation emails', function () {
     $hotel = notifiedHotel('Nile Hotel');
     $user = notifiedUser($hotel, UserRole::ADMIN);
     $room = Room::create(['hotel_id' => $hotel->id, 'room_type_id' => roomTypeIdFor($hotel), 'room_number' => '203']);
-    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'phone_number' => '201222333444']);
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Sara', 'phone_number' => '+201222333444']);
     $task = Task::create([
         'hotel_id' => $hotel->id,
         'room_id' => $room->id,

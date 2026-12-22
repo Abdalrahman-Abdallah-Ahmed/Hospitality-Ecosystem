@@ -77,14 +77,15 @@ class CreateGuestTool implements Tool, WritesData
             return "A guest with that phone number or email already exists: {$name} (guest id: {$guest->id}). Nothing was created or changed. Tell the admin the guest is already on file.";
         }
 
-        return $this->done(['guest_id' => $guest->id], ['guest' => 'created'], "Guest {$name} created (guest id: {$guest->id}).");
+        // The number as saved, with its country code, so the admin can check it.
+        return $this->done(['guest_id' => $guest->id], ['guest' => 'created', 'phone_number' => $guest->phone_number], "Guest {$name} created (guest id: {$guest->id}).");
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'phone_number' => $schema->string()
-                ->description("The guest's phone number in international format. Required — it is how the guest is identified and how duplicates are avoided.")
+                ->description("The guest's phone number, exactly as the admin gave it: do not add or guess a country code. Required — it is how the guest is identified and how duplicates are avoided.")
                 ->required(),
             'first_name' => $schema->string()->description("The guest's first name."),
             'last_name' => $schema->string()->description("The guest's last name."),

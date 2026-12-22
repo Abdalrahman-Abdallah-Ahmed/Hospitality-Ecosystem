@@ -206,7 +206,7 @@ it('embeds the room type on today\'s arrivals and departures', function () {
 it('leaves guest contact details out of the dashboard VIP list', function () {
     [$admin, $hotel] = userWithOwnHotel();
     $guest = dashboardGuestWithStay($hotel, true, 'in_house', now()->subDay()->toDateString());
-    $guest->update(['email' => 'vip@example.test', 'phone_number' => '201000000001']);
+    $guest->update(['email' => 'vip@example.test', 'phone_number' => '+201000000001']);
 
     $vipGuest = $this->withHeaders(dashboardApiHeaders())->actingAs($admin, 'sanctum')
         ->getJson('/api/dashboard')

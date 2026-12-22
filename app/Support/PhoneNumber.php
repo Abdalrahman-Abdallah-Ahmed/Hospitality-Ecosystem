@@ -3,13 +3,15 @@
 namespace App\Support;
 
 /**
- * The one form phone numbers are stored and compared in: digits only, country
- * code included, no "+" — exactly what Meta's WhatsApp webhook sends. So
+ * The one form phone numbers are compared in: digits only, country code
+ * included, no "+" — exactly what Meta's WhatsApp webhook sends. So
  * "+20 115 179 3758", "20-115-179-3758" and "201151793758" are one number.
  *
- * Best-effort, not E.164 parsing: a number typed without its country code
- * ("01151793758") stays a different number. Good enough for conservative
- * exact matching; not a substitute for a phone-number library.
+ * Since spec 047 a guest, user or hotel number is also *saved* with its
+ * country code ("+201151793758"): PhoneNormalizer completes or refuses what
+ * was typed, so a saved number always has these digits. This class only
+ * strips formatting; it does not complete a number typed without its country
+ * code ("01151793758" is a different number here) and it is not E.164 parsing.
  */
 class PhoneNumber
 {

@@ -6,6 +6,8 @@ use App\Exceptions\DomainRuleException;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Services\GuestIdentityService;
+use App\Support\PhoneNormalizer;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Records and updates guests for the staff API and the Admin AI alike, so
@@ -24,9 +26,12 @@ class GuestRegistrar
      * @return array{guest: Guest, created: bool}
      *
      * @throws DomainRuleException when an active guest already holds this channel and external id
+     * @throws ValidationException when the phone number cannot be saved in full (spec 047)
      */
     public function register(Hotel $hotel, array $attributes): array
     {
+        $attributes = $this->withFullPhone($hotel, $attributes);
+
         // The (hotel_id, channel, external_id) unique index is composite, so the
         // generic schema-derived rules can't validate it. A trashed guest's row
         // still occupies that key, so look for it and restore instead of
@@ -82,6 +87,23 @@ class GuestRegistrar
         }
 
         return ['guest' => Guest::create([...$attributes, 'hotel_id' => $hotel->id]), 'created' => true];
+    }
+
+    /**
+     * The phone completed with the hotel's country, or refused. Done before any
+     * matching, so a bad number is not hidden by a guest found by their email,
+     * and so the match is made on the number that would be saved.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private function withFullPhone(Hotel $hotel, array $attributes): array
+    {
+        if (blank($attributes['phone_number'] ?? null)) {
+            return $attributes;
+        }
+
+        return [...$attributes, 'phone_number' => PhoneNormalizer::requireFull($attributes['phone_number'], $hotel->phoneCountry(), 'phone_number')];
     }
 
     /**

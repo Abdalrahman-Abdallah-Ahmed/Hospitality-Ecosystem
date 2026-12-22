@@ -50,7 +50,7 @@ function contactHotel(): Hotel
     return $hotel;
 }
 
-function contactGuest(Hotel $hotel, string $phone = '201151793758'): Guest
+function contactGuest(Hotel $hotel, string $phone = '+201151793758'): Guest
 {
     return Guest::create(['hotel_id' => $hotel->id, 'phone_number' => $phone]);
 }

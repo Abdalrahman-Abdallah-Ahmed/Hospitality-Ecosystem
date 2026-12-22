@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\CreationNotificationService;
 use App\Support\Audit\EventLogger;
 use App\Support\Import\Digits;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use App\Support\Reservations\ReservationCreator;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -65,6 +66,13 @@ class CreateReservationTool implements Tool, WritesData
         // guest with that as their phone (spec 042 evaluation, 2026-12-14).
         if (strlen((string) PhoneNumber::digits(Digits::ascii($request->string('guest_phone')->toString()))) < self::MIN_PHONE_DIGITS) {
             return "Not done: guest_phone must be the guest's real phone number. Ask the admin for it; nothing was created.";
+        }
+
+        // The number is found or saved as a full one: refuse what cannot be completed (spec 047).
+        try {
+            PhoneNormalizer::requireFull(Digits::ascii($request->string('guest_phone')->toString()), $this->hotel->phoneCountry(), 'guest_phone');
+        } catch (ValidationException $e) {
+            return 'Not done: '.$e->errors()['guest_phone'][0].' Nothing was created.';
         }
 
         $lines = $this->lines($request);
@@ -224,7 +232,7 @@ class CreateReservationTool implements Tool, WritesData
     {
         return [
             'guest_phone' => $schema->string()
-                ->description("The guest's phone number, used to find or create their guest record. Never a placeholder: ask the admin when they did not give it.")
+                ->description("The guest's phone number, used to find or create their guest record, exactly as the admin gave it: do not add or guess a country code. Never a placeholder: ask the admin when they did not give it.")
                 ->required(),
             'reservation_code' => $schema->string()
                 ->description("The booking platform's reservation code, if the admin gave one (e.g. from a screenshot). One already on file is reported, not booked twice."),
@@ -251,7 +259,7 @@ class CreateReservationTool implements Tool, WritesData
                 'first_name' => $schema->string(),
                 'last_name' => $schema->string(),
                 'email' => $schema->string(),
-                'phone_number' => $schema->string(),
+                'phone_number' => $schema->string()->description('Exactly as the admin gave it: do not add or guess a country code.'),
                 'is_primary' => $schema->boolean(),
             ]))->description('All reservation guests. Exactly one entry must be primary.'),
             'special_requests' => $schema->string()->description('Any special requests the guest mentioned.'),

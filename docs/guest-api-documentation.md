@@ -297,7 +297,7 @@ Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the se
 | `first_name` | optional, string, max 255. |
 | `last_name` | optional, string, max 255. |
 | `email` | optional, string, max 255. Frontend should validate format client-side. |
-| `phone_number` | optional, string, max 255. |
+| `phone_number` | optional, string, max 255. Saved with its country code (`+201121212122`): see [Phone numbers](#phone-numbers). Refused with `422` when it cannot be. |
 | `preferred_language` | optional, string, max 10. Defaults to `"en"` if omitted. |
 | `nationality` | optional, string, max 255. |
 | `preferences` | optional, array/object. |
@@ -507,3 +507,23 @@ The UI should distinguish this from custom business-rule errors like:
 - **New:** `POST /api/guest` no longer creates a duplicate row for a guest who already exists at this hotel with the same `email` or `phone_number`, even if `channel`/`external_id` differ — it reuses (and restores, if soft-deleted) the existing guest instead. Check `body.id` against a guest you already knew about if your UI needs to tell "reused" apart from "newly created."
 - **New:** `is_vip` flags a VIP guest. Set it on create or update, and list VIPs with `filter[is_vip]=true`. When create reuses an existing guest, the submitted `is_vip` is not applied, so flag an existing guest with `PUT`.
 - **New:** `first_contacted_at` and `last_contacted_at` on guests and on each stay show when the guest messaged the hotel. Read-only.
+
+## Phone numbers
+
+*Spec 047.* A guest's phone number is saved **with its country code**, so the number WhatsApp sends (`201121212122`) finds the guest. Whatever you send is completed or refused, and `phone_number` is always returned as `+` and the digits.
+
+| You send (hotel in Egypt) | Saved |
+| --- | --- |
+| `01121212122` | `+201121212122` |
+| `201121212122`, `+20 112 121 2122`, `0020 112 121 2122`, `٠١١٢١٢١٢١٢٢` | `+201121212122` |
+| `+49 1512 3456789` | `+4915123456789` (the country of a number that names one is kept) |
+| `0112121` (not valid) | `422` on `phone_number` |
+| `01121212122` at a hotel and account with no country | `422` on `phone_number`: start it with `+` and the country code |
+
+- A local number is completed with the **hotel's country** (`country_code`), else its account's. Another country's number must start with `+` or `00`.
+- The `422` message tells the two cases apart and is in the signed-in user's language (English or Arabic).
+- Sending an empty or no `phone_number` is still allowed.
+- Adding a guest with a number already saved in another form returns the existing guest, as before.
+- `?search=` finds a guest by a phone typed locally or in full; `filter[phone_number]=` still matches only the saved form.
+- A guest saved before this rule keeps their old number until it is next saved with one; editing other fields never fails because of it.
+

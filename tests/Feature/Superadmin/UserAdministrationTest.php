@@ -242,7 +242,7 @@ it('answers 404 for a super admin target on every user endpoint', function (stri
 
 it('locks out a compromised user: tokens, pairing code and device', function () {
     $hotel = userHotel(userAccount());
-    $user = User::factory()->role(UserRole::ADMIN)->create(['hotel_id' => $hotel->id, 'phone_number' => '201000000001']);
+    $user = User::factory()->role(UserRole::ADMIN)->create(['hotel_id' => $hotel->id, 'phone_number' => '+201000000001']);
     $user->createToken('api-token');
     $code = pairingCodeFor($user);
     WhatsAppDevice::create(['user_id' => $user->id, 'phone_number' => '201000000001', 'hotel_id' => $hotel->id, 'wa_user_id' => 'wa-1', 'status' => 'active']);

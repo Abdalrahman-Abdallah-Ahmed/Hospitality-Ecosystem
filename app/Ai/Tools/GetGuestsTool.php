@@ -8,6 +8,7 @@ use App\Enums\ReservationStatus;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -52,7 +53,7 @@ class GetGuestsTool implements ReadsData, Tool
         if ($search === '') {
             $query->whereHas('reservations', $currentConfirmed);
         } else {
-            $digits = (string) PhoneNumber::digits($search);
+            $digits = (string) PhoneNormalizer::lookupDigits($search, $this->hotel->phoneCountry());
 
             $query->where(fn (Builder $query) => $query
                 ->whereRaw("concat_ws(' ', first_name, last_name) ilike ?", ['%'.addcslashes($search, '%_\\').'%'])

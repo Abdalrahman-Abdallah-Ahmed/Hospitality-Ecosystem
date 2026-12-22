@@ -47,7 +47,7 @@ it('registers a new guest the same way, and returns the existing one for a known
     aatApi($this, 'POST', '/api/guest', ['hotel_id' => $api['hotel']->id, 'first_name' => 'Nour 2', 'phone_number' => $phone], $api)->assertCreated();
     aatCall(aatTool($ai['admin'], 'CreateGuestTool'), ['first_name' => 'Nour 2', 'phone_number' => $phone]);
 
-    $count = fn (array $seed) => Guest::withoutGlobalScope('hotel')->where('hotel_id', $seed['hotel']->id)->where('phone_number', $phone)->count();
+    $count = fn (array $seed) => Guest::withoutGlobalScope('hotel')->where('hotel_id', $seed['hotel']->id)->where('phone_number', '+201005551234')->count();
 
     expect($count($ai))->toBe($count($api))->toBe(1);
 });

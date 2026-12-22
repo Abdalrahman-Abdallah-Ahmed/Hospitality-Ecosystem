@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Support\PhoneNormalizer;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -22,7 +23,7 @@ class PlatformSeeder extends Seeder
 
     private const DEVELOPMENT_PASSWORD = '123123123';
 
-    private const DEVELOPMENT_PHONE = '201151793758';
+    private const DEVELOPMENT_PHONE = '+201151793758';
 
     public function run(): void
     {
@@ -39,12 +40,28 @@ class PlatformSeeder extends Seeder
             'name' => $settings['name'],
             'password' => $password,
             'role' => UserRole::SUPER_ADMIN,
-            'phone_number' => $settings['phone_number'] ?: ($development ? self::DEVELOPMENT_PHONE : null),
+            'phone_number' => self::phone($settings['phone_number'] ?: ($development ? self::DEVELOPMENT_PHONE : null)),
         ]);
 
         if ($user->wasRecentlyCreated) {
             $user->forceFill(['email_verified_at' => now()])->save();
         }
+    }
+
+    /**
+     * The super admin has no hotel, so no country to complete a local number
+     * with: it must be a full number. DatabaseSeeder runs without model
+     * events, so the save rule does not run here (spec 047).
+     */
+    private static function phone(?string $configured): ?string
+    {
+        $result = PhoneNormalizer::normalize($configured, null);
+
+        if ($result['problem'] !== null) {
+            throw new RuntimeException('SEED_SUPER_ADMIN_PHONE must be a full phone number starting with + and the country code.');
+        }
+
+        return $result['phone'];
     }
 
     /**

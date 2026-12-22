@@ -70,7 +70,7 @@ function pitchHotel(string $timezone = 'Asia/Riyadh'): Hotel
  */
 function pitchGuest(Hotel $hotel, array $stay = []): array
 {
-    $guest = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '2010'.random_int(1000000, 9999999)]);
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '+2010'.random_int(10000000, 99999999)]);
     $reservation = Reservation::create([
         'hotel_id' => $hotel->id,
         'guest_id' => $guest->id,
@@ -208,7 +208,7 @@ it('blocks a stay that is not in-house', function () {
 
 it('blocks when there is no stay', function () {
     $hotel = pitchHotel();
-    $guest = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '201000000001']);
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '+201000000001']);
     TurnSignalAgent::fake()->preventStrayPrompts();
 
     $turn = decideTurn($guest, $hotel, null);

@@ -50,7 +50,7 @@ class RowValidator
             return;
         }
 
-        if ($guest['phone'] === null) {
+        if ($guest['phone'] === null && empty($guest['phone_dropped'])) {
             $row->warn(ImportWarning::NO_PHONE, "{$name} has no phone number, so they cannot be recognized on WhatsApp until staff add one.");
         }
     }

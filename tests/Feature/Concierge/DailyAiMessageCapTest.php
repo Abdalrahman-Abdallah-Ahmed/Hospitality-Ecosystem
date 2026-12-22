@@ -68,7 +68,7 @@ it('warns once near the cap, then hands guests to staff with no AI call and no c
     [$owner, , [$hotel]] = blAccount();
     $hotel = dcmConcierge($hotel->fresh(), ['daily_message_cap' => 10, 'cap_holding_message' => 'Our team will reply very soon.']);
     $employee = fdEmployee($hotel, Permission::cases());
-    $guest = gsGuest($hotel, ['phone_number' => '201000000901']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000901']);
 
     foreach (range(1, 8) as $i) {
         dcmMessage($guest, $hotel, "Question {$i}");
@@ -108,7 +108,7 @@ it('uses the platform holding text in the guest\'s language when the hotel wrote
     GuestConciergeAgent::fake()->preventStrayPrompts();
     [, , [$hotel]] = blAccount();
     $hotel = dcmConcierge($hotel->fresh(), ['daily_message_cap' => 1]);
-    $guest = gsGuest($hotel, ['phone_number' => '201000000902', 'preferred_language' => 'ar']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000902', 'preferred_language' => 'ar']);
     app(MeteringService::class)->recordForHotel($hotel, MeterFeature::AI_MESSAGES, source: $guest, idempotencyKey: 'earlier');
 
     dcmMessage($guest, $hotel, 'مرحبا');
@@ -121,7 +121,7 @@ it('applies a cap lowered below today\'s count at once', function () {
     $whatsApp = gsFakeWhatsApp();
     GuestConciergeAgent::fake(array_fill(0, 3, 'Sure.'));
     [, , [$hotel]] = blAccount();
-    $guest = gsGuest($hotel, ['phone_number' => '201000000903']);
+    $guest = gsGuest($hotel, ['phone_number' => '+201000000903']);
 
     foreach (range(1, 3) as $i) {
         dcmMessage($guest, $hotel, "Question {$i}");

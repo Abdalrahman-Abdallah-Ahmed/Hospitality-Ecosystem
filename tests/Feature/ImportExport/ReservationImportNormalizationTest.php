@@ -5,11 +5,11 @@ use App\Enums\ImportDecimalMark;
 use App\Enums\ReservationStatus;
 use App\Models\Hotel;
 use App\Support\Import\DateParser;
-use App\Support\Import\PhoneNormalizer;
 use App\Support\Import\Reservations\ImportFailed;
 use App\Support\Import\Reservations\ImportFileReader;
 use App\Support\Import\Reservations\RowNormalizer;
 use App\Support\Import\Reservations\RowValidator;
+use App\Support\PhoneNormalizer;
 
 /*
 | SPEC-100: the normalize stage reads what legacy exports write, and never
@@ -55,21 +55,49 @@ it('reads a date in the formats legacy exports use', function (mixed $raw, Impor
 
 // --- Phones --------------------------------------------------------------
 
-it('puts phone numbers in the stored form using the hotel country', function (string $raw, ?string $country, ?string $digits, ?string $warning) {
-    expect(PhoneNormalizer::normalize($raw, $country))->toBe(['digits' => $digits, 'warning' => $warning]);
+it('puts phone numbers in the stored form using the hotel country', function (string $raw, ?string $country, ?string $phone, ?string $problem) {
+    $result = PhoneNormalizer::normalize($raw, $country);
+
+    expect($result['phone'])->toBe($phone)
+        ->and($result['problem']?->value)->toBe($problem);
 })->with([
-    'international with spaces' => ['+20 100 123 4567', 'EG', '201001234567', null],
-    'double-zero prefix' => ['0020 100 123 4567', 'EG', '201001234567', null],
-    'double-zero, no hotel country' => ['0020 100 123 4567', null, '201001234567', null],
-    'national at an Egyptian hotel' => ['01001234567', 'EG', '201001234567', null],
-    'italian landline keeps its trunk 0' => ['06 1234 5678', 'IT', '390612345678', null],
-    'arabic-indic digits' => ['٠١٠٠١٢٣٤٥٦٧', 'EG', '201001234567', null],
-    'national with no hotel country' => ['01001234567', null, '01001234567', 'phone_country_unknown'],
-    'invalid for the hotel country' => ['0100123', 'EG', '0100123', 'phone_unrecognized'],
+    'international with spaces' => ['+20 100 123 4567', 'EG', '+201001234567', null],
+    'double-zero prefix' => ['0020 100 123 4567', 'EG', '+201001234567', null],
+    'double-zero, no hotel country' => ['0020 100 123 4567', null, '+201001234567', null],
+    'plus, no hotel country' => ['+201001234567', null, '+201001234567', null],
+    'national at an Egyptian hotel' => ['01001234567', 'EG', '+201001234567', null],
+    'with its country code, no plus' => ['201001234567', 'EG', '+201001234567', null],
+    'lower-case country' => ['01001234567', 'eg', '+201001234567', null],
+    'a foreign number is not given the hotel country' => ['+49 1512 3456789', 'EG', '+4915123456789', null],
+    'italian landline keeps its trunk 0' => ['06 1234 5678', 'IT', '+390612345678', null],
+    'arabic-indic digits' => ['٠١٠٠١٢٣٤٥٦٧', 'EG', '+201001234567', null],
+    'national with no hotel country' => ['01001234567', null, null, 'phone_country_unknown'],
+    'country code with no plus and no hotel country' => ['201001234567', null, null, 'phone_country_unknown'],
+    'a country the library does not know is no country' => ['01001234567', 'XX', null, 'phone_country_unknown'],
+    'invalid for the hotel country' => ['0100123', 'EG', null, 'phone_unrecognized'],
+    'invalid with a plus and no country' => ['+2010012', null, null, 'phone_unrecognized'],
+    'text with no digits' => ['unknown', 'EG', null, 'phone_unrecognized'],
 ]);
 
-it('returns nothing for an empty phone', function () {
-    expect(PhoneNormalizer::normalize('  ', 'EG'))->toBe(['digits' => null, 'warning' => null]);
+it('returns nothing for an empty phone', function (?string $raw) {
+    expect(PhoneNormalizer::normalize($raw, 'EG'))->toBe(['phone' => null, 'problem' => null]);
+})->with([null, '', '  ']);
+
+it('looks a number up by the full number when it can be completed, and by what was typed when not', function () {
+    expect(PhoneNormalizer::lookupDigits('01001234567', 'EG'))->toBe('201001234567')
+        ->and(PhoneNormalizer::lookupDigits('+20 100 123 4567', null))->toBe('201001234567')
+        ->and(PhoneNormalizer::lookupDigits('01001234567', null))->toBe('01001234567')
+        ->and(PhoneNormalizer::lookupDigits('0100123', 'EG'))->toBe('0100123')
+        ->and(PhoneNormalizer::lookupDigits('abc', 'EG'))->toBeNull()
+        ->and(PhoneNormalizer::lookupDigits(null, 'EG'))->toBeNull();
+});
+
+it('knows a hotline from a number', function () {
+    expect(PhoneNormalizer::isShortNumber('16123'))->toBeTrue()
+        ->and(PhoneNormalizer::isShortNumber(' 123 '))->toBeTrue()
+        ->and(PhoneNormalizer::isShortNumber('12'))->toBeFalse()
+        ->and(PhoneNormalizer::isShortNumber('1234567'))->toBeFalse()
+        ->and(PhoneNormalizer::isShortNumber('16 123'))->toBeFalse();
 });
 
 // --- Headers -------------------------------------------------------------

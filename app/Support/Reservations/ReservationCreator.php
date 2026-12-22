@@ -10,6 +10,7 @@ use App\Enums\ReservationStatus;
 use App\Enums\RoomStatusesEnum;
 use App\Enums\StayStatus;
 use App\Models\Guest;
+use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\ReservationRoom;
 use App\Models\Room;
@@ -22,6 +23,7 @@ use App\Services\ReservationBookings;
 use App\Services\StayService;
 use App\Support\Audit\EventLogger;
 use App\Support\Bookings\AffectedBookings;
+use App\Support\PhoneNormalizer;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -51,9 +53,17 @@ class ReservationCreator
      * An unambiguous same-hotel email is used only when the phone finds nobody.
      * fill in a new guest's defaults) — this method's whole contract is
      * phone and email conflicts are rejected rather than merging profiles.
+     *
+     * The phone is completed with the hotel's country first, or refused with a
+     * ValidationException on `phone_number` (spec 047), so the match is made on
+     * the number that would be saved and a bad one is never hidden by an email.
      */
     public static function findOrCreateGuest(string $hotelId, array $attributes): Guest
     {
+        if (filled($attributes['phone_number'] ?? null)) {
+            $attributes['phone_number'] = PhoneNormalizer::requireFull($attributes['phone_number'], Hotel::phoneCountryFor($hotelId), 'phone_number');
+        }
+
         $guest = app(GuestIdentityService::class)->findForReservation($hotelId, $attributes['email'] ?? null, $attributes['phone_number'] ?? null);
 
         if (! $guest) {

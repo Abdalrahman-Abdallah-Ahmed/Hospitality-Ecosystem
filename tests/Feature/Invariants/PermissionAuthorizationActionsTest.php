@@ -311,7 +311,7 @@ it('lets an employee upload and read reservation imports only with the import pe
     $hotel = hotelForPermissions();
     $granted = employeeWithPermissions($hotel, [Permission::RESERVATIONS_IMPORT]);
     $withoutIt = employeeWithPermissions($hotel, Permission::employeeDefaults());
-    $csv = fn () => imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['555-0100', '2026-09-01', '2026-09-04']]);
+    $csv = fn () => imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['+20 100 555 0100', '2026-09-01', '2026-09-04']]);
 
     if ($endpoint === 'upload') {
         imUpload($this, $withoutIt, $csv())->assertForbidden();
@@ -338,7 +338,7 @@ it('lets an employee upload, map and discard import previews only with the impor
     $hotel = hotelForPermissions();
     $granted = employeeWithPermissions($hotel, [Permission::RESERVATIONS_IMPORT]);
     $withoutIt = employeeWithPermissions($hotel, Permission::employeeDefaults());
-    $csv = fn () => imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['555-0100', '2026-09-01', '2026-09-04']]);
+    $csv = fn () => imCsv(['guest_phone', 'arrival_date', 'departure_date'], [['+20 100 555 0100', '2026-09-01', '2026-09-04']]);
 
     if ($endpoint === 'upload') {
         imPreview($this, $withoutIt, $csv())->assertForbidden();

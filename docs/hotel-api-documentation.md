@@ -119,6 +119,7 @@ Field notes for the UI:
 - `id` and `hotel_group_id` are UUID strings, not integers. `hotel_group_id` is the account the hotel belongs to.
 - **There is no `owner_id` or `owner`** (*removed 2026-11-07*). A hotel belongs to its account, and the account has at most one owner: the user whose `group_role` is `owner`.
 - `email` is only validated as a plain string (max length), not with an email-format rule. Validate format client-side.
+- `phone` and `whatsapp_number` are saved with their country code (`+20221234567`), completed with the hotel's own `country_code`, or its account's; `422` when they cannot be. `phone` may also be a 3 to 6 digit hotline, saved as typed. See [Phone numbers](guest-api-documentation.md#phone-numbers).
 - `currency` is capped at 3 characters, `country_code` at 2 — these are not validated against ISO lists server-side; constrain input client-side (e.g. a currency/country picker).
 - `is_active` defaults to `true` at the database level when omitted on create.
 - **Operational defaults** (*2026-09-24, completed 2026-10-04*): where automatic

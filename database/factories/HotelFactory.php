@@ -21,9 +21,10 @@ class HotelFactory extends Factory
             'country_code' => 'US',
             'city' => $this->faker->city(),
             'address' => $this->faker->address(),
-            'whatsapp_number' => $this->faker->numerify('##########'),
+            // Full numbers: a hotel's phones are saved with their country code (spec 047).
+            'whatsapp_number' => $this->faker->numerify('+2010########'),
             'email' => $this->faker->unique()->companyEmail(),
-            'phone' => $this->faker->phoneNumber(),
+            'phone' => $this->faker->numerify('+2010########'),
             'settings' => [],
             'is_active' => true,
         ];

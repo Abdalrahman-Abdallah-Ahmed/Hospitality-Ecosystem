@@ -94,7 +94,7 @@ class AccessLevelSeeder extends Seeder
         $this->user('owner@nile.test', 'Nour Owner', UserRole::ADMIN, $cairo, account: $account, note: 'Account owner: every Nile hotel');
         $this->user('admin.multi@nile.test', 'Mona Multi', UserRole::ADMIN, $cairo, others: [$luxor], note: 'Admin: Cairo (default) and Luxor');
 
-        $single = $this->user('admin.single@nile.test', 'Sami Single', UserRole::ADMIN, $aswan, phone: '201000000101', note: 'Admin: Aswan only, with a paired WhatsApp device');
+        $single = $this->user('admin.single@nile.test', 'Sami Single', UserRole::ADMIN, $aswan, phone: '+201000000101', note: 'Admin: Aswan only, with a paired WhatsApp device');
 
         WhatsAppDevice::firstOrCreate(['wa_user_id' => 'seed-sami'], [
             'user_id' => $single->id,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\FullPhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -22,6 +23,8 @@ class RegisterUserRequest extends FormRequest
      */
     public function rules(): array
     {
+        $country = is_string($input = $this->input('hotel.country_code')) ? $input : null;
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
@@ -33,8 +36,8 @@ class RegisterUserRequest extends FormRequest
             'hotel.timezone' => ['nullable', 'string', 'max:255'],
             'hotel.currency' => ['nullable', 'string', 'size:3'],
             'hotel.email' => ['nullable', 'string', 'email', 'max:255', 'unique:hotels,email'],
-            'hotel.phone' => ['nullable', 'string', 'max:255'],
-            'hotel.whatsapp_number' => ['nullable', 'string', 'max:255'],
+            'hotel.phone' => ['nullable', 'string', 'max:255', new FullPhoneNumber($country, allowShort: true)],
+            'hotel.whatsapp_number' => ['nullable', 'string', 'max:255', new FullPhoneNumber($country)],
             'password' => ['required', 'confirmed', 'min:8'],
         ];
     }

@@ -150,3 +150,17 @@ it('shows the arrivals of a 500-room hotel in under 2 seconds with a fixed numbe
         ->and($elapsed)->toBeLessThan($budget)
         ->and($queries)->toBeLessThanOrEqual(8);
 });
+
+it('finds a stay by its guest\'s phone typed locally or in full (spec 047)', function () {
+    [$hotel, $type, [$a, $b]] = fdHotel();
+    $first = fdBook($hotel, $type, [$a->id]);
+    fdBook($hotel, $type, [$b->id]);
+    [$stay] = fdStays($first);
+    $first->guest->update(['phone_number' => '+201121212122']);
+
+    $index = fn (string $term) => collect(fdGet($this, adminOfHotel($hotel), '/api/stays?search='.urlencode($term))->assertOk()->json('body.data'))->pluck('id')->all();
+
+    expect($index('01121212122'))->toBe([$stay->id])
+        ->and($index('+20 112 121 2122'))->toBe([$stay->id])
+        ->and($index('201121212122'))->toBe([$stay->id]);
+});

@@ -30,7 +30,7 @@ it('records an AI write as the AI acting for the admin, with tool and conversati
     $s = aatSeed();
     Auth::logout();
 
-    aatCall(aatTool($s['admin'], 'CreateGuestTool', 'conv-1'), ['phone_number' => '+44 7700 900123', 'first_name' => 'Audited'], 'call-1');
+    aatCall(aatTool($s['admin'], 'CreateGuestTool', 'conv-1'), ['phone_number' => '+44 7911 123123', 'first_name' => 'Audited'], 'call-1');
 
     $guest = Guest::withoutGlobalScope('hotel')->where('first_name', 'Audited')->firstOrFail();
     $event = EventLog::withoutGlobalScope('hotel')->where('subject_id', $guest->id)->where('event_type', 'guest.created')->firstOrFail();

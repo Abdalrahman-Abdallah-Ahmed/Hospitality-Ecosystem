@@ -466,14 +466,16 @@ it('exports reservations as SQL INSERT statements in list order', function () {
 | Review fixes
 */
 
-it('leaves phone numbers and negative numbers alone while still neutralising formulas', function () {
+it('leaves phone numbers alone while still neutralising formulas', function () {
     [$admin, $hotel] = exportAdmin();
+    // A phone is saved as "+" and digits (spec 047), so a formula can only be in a name.
     exportGuest($hotel, ['first_name' => 'Phone', 'phone_number' => '+20 123 456-7890']);
-    exportGuest($hotel, ['first_name' => 'Minus', 'phone_number' => '-1+cmd|calc']);
+    exportGuest($hotel, ['first_name' => '-1+cmd|calc']);
 
     $rows = csvRows(exportGet($admin, '/api/guest/export?sort=first_name')->assertOk());
 
-    expect(exportColumn($rows, 'Phone'))->toBe(["'-1+cmd|calc", '+20 123 456-7890']);
+    expect(exportColumn($rows, 'Phone'))->toContain('+201234567890')->not->toContain("'+201234567890")
+        ->and(exportColumn($rows, 'First Name'))->toBe(["'-1+cmd|calc", 'Phone']);
 });
 
 it('writes date-times in the hotel time zone and dates as they are', function () {

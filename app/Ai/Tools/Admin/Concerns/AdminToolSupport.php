@@ -12,6 +12,7 @@ use App\Models\Room;
 use App\Models\Task;
 use App\Models\Team;
 use App\Models\User;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use Closure;
 use Illuminate\Support\Collection;
@@ -164,7 +165,8 @@ trait AdminToolSupport
             return $this->findOwn(Guest::class, $value);
         }
 
-        $digits = PhoneNumber::digits($value);
+        // A local number finds the guest saved with their country code (spec 047).
+        $digits = PhoneNormalizer::lookupDigits($value, $this->hotel->phoneCountry());
 
         if ($digits === null) {
             return null;

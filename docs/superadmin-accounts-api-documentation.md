@@ -113,7 +113,7 @@ Responses use the same hotel object as [the hotel API](hotel-api-documentation.m
 
 ### Create fields
 
-`name` and `slug` are required. `timezone`, `currency`, `country_code`, `city`, `address`, `email`, `phone` and `whatsapp_number` are optional. A new hotel without a timezone or currency takes the account's defaults.
+`name` and `slug` are required. `timezone`, `currency`, `country_code`, `city`, `address`, `email`, `phone` and `whatsapp_number` are optional and saved with their country code (`422` when they cannot be, see [Phone numbers](guest-api-documentation.md#phone-numbers)). A new hotel without a timezone or currency takes the account's defaults.
 
 A new hotel gets its default teams and categories. It has no owner of its own: the account's owner, if it has one, reaches it at once.
 
@@ -162,7 +162,7 @@ Responses use the same user object as [the user API](user-management-api-documen
 | --- | --- |
 | `name` | required |
 | `email` | required, unique |
-| `phone_number` | optional, unique |
+| `phone_number` | optional, unique by digits. Completed with the target hotel's country, `422` when it cannot be; a user with no hotel needs the full number (see [Phone numbers](guest-api-documentation.md#phone-numbers)) |
 | `role` | required, `admin` or `employee` |
 | `hotel_id` | required, a live hotel. It can't be changed later |
 | `hotel_group_id` | optional. The hotel must belong to this account |

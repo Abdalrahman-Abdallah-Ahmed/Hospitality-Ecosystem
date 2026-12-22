@@ -323,7 +323,7 @@ it('reports a paired but inactive device for check-paired', function () {
 it('reports not paired for an unpaired phone number in the caller own hotel', function () {
     [$caller, $hotel] = whatsappDeviceOwner();
     $admin = User::factory()->role(UserRole::ADMIN)->create([
-        'phone_number' => '201151793758',
+        'phone_number' => '+201151793758',
         'hotel_id' => $hotel->id,
     ]);
 
@@ -339,7 +339,7 @@ it('reports not paired for an unpaired phone number in the caller own hotel', fu
 
 it('does not reveal a user or device belonging to another hotel via check-paired', function () {
     [$caller] = whatsappDeviceOwner();
-    [$stranger, $otherHotel] = whatsappDeviceOwner(['phone_number' => '201151793758']);
+    [$stranger, $otherHotel] = whatsappDeviceOwner(['phone_number' => '+201151793758']);
     WhatsAppDevice::create([
         'user_id' => $stranger->id,
         'phone_number' => '201151793758',
@@ -471,4 +471,28 @@ it('unpairs a device in a home hotel the request is not working in', function ()
     spRequest($this, $admin, 'DELETE', '/api/whatsapp-device', headers: ['X-Hotel-Id' => $b->id])->assertOk();
 
     expect(WhatsAppDevice::withoutGlobalScopes()->where('user_id', $admin->id)->exists())->toBeFalse();
+});
+
+it('pairs a number the phone library calls invalid, leaving the profile phone empty (spec 047)', function () {
+    [$user, $hotel] = whatsappDeviceOwner(['phone_number' => null]);
+    $token = $user->createToken(WhatsAppDevice::PAIRING_TOKEN_NAME, expiresAt: now()->addMinutes(10))->plainTextToken;
+
+    // The form WhatsApp uses for some Mexican mobiles: it parses as invalid.
+    $this->withHeader('X-API-KEY', 'test-api-key')
+        ->postJson('/api/pair', ['phone_number' => '5215512345678', 'wa_user_id' => 'MX.1', 'token' => $token])
+        ->assertOk();
+
+    expect(WhatsAppDevice::where('user_id', $user->id)->value('phone_number'))->toBe('5215512345678')
+        ->and($user->fresh()->phone_number)->toBeNull();
+});
+
+it('finds a device by a local number in the caller\'s hotel country (spec 047)', function () {
+    [$caller, $hotel] = whatsappDeviceOwner();
+    $hotel->update(['country_code' => 'EG']);
+    WhatsAppDevice::create(['user_id' => $caller->id, 'phone_number' => '201151793758', 'hotel_id' => $hotel->id, 'wa_user_id' => 'wa-local', 'status' => 'active']);
+
+    $this->withHeader('X-API-KEY', 'test-api-key')->actingAs($caller, 'sanctum')
+        ->getJson('/api/check-paired?phone_number=01151793758')
+        ->assertOk()
+        ->assertJsonPath('body.paired', true);
 });

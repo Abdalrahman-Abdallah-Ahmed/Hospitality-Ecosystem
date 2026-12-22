@@ -50,7 +50,7 @@ function swRun(ProcessInboundWhatsAppMessageJob $job): void
 
 function swGuest(Hotel $hotel, string $language = 'en'): Guest
 {
-    return gsGuest($hotel, ['preferred_language' => $language, 'phone_number' => '201000000777']);
+    return gsGuest($hotel, ['preferred_language' => $language, 'phone_number' => '+201000000777']);
 }
 
 it('keeps the English reply equal to the existing unavailable reply', function () {

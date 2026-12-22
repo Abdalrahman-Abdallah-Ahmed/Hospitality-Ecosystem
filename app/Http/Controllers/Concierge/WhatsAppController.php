@@ -16,6 +16,7 @@ use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\SenderRecognitionService;
 use App\Support\Audit\EventLogger;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use App\Support\RecognizedSender;
 use App\Support\Tenancy\TenantContext;
@@ -116,13 +117,22 @@ class WhatsAppController extends Controller
             return;
         }
 
+        // WhatsApp sent this number, so pairing succeeds whatever the library
+        // thinks of it; only the profile phone, which must be a valid full
+        // number, is left empty then (spec 047, R9).
+        $full = PhoneNormalizer::normalize('+'.$digits, null);
+
+        if ($full['problem'] !== null) {
+            return;
+        }
+
         $taken = User::withoutGlobalScopes()
             ->whereRaw(PhoneNumber::DIGITS_SQL.' = ?', [$digits])
             ->whereKeyNot($user->getKey())
             ->exists();
 
         if (! $taken) {
-            $user->update(['phone_number' => '+'.$digits]);
+            $user->update(['phone_number' => $full['phone']]);
         }
     }
 

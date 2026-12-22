@@ -55,7 +55,7 @@ function drOutcomes(ReservationImport $import): array
 it('writes nothing and reports what a real import of the same file then does', function () {
     [$admin, $hotel] = imHotel();
     abActivity($hotel);
-    Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Ahmed', 'phone_number' => '201001234567']);
+    Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Ahmed', 'phone_number' => '+201001234567']);
     Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Mona', 'email' => 'mona@example.com']);
     createReservationWithRooms($hotel, [[]], ['reservation_id' => 'EXIST-1']);
     $before = drCounts();

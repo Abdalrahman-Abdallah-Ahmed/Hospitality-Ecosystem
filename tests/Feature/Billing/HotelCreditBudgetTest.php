@@ -65,7 +65,7 @@ it('tells the admins near the limit, then stops that hotel\'s AI and no other', 
     expect(AiCostContext::for(AiTriggerKind::STAFF_REQUEST, $b->fresh(), callback: fn () => 'ok'))->toBe('ok');
 
     // A guest gets the holding message and staff, with no AI call.
-    $guest = gsGuest($a, ['phone_number' => '201000000950']);
+    $guest = gsGuest($a, ['phone_number' => '+201000000950']);
     $job = new ProcessInboundWhatsAppMessageJob(
         inbound: WhatsAppInboundMessage::create(['phone_number' => $guest->phone_number, 'status' => InboundMessageStatus::RECEIVED]),
         phoneNumber: $guest->phone_number,

@@ -10,6 +10,7 @@ use App\Jobs\ExtractGuestMemoriesJob;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
 use App\Support\Audit\EventLogger;
+use App\Support\PhoneSearch;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -139,7 +140,8 @@ class Stay extends Model
             ->whereHas('guest', fn (Builder $guest) => $guest->where(fn (Builder $q) => $q
                 ->where('first_name', 'ilike', $like)
                 ->orWhere('last_name', 'ilike', $like)
-                ->orWhere('phone_number', 'like', $like)))
+                ->orWhere('phone_number', 'like', $like)
+                ->tap(fn (Builder $q) => PhoneSearch::orMatching($q, $term))))
             ->orWhereHas('reservation', fn (Builder $reservation) => $reservation->where('reservation_id', 'ilike', $like)));
     }
 

@@ -24,6 +24,7 @@ function hotelForReservationTool(): Hotel
         'name' => 'Grand Harbor Hotel',
         'slug' => 'grand-harbor-'.$owner->id,
         'currency' => 'USD',
+        'country_code' => 'EG',
     ]);
 }
 
@@ -88,7 +89,7 @@ it('creates a guest and reservation from admin-provided details', function () {
 
     expect($data['hotel_id'])->toBe($hotel->id);
     expect($data['source'])->toBe('whatsapp');
-    expect($data['guest']['phone_number'])->toBe('201222333444');
+    expect($data['guest']['phone_number'])->toBe('+201222333444');
     expect($data['guest']['first_name'])->toBe('Youssef');
     expect($data['reservation_rooms'])->toHaveCount(1);
 
@@ -148,7 +149,7 @@ it('does not let the AI attach a guest from another hotel', function () {
     $hotel = hotelForReservationTool();
     $otherHotel = hotelForReservationTool();
     toolRoomType($hotel, 'Family');
-    $foreign = Guest::create(['hotel_id' => $otherHotel->id, 'phone_number' => '201222333448']);
+    $foreign = Guest::create(['hotel_id' => $otherHotel->id, 'phone_number' => '+201222333448']);
 
     $result = (new CreateReservationTool($hotel))->handle(new Request([
         'guest_phone' => '201222333449',
@@ -157,7 +158,7 @@ it('does not let the AI attach a guest from another hotel', function () {
         'departure_date' => '2026-11-04',
         'adults' => 2,
         'guests' => [
-            ['phone_number' => '201222333449', 'is_primary' => true],
+            ['phone_number' => '+201222333449', 'is_primary' => true],
             ['guest_id' => $foreign->id, 'is_primary' => false],
         ],
     ]));
@@ -176,7 +177,7 @@ it('updates an AI reservation guest list through the shared command path', funct
         'arrival_date' => '2026-11-01',
         'departure_date' => '2026-11-04',
     ])), true);
-    $additional = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '201222333447']);
+    $additional = Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '+201222333447']);
     $reservation = Reservation::findOrFail($created['id']);
 
     // In the Admin AI the tool runs inside AiActionRecorder, which sets the AI actor.

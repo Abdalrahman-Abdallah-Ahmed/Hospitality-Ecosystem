@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Guest;
+use App\Models\Hotel;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use Illuminate\Validation\ValidationException;
 
@@ -42,7 +44,7 @@ class GuestIdentityService
      */
     public function findExistingGuest(string $hotelId, ?string $email, ?string $phoneNumber): ?Guest
     {
-        $hash = $this->computeIdentityHash(new Guest(['email' => $email, 'phone_number' => $phoneNumber]));
+        $hash = $this->computeIdentityHash(new Guest(['email' => $email, 'phone_number' => $this->fullDigits($hotelId, $phoneNumber)]));
 
         if (! $hash) {
             return null;
@@ -66,7 +68,7 @@ class GuestIdentityService
      */
     public function findForReservation(string $hotelId, ?string $email, ?string $phoneNumber): ?Guest
     {
-        $phone = PhoneNumber::digits($phoneNumber);
+        $phone = $this->fullDigits($hotelId, $phoneNumber);
         $phoneMatch = $phone ? Guest::withTrashed()
             ->where('hotel_id', $hotelId)
             ->whereRaw(PhoneNumber::DIGITS_SQL.' = ?', [$phone])
@@ -91,6 +93,22 @@ class GuestIdentityService
         }
 
         return $emailMatches->first();
+    }
+
+    /**
+     * The digits a number is saved as at this hotel: the number completed with
+     * the hotel's country when it can be, else what was typed, so a person
+     * typed "01121212122" is found under "+201121212122" (spec 047).
+     */
+    private function fullDigits(string $hotelId, ?string $phoneNumber): ?string
+    {
+        if (blank($phoneNumber)) {
+            return null;
+        }
+
+        $country = PhoneNormalizer::isInternational($phoneNumber) ? null : Hotel::phoneCountryFor($hotelId);
+
+        return PhoneNormalizer::lookupDigits($phoneNumber, $country);
     }
 
     protected static function normalizeEmail(?string $email): ?string

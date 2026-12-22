@@ -249,7 +249,7 @@ Required (changed 2026-09-13 — this endpoint used to need only the API key):
 
 ### Phone Number Format
 
-Send the number however the person typed it — `+`, spaces, dashes and brackets are fine, so `+20 115 179 3758` works as-is (URL-encode it in the query string). The server keeps only the digits, which must be **7–15 digits including the country code**. A number typed without its country code (e.g. `01151793758`) is a different number and will not match. Anything else returns `422` on `phone_number`.
+Send the number however the person typed it — `+`, spaces, dashes and brackets are fine, so `+20 115 179 3758` works as-is (URL-encode it in the query string). The server keeps only the digits, which must be **7–15 digits including the country code**. A number typed without its country code (e.g. `01151793758`) is read with the **country of the caller's hotel** (*changed spec 047*), so it finds the device or user saved as `201151793758`; at a hotel with no country it is a different number and will not match. Anything else returns `422` on `phone_number`. `POST /api/pair` is unchanged: its number comes from WhatsApp and must be the full number.
 
 ### Scope
 

@@ -3,10 +3,13 @@
 namespace App\Support\Reservations;
 
 use App\Models\Guest;
+use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\ReservationGuest;
 use App\Models\Stay;
 use App\Services\GuestIdentityService;
+use App\Support\Import\Digits;
+use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -213,6 +216,7 @@ class ReservationGuestSync
     /** @param array<string, mixed> $member @return array{guest: Guest, is_primary: bool, index: int} */
     private function resolveMember(Reservation $reservation, array $member, int $index): array
     {
+        $member = $this->withFullPhone($reservation->hotel_id, $member, $index);
         $isPrimary = $this->primaryFlag($member, $index);
         $guest = $this->findGuest($reservation, $member, $index);
 
@@ -234,6 +238,40 @@ class ReservationGuestSync
         }
 
         return ['guest' => $guest, 'is_primary' => $isPrimary, 'index' => $index];
+    }
+
+    /**
+     * The member's phone completed with the hotel's country, or refused on the
+     * entry that holds it (spec 047). Done before the guest is looked for, so
+     * a bad number is not hidden by a guest found by their email. An entry that
+     * names a guest and repeats the number saved for them is left as it is: an
+     * old incomplete number must not stop the reservation being edited.
+     *
+     * @param  array<string, mixed>  $member
+     * @return array<string, mixed>
+     */
+    private function withFullPhone(string $hotelId, array $member, int $index): array
+    {
+        $typed = trim((string) ($member['phone_number'] ?? ''));
+
+        if ($typed === '') {
+            return $member;
+        }
+
+        if (isset($member['guest_id'])) {
+            // Only this hotel's guest: another hotel's saved number must not
+            // change which error the client gets.
+            $saved = Guest::withoutGlobalScope('hotel')
+                ->where('hotel_id', $hotelId)
+                ->whereKey($member['guest_id'])
+                ->value('phone_number');
+
+            if ($saved !== null && PhoneNumber::digits($saved) === PhoneNumber::digits(Digits::ascii($typed))) {
+                return $member;
+            }
+        }
+
+        return [...$member, 'phone_number' => PhoneNormalizer::requireFull($typed, Hotel::phoneCountryFor($hotelId), "guests.{$index}.phone_number")];
     }
 
     /** @param array<string, mixed> $member */

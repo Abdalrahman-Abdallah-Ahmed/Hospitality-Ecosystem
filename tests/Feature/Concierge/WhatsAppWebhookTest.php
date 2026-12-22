@@ -111,7 +111,7 @@ it('replies to a recognized guest and persists the conversation', function () {
     ]);
     $guest = Guest::create([
         'hotel_id' => $hotel->id,
-        'phone_number' => '201151793758',
+        'phone_number' => '+201151793758',
     ]);
 
     GuestConciergeAgent::fake(['Sure, happy to help!']);
@@ -130,7 +130,7 @@ it('replies to a recognized guest and persists the conversation', function () {
 // admin flow
 
 it('replies via the admin advisor when the admin has an active paired device', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => '201151793758']);
+    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => '+201151793758']);
     $hotel = Hotel::create([
         'name' => 'Grand Harbor Hotel',
         'slug' => 'grand-harbor-hotel',
@@ -156,7 +156,7 @@ it('replies via the admin advisor when the admin has an active paired device', f
 });
 
 it('extracts reservation details from an admin screenshot', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => '201151793758']);
+    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => '+201151793758']);
     $hotel = Hotel::create([
         'name' => 'Grand Harbor Hotel',
         'slug' => 'grand-harbor-hotel',
@@ -192,7 +192,7 @@ it('extracts reservation details from an admin screenshot', function () {
 });
 
 it('sends a pairing-guidance reply and never invokes the advisor for an unpaired admin', function () {
-    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => '201151793758']);
+    $admin = User::factory()->role(UserRole::ADMIN)->create(['phone_number' => '+201151793758']);
     $hotel = Hotel::create([
         'name' => 'Grand Harbor Hotel',
         'slug' => 'grand-harbor-hotel',
@@ -305,7 +305,7 @@ it('does not treat an ordinary chat message as a pairing attempt', function () {
         'slug' => 'seaside-hotel',
         'currency' => 'USD',
     ]);
-    Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '201151793758']);
+    Guest::create(['hotel_id' => $hotel->id, 'phone_number' => '+201151793758']);
 
     GuestConciergeAgent::fake(['Hi there!']);
 
@@ -363,7 +363,7 @@ function runInboundJob(ProcessInboundWhatsAppMessageJob $job): void
 }
 
 it('answers a message Meta redelivers only once', function () {
-    webhookGuestAt('Seaside Hotel', '201151793758');
+    webhookGuestAt('Seaside Hotel', '+201151793758');
     GuestConciergeAgent::fake(['Checkout is at noon.', 'a second answer that must not be sent']);
 
     $payload = whatsappPayloadOf(whatsappMessage('201151793758', 'What time is checkout?', 'wamid.ONE'));
@@ -377,8 +377,8 @@ it('answers a message Meta redelivers only once', function () {
 });
 
 it('answers every message in a batched delivery', function () {
-    webhookGuestAt('Seaside Hotel', '201151793758');
-    webhookGuestAt('Harbor Hotel', '201000000002');
+    webhookGuestAt('Seaside Hotel', '+201151793758');
+    webhookGuestAt('Harbor Hotel', '+201000000002');
     GuestConciergeAgent::fake(['First answer', 'Second answer']);
 
     $payload = whatsappPayloadOf(
@@ -394,7 +394,7 @@ it('answers every message in a batched delivery', function () {
 
 it('stops answering a sender past the per-minute limit and tells them once', function () {
     config(['services.whatsapp.inbound_per_minute' => 2]);
-    webhookGuestAt('Seaside Hotel', '201151793758');
+    webhookGuestAt('Seaside Hotel', '+201151793758');
     $prompts = [];
     GuestConciergeAgent::fake(function (string $prompt) use (&$prompts) {
         $prompts[] = $prompt;
@@ -417,7 +417,7 @@ it('stops answering a sender past the per-minute limit and tells them once', fun
 });
 
 it('retries a failed send without asking the model again', function () {
-    $guest = webhookGuestAt('Seaside Hotel', '201151793758');
+    $guest = webhookGuestAt('Seaside Hotel', '+201151793758');
     $generated = 0;
     GuestConciergeAgent::fake(function () use (&$generated) {
         $generated++;
@@ -452,7 +452,7 @@ it('retries a failed send without asking the model again', function () {
 });
 
 it('apologises instead of re-running a turn an earlier attempt already started', function () {
-    $guest = webhookGuestAt('Seaside Hotel', '201151793758');
+    $guest = webhookGuestAt('Seaside Hotel', '+201151793758');
     GuestConciergeAgent::fake(['should not be generated']);
 
     $job = inboundJobFor($guest);
@@ -465,7 +465,7 @@ it('apologises instead of re-running a turn an earlier attempt already started',
 });
 
 it('apologises when the agent turn fails', function () {
-    $guest = webhookGuestAt('Seaside Hotel', '201151793758');
+    $guest = webhookGuestAt('Seaside Hotel', '+201151793758');
     GuestConciergeAgent::fake(fn () => throw new RuntimeException('provider down'));
 
     runInboundJob(inboundJobFor($guest));
@@ -474,7 +474,7 @@ it('apologises when the agent turn fails', function () {
 });
 
 it('runs the agent turn scoped to the sender hotel', function () {
-    $guest = webhookGuestAt('Seaside Hotel', '201151793758');
+    $guest = webhookGuestAt('Seaside Hotel', '+201151793758');
     $scopeDuringTurn = 'not captured';
 
     GuestConciergeAgent::fake(function () use (&$scopeDuringTurn) {
@@ -490,7 +490,7 @@ it('runs the agent turn scoped to the sender hotel', function () {
 });
 
 it('routes a guest known at two hotels to the one they are staying at', function () {
-    $pastGuest = webhookGuestAt('Former Hotel', '201151793758');
+    $pastGuest = webhookGuestAt('Former Hotel', '+201151793758');
     $currentGuest = webhookGuestAt('Current Hotel', '+20 115 179 3758');
 
     Reservation::create([
