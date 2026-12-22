@@ -9,6 +9,7 @@ use App\Models\GuestMemory;
 use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
 use App\Models\Reservation;
+use App\Services\Bookings\BookingUpdates;
 use App\Services\Guests\GuestMemoryService;
 use App\Support\Settings\HotelSettings;
 use App\Support\Settings\SettingsSection;
@@ -33,6 +34,7 @@ final readonly class ConciergeTurnState
      * @param  bool  $hasActiveReservation  a current or upcoming reservation, as the request tools need
      * @param  list<string>  $replyLanguages  the languages the hotel replies in (spec 039)
      * @param  bool  $screenedMessage  the input guard found the message trying to override the agent (spec 042)
+     * @param  bool  $canSaveEmail  the hotel sends booking updates by email and has no address for this guest (spec 048)
      */
     public function __construct(
         public string $guestFirstName,
@@ -48,6 +50,7 @@ final readonly class ConciergeTurnState
         public bool $hasActiveReservation = false,
         public array $replyLanguages = ['en', 'ar'],
         public bool $screenedMessage = false,
+        public bool $canSaveEmail = false,
     ) {}
 
     /**
@@ -85,6 +88,7 @@ final readonly class ConciergeTurnState
             replyLanguages: self::optional(fn () => array_values((array) HotelSettings::for($hotel)
                 ->section(SettingsSection::AI_CONCIERGE)['reply_languages']['value']) ?: ['en'], ['en', 'ar']),
             screenedMessage: $agent->screenedMessage,
+            canSaveEmail: self::optional(fn () => BookingUpdates::wantsEmailFor($agent->guest, $hotel), false),
         );
     }
 

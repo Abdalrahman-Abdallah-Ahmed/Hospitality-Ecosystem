@@ -19,9 +19,11 @@ use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Models\Stay;
 use App\Services\ActivityAvailabilityService;
+use App\Services\Bookings\BookingUpdates;
 use App\Services\BookingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Tool;
@@ -56,7 +58,7 @@ class CreateBookingTool implements Tool, WritesData
 
     public function description(): Stringable|string
     {
-        return 'Record a booking once the guest has actually agreed to an activity — a real commitment, not just interest. Check the date with the activities tool first. The booking is refused if the activity is closed, outside its hours, full, or the date is outside the guest\'s reservation; you then get the reason and the nearest available dates to offer instead. If the booking follows a recommendation you showed them, pass its id so the recommendation can be credited. Give the guest the reference code it returns and ask them to quote it at the desk.';
+        return 'Record a booking once the guest has actually agreed to an activity — a real commitment, not just interest. Check the date with the activities tool first. The booking is refused if the activity is closed, outside its hours, full, or the date is outside the guest\'s reservation; you then get the reason and the nearest available dates to offer instead. The answer says whether the booking is confirmed or waits for hotel staff: tell the guest exactly that. If the booking follows a recommendation you showed them, pass its id so the recommendation can be credited. Give the guest the reference code it returns and ask them to quote it at the desk.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -111,7 +113,8 @@ class CreateBookingTool implements Tool, WritesData
                 'activity_id' => $activity?->id,
                 'recommendation_id' => $recommendation?->id,
                 'item_name' => $itemName,
-                'status' => BookingStatus::PENDING->value,
+                // The hotel's setting decides whether it is confirmed or waits.
+                'from_concierge' => true,
                 // Raw: a time without an offset is the hotel's local time.
                 'scheduled_for' => $scheduledFor !== '' ? $scheduledFor : null,
                 'pax' => $pax,
@@ -128,7 +131,27 @@ class CreateBookingTool implements Tool, WritesData
             return $e->getMessage().' No booking was made.';
         }
 
-        return "Booking recorded for '{$itemName}'. The guest's reference is {$booking->reference} — give it to them and ask them to quote it at the desk.";
+        $reference = "The guest's reference is {$booking->reference} — give it to them and ask them to quote it at the desk.";
+
+        return ($booking->status === BookingStatus::CONFIRMED
+            ? "Booking confirmed for '{$itemName}'. Tell the guest it is confirmed. {$reference}"
+            : "Booking recorded for '{$itemName}', but it is NOT confirmed yet: hotel staff must approve it first. Tell the guest the hotel's staff will confirm it, and never say it is confirmed or guaranteed. {$reference}")
+            .$this->emailSuggestion();
+    }
+
+    /**
+     * Once in 24 hours at most, a line suggesting the guest be asked for an
+     * email address, so updates about the booking can reach them once
+     * WhatsApp's window has closed (spec 048, FR-031).
+     */
+    private function emailSuggestion(): string
+    {
+        if (! BookingUpdates::wantsEmailFor($this->guest, $this->hotel)
+            || ! Cache::add('concierge-email-asked:'.$this->guest->id, true, now()->addDay())) {
+            return '';
+        }
+
+        return ' The hotel has no email address for this guest: after giving them the booking details, you may ask once whether they want to leave one for updates about their booking. The booking stands whatever they answer.';
     }
 
     public function schema(JsonSchema $schema): array

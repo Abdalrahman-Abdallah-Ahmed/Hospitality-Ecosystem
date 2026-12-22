@@ -105,16 +105,15 @@ class Task extends Model
 
     /**
      * Queue the guest's notice for this request, once it is closed: completed
-     * or cancelled service, maintenance and room-change requests, and decided
-     * cancellation requests. Escalations, follow-ups and staff tasks never
-     * notify. Runs after commit, so a rolled-back close tells nobody.
+     * or cancelled service, maintenance and room-change requests. Escalations,
+     * follow-ups and staff tasks never notify, and the answer to a booking
+     * cancellation request is a booking update (spec 048, BookingUpdates). Runs after commit, so a rolled-back close tells nobody.
      */
     public function queueGuestNotice(): void
     {
         $closed = in_array($this->status, [TaskStatus::COMPLETED, TaskStatus::CANCELLED], true);
-        $notifies = $this->guest_signal?->notifiesOnCompletion() || $this->guest_signal === GuestSignal::CANCELLATION_REQUEST;
 
-        if ($closed && $notifies && $this->guest_id !== null && $this->awaitsGuestNotice()) {
+        if ($closed && $this->guest_signal?->notifiesOnCompletion() && $this->guest_id !== null && $this->awaitsGuestNotice()) {
             SendGuestRequestNoticeJob::dispatch($this->id)->afterCommit();
         }
     }

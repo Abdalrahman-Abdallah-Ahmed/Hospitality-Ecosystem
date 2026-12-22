@@ -58,6 +58,11 @@ enum NotificationKind: string
     case ACCOUNT_LOGIN_ALERT = 'account.login_alert';
     case ACCOUNT_TWO_FACTOR_RESET = 'account.two_factor_reset';
 
+    // Spec 048: the Concierge took an activity booking. Two kinds, because
+    // only one that waits for an answer is emailed unless asked for.
+    case BOOKING_APPROVAL_NEEDED = 'booking.approval_needed';
+    case BOOKING_CONCIERGE_CONFIRMED = 'booking.concierge_confirmed';
+
     /** Hotel notices concern one hotel; account notices concern the whole account. */
     public function scope(): string
     {
@@ -74,7 +79,8 @@ enum NotificationKind: string
     {
         return match ($this) {
             self::TASK_AI_CREATED, self::TASK_OVERDUE => Permission::TASKS_UPDATE,
-            self::BOOKING_CANCELLATION_REQUESTED => Permission::BOOKINGS_UPDATE_STATUS,
+            self::BOOKING_CANCELLATION_REQUESTED, self::BOOKING_APPROVAL_NEEDED,
+            self::BOOKING_CONCIERGE_CONFIRMED => Permission::BOOKINGS_UPDATE_STATUS,
             self::RESERVATION_WHATSAPP_CREATED => Permission::RESERVATIONS_VIEW,
             self::TASK_ROUTING_PROBLEM => Permission::TEAMS_UPDATE,
             self::GUEST_ESCALATED => Permission::CONVERSATIONS_VIEW,
@@ -128,7 +134,7 @@ enum NotificationKind: string
             return null;
         }
 
-        return $this !== self::RESERVATION_WHATSAPP_CREATED;
+        return ! in_array($this, [self::RESERVATION_WHATSAPP_CREATED, self::BOOKING_CONCIERGE_CONFIRMED], true);
     }
 
     /** Email that a user cannot switch off (FR-015). */

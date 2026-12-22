@@ -35,6 +35,7 @@ use App\Models\AdvisorConversation;
 use App\Models\AiActivity;
 use App\Models\AiInsights;
 use App\Models\Booking;
+use App\Models\BookingUpdate;
 use App\Models\CreditRateSet;
 use App\Models\EventLog;
 use App\Models\Guest;
@@ -1894,6 +1895,18 @@ function tenantOwnedModelFactories(): array
                 'item_name' => 'Sunset dive',
                 'charge_model' => 'pay_on_site',
                 'origin' => 'guest_request',
+            ]);
+        },
+        // What a guest was told about a booking (spec 048).
+        BookingUpdate::class => function (Hotel $hotel) {
+            $booking = tenantOwnedModelFactories()[Booking::class]($hotel);
+
+            return BookingUpdate::create([
+                'hotel_id' => $hotel->id,
+                'booking_id' => $booking->id,
+                'guest_id' => $booking->guest_id,
+                'batch_id' => (string) Str::uuid(),
+                'kind' => 'confirmed',
             ]);
         },
         RecommendationOutcome::class => function (Hotel $hotel) {

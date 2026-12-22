@@ -35,6 +35,8 @@ A staff notice goes to the users who **hold the permission to act on it** in the
 | `task.assigned` | A task is assigned to the user or their Housekeeping/Maintenance team | The assignees | inbox, email | yes |
 | `task.ai_created` | An AI agent creates a task | `tasks.update` | inbox, email | yes |
 | `booking.cancellation_requested` | A guest asks the Concierge to cancel a booking | `bookings.update_status` | inbox, email | yes |
+| `booking.approval_needed` | A guest's booking in chat waits for staff; sent once more, with `reminder: true`, if it still waits after 6 hours or halfway to its start (*2026-12-22*) | `bookings.update_status` | inbox, email | yes |
+| `booking.concierge_confirmed` | The Concierge confirmed a guest's booking at once (*2026-12-22*) | `bookings.update_status` | inbox; email **off** by default | yes |
 | `reservation.whatsapp_created` | A reservation is created through WhatsApp | `reservations.view` | inbox; email **off** by default | yes |
 | `task.routing_problem` | An automatic housekeeping/maintenance task has no team or no members | `teams.update` | inbox, email | yes |
 | `guest.escalated` | The Concierge hands a guest to staff | `conversations.view` | inbox, email | yes |

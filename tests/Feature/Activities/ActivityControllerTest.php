@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Activity;
 use App\Models\Hotel;
@@ -259,4 +260,33 @@ it('says what an activity price covers (spec 046)', function () {
 
     abPatch($this, $admin, "/api/activity/{$id}", ['price_basis' => 'per_booking'])->assertOk()->assertJsonPath('body.price_basis', 'per_booking');
     abPatch($this, $admin, "/api/activity/{$id}", ['price_basis' => null])->assertJsonValidationErrors('price_basis');
+});
+
+it('shows staff the bookings a change no longer fits (spec 048)', function () {
+    $hotel = hotelForActivities();
+    $other = hotelForActivities();
+    $activity = abActivity($hotel, ['daily_capacity' => 10]);
+    $booking = abBook($hotel, $activity, now()->addDays(2)->toDateString(), 6);
+    abBook($other, abActivity($other), now()->addDays(2)->toDateString(), 6);
+    $change = fn (User $user, array $payload) => $this->withHeaders(activityApiHeaders())->actingAs($user, 'sanctum')
+        ->patchJson("/api/activity/{$activity->id}", $payload)->assertOk();
+    $admin = $hotel->admins()->first();
+
+    $change($admin, ['name' => 'Kayak'])->assertJsonMissingPath('body.affected_bookings');
+
+    $change($admin, ['daily_capacity' => 4])
+        ->assertJsonPath('body.daily_capacity', 4)
+        ->assertJsonPath('body.affected_bookings.count', 1)
+        ->assertJsonPath('body.affected_bookings.closed', [])
+        ->assertJsonPath('body.affected_bookings.over_capacity.0.over_by', 2)
+        ->assertJsonPath('body.affected_bookings.over_capacity.0.bookings.0.id', $booking->id)
+        ->assertJsonPath('body.affected_bookings.over_capacity.0.bookings.0.guest.id', $booking->guest_id);
+
+    // Without bookings.view: how many, not who.
+    $editor = fdEmployee($hotel, [Permission::ACTIVITIES_UPDATE, Permission::ACTIVITIES_DELETE]);
+    expect($change($editor, ['is_active' => false])->json('body.affected_bookings'))->toBe(['count' => 1]);
+
+    $this->withHeaders(activityApiHeaders())->actingAs($editor, 'sanctum')
+        ->deleteJson("/api/activity/{$activity->id}")->assertOk()
+        ->assertJsonPath('body', ['affected_bookings' => ['count' => 1]]);
 });

@@ -136,7 +136,8 @@ class ReservationImportResolver
         return ReservationMapper::identityKeys([
             'guest_id' => $guest->id,
             'phone' => PhoneNumber::digits($guest->phone_number),
-            'email' => $guest->email ? mb_strtolower(trim($guest->email)) : null,
+            // An address typed in chat never identifies a guest (spec 048, research R11).
+            'email' => $guest->email && ! $guest->email_from_chat ? mb_strtolower(trim($guest->email)) : null,
             'external_id' => $guest->external_source === 'import' ? $guest->external_id : null,
         ]);
     }

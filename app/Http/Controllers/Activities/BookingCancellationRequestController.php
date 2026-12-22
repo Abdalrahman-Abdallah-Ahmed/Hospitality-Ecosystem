@@ -56,12 +56,12 @@ class BookingCancellationRequestController extends Controller
         }
 
         try {
-            $booking = $this->cancellations->approve($booking, $request->validated('reason'));
+            $booking = $this->cancellations->approve($booking, $request->validated('reason'), $request->validated('guest_note'));
         } catch (RuntimeException $e) {
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Booking cancelled at the guest\'s request.', 200, BookingResource::make($booking->fresh()->load(['guest', 'activity'])->loadExists('openCancellationRequest as cancellation_requested')));
+        return apiResponse('Booking cancelled at the guest\'s request.', 200, BookingResource::make($booking->fresh()->loadForDisplay()));
     }
 
     public function decline(DeclineCancellationRequest $request, Booking $booking): JsonResponse

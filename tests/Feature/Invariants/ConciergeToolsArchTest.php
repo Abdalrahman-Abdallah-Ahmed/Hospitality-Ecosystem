@@ -17,6 +17,7 @@ use App\Ai\Tools\KnowledgeSearchTool;
 use App\Ai\Tools\NoShowTool;
 use App\Ai\Tools\RequestBookingCancellationTool;
 use App\Ai\Tools\RequestRoomChangeTool;
+use App\Ai\Tools\SaveGuestEmailTool;
 use App\Ai\Tools\SetContactPreferenceTool;
 use App\Ai\Tools\UpdateRecommendationTool;
 use App\Http\Controllers\Reservations\ReservationController;
@@ -55,6 +56,7 @@ const GUEST_TOOLS = [
     RequestRoomChangeTool::class,
     EscalateToHumanTool::class,
     SetContactPreferenceTool::class,
+    SaveGuestEmailTool::class,
 ];
 
 it('gives the Concierge exactly the guest tool set', function () {
@@ -68,7 +70,8 @@ it('gives the Concierge exactly the guest tool set', function () {
     expect(collect(toolClasses($agent->allTools()))->sort()->values()->all())->toBe($guestTools);
 
     // A guest whose facts unlock every tool gets exactly that set: a booking
-    // to cancel and a recommendation they were offered.
+    // to cancel, a recommendation they were offered and no email address yet.
+    $guest->update(['email' => null]);
     $activity = rapActivity($hotel, 'Snorkeling');
     abBook($hotel, $activity, now($hotel->timezone)->addDay()->toDateString(), 1, ['guest_id' => $guest->id, 'reservation_id' => $reservation->id]);
     rapRecommendation($reservation, $activity, 'sent', ['delivered_at' => now()]);

@@ -74,7 +74,8 @@ it('books an open date for the guest, linked to their reservation', function () 
     $booking = abGuestBookings($guest)->sole();
 
     expect($result)->toContain($booking->reference)
-        ->and($booking->status)->toBe(BookingStatus::PENDING)
+        // Confirmed at once, the hotel's default (spec 048).
+        ->and($booking->status)->toBe(BookingStatus::CONFIRMED)
         ->and($booking->reservation_id)->toBe($reservation->id)
         ->and($booking->stay_id)->toBeNull()
         ->and($booking->scheduled_date->toDateString())->toBe('2026-10-07')
@@ -195,7 +196,7 @@ it('passes a cancellation request to staff without touching the booking', functi
     $request = Task::withoutGlobalScope('hotel')->where('booking_id', $booking->id)->sole();
 
     expect($result)->toContain('passed to the team')
-        ->and($booking->fresh()->status)->toBe(BookingStatus::PENDING)
+        ->and($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
         ->and($request->guest_signal)->toBe(GuestSignal::CANCELLATION_REQUEST)
         ->and($request->description)->toBe('Flight changed')
         ->and($request->assigned_to_team_id)->toBeNull()

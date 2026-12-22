@@ -43,6 +43,9 @@ enum Permission: string
 
     case DASHBOARD_VIEW = 'dashboard.view';
 
+    case BOOKING_SETTINGS_VIEW = 'booking_settings.view';
+    case BOOKING_SETTINGS_UPDATE = 'booking_settings.update';
+
     case GENERAL_SETTINGS_VIEW = 'general_settings.view';
     case GENERAL_SETTINGS_UPDATE = 'general_settings.update';
 

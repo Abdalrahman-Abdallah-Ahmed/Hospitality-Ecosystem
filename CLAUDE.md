@@ -162,6 +162,13 @@ user's email preference and rechecks permission and hotel when it is sent. Send 
 needs a `NotificationKind` case, `lang/en` and `lang/ar` texts, and a row in
 `docs/notifications-api-documentation.md`.
 
+Booking updates (spec 048): what a guest is told about their activity booking is recorded only
+through `App\Services\Bookings\BookingUpdates`, inside the transaction that changes the booking,
+and sent by `SendBookingUpdateJob`. The hotel's WhatsApp and email switches never act as each
+other's fallback. Only `BookingService` decides whether a chat booking is confirmed or waits for
+staff (`Booking::isAwaitingApproval()`); a waiting booking never expires. An email address typed
+in chat (`guests.email_from_chat`) never identifies a guest.
+
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
 a token of that user with an `impersonator_id`, so the stack above applies unchanged.

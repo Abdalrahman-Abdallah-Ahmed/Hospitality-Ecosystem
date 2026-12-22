@@ -58,6 +58,9 @@ class Guest extends Model
         'last_contacted_at' => 'datetime',
         // Written only by GuestContactPreferenceService; deliberately not fillable.
         'proactive_opted_out_at' => 'datetime',
+        // Typed by the guest in chat, so it never identifies them. Not
+        // fillable: only SaveGuestEmailTool sets it.
+        'email_from_chat' => 'boolean',
     ];
 
     /**
@@ -75,7 +78,13 @@ class Guest extends Model
         // derived from change, so nobody has to remember to call
         // GuestIdentityService by hand at every creation site.
         static::saving(function (Guest $guest) {
-            if ($guest->isDirty(['email', 'phone_number'])) {
+            // Whoever else changes the address vouches for it; only the
+            // Concierge's tool saves one typed in chat (spec 048).
+            if ($guest->isDirty('email') && ! $guest->isDirty('email_from_chat')) {
+                $guest->email_from_chat = false;
+            }
+
+            if ($guest->isDirty(['email', 'phone_number', 'email_from_chat'])) {
                 $guest->identity_hash = app(GuestIdentityService::class)->computeIdentityHash($guest);
                 $guest->identity_resolved_at = $guest->identity_hash ? now() : null;
             }

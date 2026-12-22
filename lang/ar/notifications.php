@@ -15,6 +15,15 @@ return [
     'booking_cancellation_requested_title' => 'طلب إلغاء: :item (:reference)',
     'booking_cancellation_requested_body' => 'طلب ضيف إلغاء حجز في :hotel. يبقى الحجز كما هو حتى يرد أحد على الطلب.',
 
+    'booking_approval_needed_title' => 'حجز بحاجة إلى موافقة: :item (:reference)',
+    'booking_approval_needed_body' => 'حجز ضيف نشاطًا عبر المحادثة في :hotel. الأماكن محجوزة له، وينتظر أن يؤكده أحد أو يلغيه.',
+    'booking_approval_reminder_title' => 'لا يزال بانتظار الرد: :item (:reference)',
+    'booking_approval_reminder_body' => 'لم يُرد بعد على حجز ضيف في :hotel. يبقى كما هو حتى يؤكده أحد أو يلغيه.',
+    'booking_concierge_confirmed_title' => 'حجز جديد: :item (:reference)',
+    'booking_concierge_confirmed_body' => 'أكد المساعد الذكي حجز ضيف في :hotel. لا يلزم أي إجراء.',
+    'concierge_booking_details' => 'الضيف: :guest. الموعد: :when. العدد: :pax.',
+    'concierge_booking_no_date' => 'دون تاريخ',
+
     'reservation_whatsapp_created_title' => 'حجز جديد عبر واتساب :reference',
     'reservation_whatsapp_created_body' => 'أُنشئ حجز عبر واتساب في :hotel.',
 

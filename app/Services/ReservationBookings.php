@@ -9,10 +9,12 @@ use App\Models\Booking;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Stay;
+use App\Services\Bookings\BookingUpdates;
 use App\Support\Bookings\AffectedBookings;
 use App\Support\Reservations\ReservationLifecycle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * The activity bookings of a reservation that ends (spec 046, FR-006 to
@@ -28,7 +30,10 @@ use Illuminate\Support\Collection;
  */
 class ReservationBookings
 {
-    public function __construct(private readonly BookingService $bookings) {}
+    public function __construct(
+        private readonly BookingService $bookings,
+        private readonly BookingUpdates $updates,
+    ) {}
 
     /**
      * What ending the reservation would do to its bookings. With `$stayIds`,
@@ -53,8 +58,15 @@ class ReservationBookings
     {
         $affected = $this->split($this->ending($reservation, $cause)?->reorder('id')->lockForUpdate()->get() ?? collect());
 
-        foreach ($affected->cancelled as $booking) {
-            $this->bookings->cancel($booking, $cause->reason($reservation->reservation_id), $cause);
+        // One message per guest, however many of their bookings end (spec 048).
+        foreach ($affected->cancelled->groupBy('guest_id') as $guestId => $bookings) {
+            $batchId = (string) Str::uuid7();
+
+            foreach ($bookings as $booking) {
+                $this->bookings->cancel($booking, $cause->reason($reservation->reservation_id), $cause, updateBatchId: $batchId);
+            }
+
+            $this->updates->send($batchId, $guestId);
         }
 
         return $affected;
@@ -68,7 +80,7 @@ class ReservationBookings
     {
         return new AffectedBookings(needsAttention: $this->linkedTo($reservation)
             ->where('cancellation_cause', $cause->value)
-            ->where(fn (Builder $query) => $query->whereNull('last_date')->orWhere('last_date', '>=', $this->today($reservation)))
+            ->notOver($this->today($reservation))
             ->get());
     }
 

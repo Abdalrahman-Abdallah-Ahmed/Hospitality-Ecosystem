@@ -259,6 +259,7 @@ Hard delete. Tasks referencing this category have `task_category_id` set to `NUL
   "description": null,
   "created_by": "ai",
   "guest_signal": null,
+  "booking_id": null,
   "guest_notice_status": null,
   "guest_notice_channel": null,
   "guest_notice_reason": null,
@@ -288,12 +289,13 @@ Field notes:
   - `cancellation_request` (Phase 6) is also shown here: a guest's request to cancel an activity booking.
 
   Clients must not assume a fixed list of `guest_signal` values. An open `maintenance_request` or `room_change_request` pauses activity suggestions just like a `service_request`. At most one `escalation` is open per guest per hotel: when the guest asks again, the new reason is appended to the open one. Since spec 042 the concierge also opens (or adds to) an escalation by itself when it could not give the guest a reliable reply and sent them a fixed "someone will follow up" message instead; its reason reads "The concierge could not answer the guest's last message; please follow up." and the guest's message is in the conversation viewer.
+- `booking_id` (read-only, *added 2026-12-22*): the booking a `cancellation_request` is about, else `null`.
 - `guest_notice_status`, `guest_notice_channel`, `guest_notice_reason`, `guest_notice_at` (read-only, *added 2026-10-06*) record whether the guest was told how their request ended. They are `null` until the request closes.
   - `guest_notice_status`: `pending` (being sent), `sent`, `skipped` or `failed`.
   - `guest_notice_channel` (when `sent`): `whatsapp` when the guest wrote to the hotel's WhatsApp number within the last 24 hours, otherwise `email` to the guest's address on file.
   - `guest_notice_reason` (when not sent): `cancelled` (the request was cancelled, so the guest is not told), `no_contact` (outside the WhatsApp window and no email address) or `send_failed` (every channel failed after retries).
 
-  Only service, maintenance and room-change requests, and decided booking cancellation requests, notify the guest. Escalations, booking follow-ups and staff-created tasks never do. Each request notifies at most once, even if it is reopened and completed again. The message is a fixed text in English (Arabic for Arabic-speaking guests); it names the kind of request and the hotel, never the task title, description or staff names. Create and update ignore these fields.
+  Only service, maintenance and room-change requests notify the guest this way. For a decided `cancellation_request` the fields stay `null` (*changed 2026-12-22*): read `guest_update` on [the booking](booking-entity-documentation.md#what-the-guest-is-told). Escalations, booking follow-ups and staff-created tasks never do. Each request notifies at most once, even if it is reopened and completed again. The message is a fixed text in English (Arabic for Arabic-speaking guests); it names the kind of request and the hotel, never the task title, description or staff names. Create and update ignore these fields.
 - `stay_id` (*added 2026-09-24*) links the task to one guest stay (one room of a reservation; see [stays-api-documentation.md](stays-api-documentation.md)). A check-out creates a cleaning task with it set, and the WhatsApp concierge sets it on a guest's request when it knows which room the guest is in.
 - `status` is a fixed enum: `pending`, `in_progress`, `completed`, `cancelled`. Defaults to `pending`.
 - Read-only housekeeping fields (*added 2026-10-04*, see [§4](#4-housekeeping-and-maintenance)): `housekeeping_kind` (`cleaning` / `inspection` / `null`), `cleaning_reason` (`check_out` / `stay_over` / `re_clean` / `return_to_service` / `manual`), `inspection_result` (`pass` / `fail`) and `inspection_note`, `source_task_id` (the housekeeping task a maintenance task was reported from) and `completed_at`. Create and update ignore them.

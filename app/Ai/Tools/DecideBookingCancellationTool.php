@@ -49,9 +49,9 @@ class DecideBookingCancellationTool implements ConfirmsBeforeRunning, Tool, Writ
         $activity = $booking?->activity?->name ?? $booking?->item_name ?? '?';
         $date = $booking?->scheduled_date?->toDateString() ?? '?';
 
-        return $locale === 'ar'
+        return ($locale === 'ar'
             ? "الموافقة على طلب الضيف إلغاء الحجز {$reference}: {$activity} بتاريخ {$date}."
-            : "Approve the guest's request to cancel booking {$reference}: {$activity} on {$date}.";
+            : "Approve the guest's request to cancel booking {$reference}: {$activity} on {$date}.").$this->guestNoteNotice($request, $locale);
     }
 
     public function handle(Request $request): Stringable|string
@@ -72,11 +72,15 @@ class DecideBookingCancellationTool implements ConfirmsBeforeRunning, Tool, Writ
 
         if ($decision === 'approve') {
             $reason = $request->string('reason')->toString() ?: null;
+            $guestNote = $request->string('guest_note')->toString() ?: null;
 
-            $result = $this->attempt(function () use ($cancellations, $booking, $reason) {
-                Validator::make(['reason' => $reason], ['reason' => ['nullable', 'string', 'max:1000']])->validate();
+            $result = $this->attempt(function () use ($cancellations, $booking, $reason, $guestNote) {
+                Validator::make(['reason' => $reason, 'guest_note' => $guestNote], [
+                    'reason' => ['nullable', 'string', 'max:1000'],
+                    'guest_note' => ['nullable', 'string', 'max:1000'],
+                ])->validate();
 
-                return $cancellations->approve($booking, $reason);
+                return $cancellations->approve($booking, $reason, $guestNote);
             });
 
             return is_string($result) ? $result : $this->done(['booking_id' => $booking->id, 'reference' => $booking->reference], ['status' => 'cancelled', 'request' => 'approved']);
@@ -102,7 +106,8 @@ class DecideBookingCancellationTool implements ConfirmsBeforeRunning, Tool, Writ
         return [
             'booking' => $schema->string()->description("The booking's id or reference.")->required(),
             'decision' => $schema->string()->enum(['approve', 'decline'])->required(),
-            'reason' => $schema->string()->description('For an approval: a reason, if the admin gave one.'),
+            'reason' => $schema->string()->description('For an approval: a reason, if the admin gave one. Internal; the guest never sees it.'),
+            'guest_note' => $schema->string()->description('For an approval, only if the admin wants to add something: a note the guest will read.'),
             'note' => $schema->string()->description('Required to decline: why, in words the guest can be told.'),
         ];
     }

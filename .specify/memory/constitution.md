@@ -1,6 +1,22 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 3.0.1 → 3.1.0
+Bump rationale: MINOR — materially expanded guidance. Email to a guest was only a fallback for
+when WhatsApp rules forbid a message. Booking updates (what happened to the guest's own activity
+booking) may now use WhatsApp and email together, or email only, as the hotel's settings choose.
+Other transactional notices keep email as the fallback. The 24-hour window and the ban on email
+for AI conversation turns and promotional messages are unchanged. No Non-Negotiable Rule changes.
+Approved by the owner for specs/048-booking-lifecycle (2026-12-22).
+
+Modified principles: none.
+Modified sections: Domain Model and Product Constraints → Guest Identity and WhatsApp (contact
+channel bullet, new booking update bullet).
+Added sections: none. Removed sections: none.
+Templates: not modified (they read the constitution at runtime).
+Deferred TODOs: none.
+
+Previous (3.0.1) report follows.
 Version change: 3.0.0 → 3.0.1
 Bump rationale: PATCH — wording clarification, no rule changes meaning. Non-Negotiable Rule 19
 and the MVP Boundary ("Payments, folios, and transaction settlement are NOT part of MVP") always
@@ -352,11 +368,15 @@ Implementation MUST:
 
 - WhatsApp is the primary AI interface for MVP. The registered WhatsApp phone number is the
   primary guest identity and the primary contact channel, and guests MUST be contacted
-  through it whenever WhatsApp rules allow.
+  through it whenever WhatsApp rules allow, except as stated below for booking updates.
 - When WhatsApp rules forbid a message (for example outside the 24-hour customer-service
   window), a transactional notice to the guest MAY be sent by email to the guest's address
   on file instead. WhatsApp template messages are not required for this. Email MUST NOT be
   used for AI conversation turns or promotional messages.
+- A booking update (a fixed-text message telling a guest what happened to their own activity
+  booking, including the answer to their cancellation request) MAY be sent by WhatsApp and
+  email together, or by email only, as the hotel's settings choose. WhatsApp MUST still be
+  used only when its rules allow, and a channel the hotel has switched off MUST NOT be used.
 - A staff member MAY explicitly send a guest a document generated from PMS data (such as a
   reservation voucher) by email, whatever the state of the WhatsApp window. Such a send MUST
   be triggered by a person, never by an event, job or AI agent, and MUST be audited.
@@ -588,4 +608,4 @@ These rules MUST NOT be violated without an explicit, recorded architectural dec
   verify adherence to the Core Principles and Non-Negotiable Rules. Complexity or deviation
   MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 3.0.1 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-12-01
+**Version**: 3.1.0 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-12-22

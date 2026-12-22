@@ -10,8 +10,8 @@ use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Models\Conversation;
 
 /**
- * Writes a message the Concierge sent without a model call — a proactive
- * message (SPEC-073) — into the guest's conversation, so staff see it in the
+ * Writes a message sent to the guest without a model call — a proactive
+ * message (SPEC-073) or a booking update (spec 048) — into the guest's conversation, so staff see it in the
  * conversation and the guest's reply continues it.
  *
  * Uses the conversation the Concierge itself would continue, or starts one.
@@ -24,9 +24,10 @@ class ConversationAppender
     ) {}
 
     /**
+     * @param  array<string, mixed>  $meta  what kind of message it is; proactive unless said otherwise
      * @return string the conversation id
      */
-    public function appendAssistantMessage(Guest $guest, string $text): string
+    public function appendAssistantMessage(Guest $guest, string $text, array $meta = ['proactive' => true]): string
     {
         $type = Conversation::participantType($guest);
         $key = Conversation::participantKey($guest);
@@ -48,7 +49,7 @@ class ConversationAppender
             'tool_calls' => '[]',
             'tool_results' => '[]',
             'usage' => '[]',
-            'meta' => json_encode(['proactive' => true]),
+            'meta' => json_encode($meta),
             'approval_state' => null,
             'created_at' => $now,
             'updated_at' => $now,

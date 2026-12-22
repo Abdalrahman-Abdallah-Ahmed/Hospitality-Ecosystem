@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Enums\ActorKind;
 use App\Enums\AttributionMethod;
+use App\Enums\BookingConfirmationMode;
 use App\Enums\BookingEndCause;
 use App\Enums\BookingOrigin;
 use App\Enums\BookingStatus;
+use App\Enums\BookingUpdateKind;
 use App\Enums\CancellationResolution;
 use App\Enums\ChargeModel;
 use App\Enums\DeliveryChannel;
@@ -24,9 +26,11 @@ use App\Models\Reservation;
 use App\Models\Stay;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Bookings\BookingUpdates;
 use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
 use App\Support\Bookings\BookingReference;
+use App\Support\Settings\HotelSettings;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
@@ -48,7 +52,8 @@ use RuntimeException;
  * other, and no method here goes looking for money to decide a status.
  *
  * Everything that writes a booking locks in one order: the reservation, the
- * activity, the booking, then the guest's cancellation request (spec 046).
+ * activity, the booking, the guest's cancellation request (spec 046), then
+ * what the guest is told about it (BookingUpdates, spec 048).
  */
 class BookingService
 {
@@ -56,6 +61,9 @@ class BookingService
      * The most `bookings.expected_value`, a decimal(12, 2), can hold.
      */
     private const MAX_VALUE = 9_999_999_999.99;
+
+    /** Staff are reminded of a booking waiting for them after this long at the latest. */
+    private const REMINDER_HOURS = 6;
 
     /**
      * Bookings arrive through AI paths — CreateBookingTool in the concierge
@@ -84,32 +92,37 @@ class BookingService
         $fromImport = (bool) ($data['from_import'] ?? false);
         // Only staff may book a start that has just passed.
         $allowLateStart = (bool) ($data['allow_late_start'] ?? false);
+        // A guest booking in chat: the hotel's setting decides whether it is
+        // confirmed at once or waits for staff (spec 048), never the model.
+        $fromConcierge = (bool) ($data['from_concierge'] ?? false);
         $hotel = Hotel::findOrFail($data['hotel_id']);
         $activity = $this->activity($hotel, $data['activity_id'] ?? null);
         $schedule = $this->schedule($hotel, $activity, $data['scheduled_for'] ?? null, $data['scheduled_date'] ?? null);
 
-        unset($data['capacity_override'], $data['from_import'], $data['allow_late_start'], $data['scheduled_for'], $data['scheduled_date'], $data['scheduled_time'], $data['last_date']);
+        unset($data['capacity_override'], $data['from_import'], $data['allow_late_start'], $data['from_concierge'], $data['scheduled_for'], $data['scheduled_date'], $data['scheduled_time'], $data['last_date']);
         $this->requireParty((int) ($data['pax'] ?? 1));
 
-        $booking = DB::transaction(function () use ($data, $hotel, $activity, $schedule, $override, $fromImport, $allowLateStart) {
+        $booking = DB::transaction(function () use ($data, $hotel, $activity, $schedule, $override, $fromImport, $allowLateStart, $fromConcierge) {
             $overridden = null;
 
             if (! $fromImport) {
                 $this->requireOpenReservation($data['reservation_id'] ?? null);
-            }
 
-            if ($activity && ! $fromImport) {
-                $this->requireDate($activity, $schedule);
-                $this->availability()->lock([$activity->id]);
+                if ($activity) {
+                    $this->requireDate($activity, $schedule);
+                    $this->availability()->lock([$activity->id]);
+                }
 
-                if ($existing = $this->repeatedAiBooking($data, $activity, $schedule)) {
+                if ($existing = $this->repeatedAiBooking($data, $activity, $schedule, $fromConcierge)) {
                     return $existing;
                 }
 
-                $overridden = $this->availability()->assertBookable(
-                    $activity, $schedule['scheduled_date'], $schedule['scheduled_time'], (int) ($data['pax'] ?? 1),
-                    override: $override, allowLateStart: $allowLateStart,
-                );
+                if ($activity) {
+                    $overridden = $this->availability()->assertBookable(
+                        $activity, $schedule['scheduled_date'], $schedule['scheduled_time'], (int) ($data['pax'] ?? 1),
+                        override: $override, allowLateStart: $allowLateStart,
+                    );
+                }
             }
 
             $booking = new Booking([
@@ -117,7 +130,15 @@ class BookingService
                 'reference' => $data['reference'] ?? BookingReference::generate(),
                 'status' => $data['status'] ?? BookingStatus::PENDING->value,
             ]);
-            $booking->forceFill([...$schedule, ...$this->initialValue($hotel, $activity, $data)])->save();
+            $booking->forceFill([
+                ...$schedule,
+                ...$this->initialValue($hotel, $activity, $data),
+                ...($fromConcierge ? $this->confirmationMode($hotel, $activity, $schedule) : []),
+            ])->save();
+
+            if ($booking->auto_confirmed_at !== null) {
+                EventLogger::record($booking, 'auto_confirmed');
+            }
 
             if ($overridden) {
                 EventLogger::record($booking, 'capacity_overridden', changes: $overridden);
@@ -139,7 +160,71 @@ class BookingService
         // pricing decision is made against real data rather than a guess.
         $this->meter($booking, MeterFeature::BOOKINGS_CREATED);
 
+        if ($fromConcierge) {
+            // The booking is made whether or not staff could be told.
+            rescue(fn () => app(CreationNotificationService::class)->conciergeBookingCreated($booking));
+        }
+
         return $booking;
+    }
+
+    /**
+     * Whether a guest's own booking is confirmed or waits for staff. The
+     * places of a free-text booking cannot be checked, so it always waits.
+     *
+     * @param  array{scheduled_for: ?CarbonImmutable, scheduled_date: ?string}  $schedule
+     * @return array<string, mixed>
+     */
+    private function confirmationMode(Hotel $hotel, ?Activity $activity, array $schedule): array
+    {
+        $now = CarbonImmutable::now();
+
+        if ($activity && HotelSettings::for($hotel)->get('bookings.confirmation_mode') === BookingConfirmationMode::INSTANT->value) {
+            return ['status' => BookingStatus::CONFIRMED, 'confirmed_at' => $now, 'auto_confirmed_at' => $now];
+        }
+
+        return [
+            'status' => BookingStatus::PENDING,
+            'approval_requested_at' => $now,
+            'approval_reminder_at' => $this->reminderAt($now, $schedule, $hotel),
+        ];
+    }
+
+    /**
+     * When staff are reminded of a booking they have not answered: after 6
+     * hours, or halfway to its start when that is sooner. A date with no time
+     * starts at midnight, hotel time.
+     *
+     * @param  array{scheduled_for: mixed, scheduled_date: ?string}  $schedule
+     */
+    private function reminderAt(CarbonImmutable $requestedAt, array $schedule, Hotel $hotel): CarbonImmutable
+    {
+        $latest = $requestedAt->addHours(self::REMINDER_HOURS);
+        $start = match (true) {
+            $schedule['scheduled_for'] !== null => CarbonImmutable::instance($schedule['scheduled_for']),
+            $schedule['scheduled_date'] !== null => CarbonImmutable::parse($schedule['scheduled_date'], $hotel->timezone ?: 'UTC'),
+            default => null,
+        };
+
+        if ($start === null || $start->lessThanOrEqualTo($requestedAt)) {
+            return $latest;
+        }
+
+        return $latest->min($requestedAt->addSeconds((int) ($requestedAt->diffInSeconds($start) / 2)));
+    }
+
+    /**
+     * Take a waiting booking's one reminder, if it is due and nobody has:
+     * true at most once per booking.
+     */
+    public function claimApprovalReminder(Booking $booking): bool
+    {
+        return Booking::withoutGlobalScope('hotel')
+            ->whereKey($booking->id)
+            ->awaitingApproval()
+            ->where('approval_reminder_at', '<=', now())
+            ->toBase()
+            ->update(['approval_reminder_at' => null]) === 1;
     }
 
     /**
@@ -184,6 +269,7 @@ class BookingService
                 throw new RuntimeException('Only a booking outside the activity catalogue can be renamed.');
             }
 
+            $before = BookingUpdates::scheduleOf($booking);
             $current = $this->currentSchedule($booking, $activity);
             $schedule = $dateChanged
                 ? $this->schedule($hotel, $activity, $data['scheduled_for'] ?? null, $data['scheduled_date'] ?? null)
@@ -220,6 +306,11 @@ class BookingService
             $booking->fill(array_intersect_key($data, array_flip(['activity_id', 'pax', 'notes', 'item_name', 'reservation_id', 'stay_id'])));
             $booking->forceFill([...$schedule, ...$this->editedValue($booking, $activity, $activityChanged, $data)]);
 
+            // Not sent yet, so it follows the new start.
+            if ($moved && $booking->approval_reminder_at !== null) {
+                $booking->approval_reminder_at = $this->reminderAt($booking->approval_requested_at->toImmutable(), $schedule, $hotel);
+            }
+
             if ($activityChanged && $activity) {
                 $booking->item_name = $activity->name;
             }
@@ -228,6 +319,10 @@ class BookingService
 
             if ($overridden) {
                 EventLogger::record($booking, 'capacity_overridden', changes: $overridden);
+            }
+
+            if ($moved) {
+                app(BookingUpdates::class)->record($booking, BookingUpdateKind::MOVED, previousSchedule: $before);
             }
 
             // What the recommendation is credited with is what the booking
@@ -513,28 +608,32 @@ class BookingService
      * The same booking an AI agent already made in the last ten minutes — a
      * retried message, not a second request (FR-017). Staff entering two
      * identical walk-ups get two bookings. Called under the activity lock, so
-     * two retries racing each other see one another.
+     * two retries racing each other see one another; a free-text booking has
+     * no such lock, so there only one retry after another is recognised.
      *
      * @param  array<string, mixed>  $data
      * @param  array{scheduled_date: ?string, scheduled_time: ?string}  $schedule
      */
-    private function repeatedAiBooking(array $data, Activity $activity, array $schedule): ?Booking
+    private function repeatedAiBooking(array $data, ?Activity $activity, array $schedule, bool $fromConcierge): ?Booking
     {
         if (EventLogger::currentActorKind() !== ActorKind::AI_AGENT || empty($data['guest_id'])) {
             return null;
         }
 
         return Booking::withoutGlobalScope('hotel')
-            ->where('hotel_id', $activity->hotel_id)
+            ->where('hotel_id', $data['hotel_id'])
             ->where('guest_id', $data['guest_id'])
-            ->where('activity_id', $activity->id)
+            // A null here means "none": where() turns it into IS NULL.
+            ->where('activity_id', $activity?->id)
+            ->when(! $activity, fn ($query) => $query->where('item_name', $data['item_name'] ?? null))
             ->where('scheduled_date', $schedule['scheduled_date'])
-            ->when(
-                $schedule['scheduled_time'] !== null,
-                fn ($query) => $query->where('scheduled_time', $schedule['scheduled_time']),
-                fn ($query) => $query->whereNull('scheduled_time'),
-            )
+            ->where('scheduled_time', $schedule['scheduled_time'])
             ->where('pax', (int) ($data['pax'] ?? 1))
+            // One the desk made was never confirmed or sent for approval by the
+            // hotel's setting, so it is no answer to a guest booking in chat.
+            ->when($fromConcierge, fn ($query) => $query->where(fn ($query) => $query
+                ->whereNotNull('auto_confirmed_at')
+                ->orWhereNotNull('approval_requested_at')))
             ->whereIn('status', BookingStatus::live())
             ->where('created_at', '>=', now()->subMinutes(10))
             ->latest()
@@ -625,9 +724,15 @@ class BookingService
      */
     public function confirm(Booking $booking): Booking
     {
-        $this->moveTo($booking, BookingStatus::CONFIRMED, fn (Booking $booking) => [
-            'confirmed_at' => $booking->confirmed_at ?? Carbon::now(),
-        ]);
+        DB::transaction(function () use ($booking) {
+            $moved = $this->moveTo($booking, BookingStatus::CONFIRMED, fn (Booking $booking) => [
+                'confirmed_at' => $booking->confirmed_at ?? Carbon::now(),
+            ]);
+
+            if ($moved) {
+                app(BookingUpdates::class)->record($booking, BookingUpdateKind::CONFIRMED);
+            }
+        });
 
         return $booking;
     }
@@ -712,18 +817,31 @@ class BookingService
     /**
      * Withdrawn before the date. A booking is never deleted — the history is
      * the point, same as the ledger. `$cause` is set when its reservation
-     * ended and took the booking with it (ReservationBookings).
+     * ended and took the booking with it (ReservationBookings), which then
+     * sends the guest one message for the whole `$updateBatchId`.
+     *
+     * `$reason` is for staff only; `$guestNote` is what the guest reads.
      */
-    public function cancel(Booking $booking, string $reason, ?BookingEndCause $cause = null): Booking
+    public function cancel(Booking $booking, string $reason, ?BookingEndCause $cause = null, ?string $guestNote = null, ?string $updateBatchId = null): Booking
     {
-        DB::transaction(function () use ($booking, $reason, $cause) {
-            $this->moveTo($booking, BookingStatus::CANCELLED, fn () => [
+        DB::transaction(function () use ($booking, $reason, $cause, $guestNote, $updateBatchId) {
+            $moved = $this->moveTo($booking, BookingStatus::CANCELLED, fn () => [
                 'cancelled_at' => Carbon::now(),
                 'cancellation_reason' => $reason,
                 'cancellation_cause' => $cause,
             ]);
 
-            $this->closeCancellationRequest($booking);
+            $answersGuest = $this->closeCancellationRequest($booking);
+
+            if ($moved) {
+                app(BookingUpdates::class)->record($booking, match (true) {
+                    $cause !== null => BookingUpdateKind::RESERVATION_ENDED,
+                    $answersGuest => BookingUpdateKind::CANCELLED_ON_REQUEST,
+                    // It waited for staff, and nobody ever confirmed it.
+                    $booking->approval_requested_at !== null && $booking->confirmed_at === null => BookingUpdateKind::DECLINED,
+                    default => BookingUpdateKind::CANCELLED,
+                }, $guestNote, batchId: $updateBatchId);
+            }
         });
 
         return $booking;
@@ -732,9 +850,9 @@ class BookingService
     /**
      * However the booking came to be cancelled — from the request queue or
      * the status endpoint — the guest's open request to cancel it has been
-     * answered yes (FR-026).
+     * answered yes (FR-026). Returns whether there was one.
      */
-    private function closeCancellationRequest(Booking $booking): void
+    private function closeCancellationRequest(Booking $booking): bool
     {
         $request = $booking->openCancellationRequest()->withoutGlobalScope('hotel')->first();
 
@@ -744,6 +862,8 @@ class BookingService
             'resolved_by_user_id' => Auth::id(),
             'resolved_at' => now(),
         ])->save();
+
+        return $request !== null;
     }
 
     /**
@@ -810,7 +930,8 @@ class BookingService
                 throw new RuntimeException("A {$booking->status->value} booking cannot be marked {$target->value}.");
             }
 
-            $booking->forceFill(['status' => $target, ...$attributes($booking)])->save();
+            // It no longer waits for anyone, so nobody is reminded of it.
+            $booking->forceFill(['status' => $target, 'approval_reminder_at' => null, ...$attributes($booking)])->save();
 
             return true;
         });

@@ -90,6 +90,7 @@ Every endpoint that returns a guest returns it with `hotel`, `reservations`, `co
   "first_name": "Youssef",
   "last_name": "Kamal",
   "email": "youssef@example.com",
+  "email_from_chat": false,
   "phone_number": "+201234567890",
   "preferred_language": "en",
   "nationality": "EG",
@@ -161,6 +162,8 @@ Field notes for the UI:
 - **`stays`** (Phase 1 WP-2) is every stay this guest has had — one per reservation, in booking order, not just the current/latest one. A reservation without a room assigned still produces a stay (`room_id: null`). `status` is one of `expected` (booked, not arrived), `in_house`, `departed`, `no_show`, or `cancelled`. `checked_in_at`/`checked_out_at`/`nights` are `null` until they actually happen — don't assume they mirror the reservation's `arrival_date`/`departure_date` (those are the *planned* dates; a guest can check out early or late). There is no separate `GET /api/stay` endpoint — stays only ever arrive nested here or on the reservation.
 - **`first_contacted_at` / `last_contacted_at`** (read-only) record when this guest first and last messaged the hotel on WhatsApp. They appear on the guest (any stay) and on each stay (only messages that belong to that stay). `null` means no message was ever recorded. A returning guest can have a recent `last_contacted_at` on the guest and `null` on a stay where they never wrote, so use the stay's value to ask "did they talk to us during this visit?". These fields cannot be set. If sent on create or update they are ignored. The time is when WhatsApp received the message, not when the reply went out. Stamps from before 2026-09-19 were rebuilt from stored conversations. They are a minimum: a message whose turn failed before the AI ran was never stored.
 - Because `reservations`, `conversations`, and `stays` are all eager-loaded, a guest detail response can be noticeably larger than a room response. The list endpoint also includes these nested relations in each row — for a hotel with long-tenured repeat guests, `stays` can grow to cover their entire history.
+
+`email_from_chat` (read-only, *added 2026-12-22*) is `true` when the guest typed the address in the WhatsApp chat. Nobody has checked it, so messages are sent to it but it is **not** used to recognise the guest: a new reservation with that address is not attached to them. The automatic reservation voucher is not sent to it either; staff can still send one by hand. Entering a different address sets it back to `false`; saving the same one again does not.
 
 ## 1. List Guests
 

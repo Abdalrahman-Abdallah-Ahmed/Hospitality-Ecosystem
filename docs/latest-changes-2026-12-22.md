@@ -29,3 +29,35 @@ A guest typed as `01121212122` was saved as typed, WhatsApp sent `201121212122`,
 - Send `hotel.country_code` at sign-up when a hotel phone is local.
 
 Docs: [guest](guest-api-documentation.md#phone-numbers), [reservations](reservations-api-documentation.md), [users](user-management-api-documentation.md), [hotel](hotel-api-documentation.md), [super admin](superadmin-accounts-api-documentation.md), [sign-up](register-api-update.md), [WhatsApp device](whatsapp-device-api-documentation.md).
+
+## What happens to a booking after it is made (spec 048)
+
+Hotels choose whether bookings made in chat are confirmed at once or by staff. Staff are told about them, guests are told what happens to their booking, and staff see which bookings an activity change affects.
+
+### Breaking changes
+
+1. **Bookings guests make in chat are now confirmed at once** when the activity is in the catalogue and places are free. Before, every one was `pending`. A hotel that wants to approve them sets `confirmation_mode` to `staff_approval`.
+2. **`guest_notice_*` stays `null` on cancellation request tasks.** Whether the guest was told is in the booking's `guest_update`.
+3. **`DELETE /api/activity/{id}` returns `{ "affected_bookings": … }`**; its body was `null`.
+4. **The answer to a cancellation request goes out on every channel that is on**, WhatsApp and email. Before, email was used only when WhatsApp could not be.
+
+### Added
+
+- **Settings section `bookings`** (hotel only): `confirmation_mode`, `guest_whatsapp_updates`, `guest_email_updates`, with permissions `booking_settings.view` and `booking_settings.update`.
+- **On every booking**: `awaiting_approval`, `approval_requested_at` and `guest_update`.
+- **`GET /api/booking?awaiting_approval=1`**, also on the export.
+- **`guest_note`** when cancelling a booking or approving a cancellation request. The guest reads it; `reason` stays internal.
+- **`affected_bookings`** after an activity is closed, deactivated, deleted or given less capacity.
+- **Notices** `booking.approval_needed` (with `reminder: true` on the one reminder) and `booking.concierge_confirmed`, linking to `bookings`.
+- **`email_from_chat`** on guests: such an address never identifies the guest and gets no automatic reservation voucher. Also **`booking_id`** on tasks.
+
+### What the frontend must do
+
+- Add a Bookings section to the hotel settings.
+- Show waiting bookings (filter and badge), and "Guest not told" with its reason.
+- When cancelling or declining, offer a separate note and say clearly that the guest will read it.
+- Show `affected_bookings` after an activity is changed or deleted.
+- On cancellation request tasks, show the booking's `guest_update` instead of `guest_notice_*`.
+- Hide "Book" on recommendations of a cancelled or no-show reservation: such a booking is always refused.
+
+Docs: [bookings](booking-entity-documentation.md), [activities](activity-api-documentation.md), [settings](settings-api-documentation.md#bookings), [notifications](notifications-api-documentation.md), [guests](guest-api-documentation.md), [permissions](staff-roles-api-documentation.md).

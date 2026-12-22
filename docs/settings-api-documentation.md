@@ -19,6 +19,7 @@ The hotel routes act on **the hotel the request works in**: the `X-Hotel-Id` hea
 | `general` | account, hotel | `branding` (`primary_color`, `secondary_color`, `logo_path`), `language` (`en`/`ar`, the default language of staff notices); hotel only: `currency`, `timezone`; account only: `default_currency`, `default_timezone` |
 | `operations` | hotel | `housekeeping_team_id`, `cleaning_task_category_id`, `inspection_task_category_id`, `maintenance_team_id`, `maintenance_task_category_id`, `inspection_required`, `guest_memories_enabled` |
 | `ai_concierge` | account, hotel | `assistant_name`, `tone`, `greeting`, `sign_off`, `reply_languages`, `working_hours`, `after_hours_message`, `cap_holding_message`, `daily_message_cap`, `proactive`; hotel only: `handoff_team_id` |
+| `bookings` | hotel | `confirmation_mode`, `guest_whatsapp_updates`, `guest_email_updates` |
 | `invoice` | account, hotel | `number_prefix`, `legal_name`, `tax_id`, `footer_text`, `logo_path`; hotel only: `next_number` |
 | `vouchers` | hotel | `auto_send_on_confirmation`, `default_templates` |
 | `notifications` | account, hotel | `kinds` |
@@ -157,6 +158,13 @@ Behavior:
   - The admins and the owner get `ai_cap.reached`.
 - **Over the cap**: replies already in progress when the cap is reached still finish, so a busy day can go over by a few.
 
+## Bookings
+
+*Added 2026-12-22 (spec 048).* Each hotel's own; there is no account level.
+
+- **`confirmation_mode`**: `instant` (default) confirms an activity a guest books in chat at once when places are free; `staff_approval` leaves each one for staff. A booking outside the catalogue always waits for staff. Bookings already waiting are not affected by a change.
+- **`guest_whatsapp_updates`** and **`guest_email_updates`** (both default `true`): the channels that tell guests what happened to their booking. They control [booking updates](booking-entity-documentation.md#what-the-guest-is-told) only: activity reminders, offers and service request notices keep their own rules. With both off, bookings show the guest was not told.
+
 ## Invoice
 
 Stored and returned only: no document reads these settings yet.
@@ -166,7 +174,7 @@ Stored and returned only: no document reads these settings yet.
 
 ## Vouchers
 
-- **`auto_send_on_confirmation`** (default off): when a reservation is first confirmed, it emails the voucher to the primary guest. This happens once per reservation, never for imported reservations, and the existing daily limit per reservation applies.
+- **`auto_send_on_confirmation`** (default off): when a reservation is first confirmed, it emails the voucher to the primary guest. This happens once per reservation, never for imported reservations, never to an address the guest typed in chat (`email_from_chat`; staff can still send it by hand), and the existing daily limit per reservation applies.
 - **`default_templates`**: the default template for each language. It is the same default the voucher templates screen sets. A template must be one of the hotel's own, in that language (`422` otherwise), and `null` clears the default.
 
 ## Notifications
@@ -241,6 +249,7 @@ Each hotel section has its own pair, and no employee gets them by default:
 | `general_settings.view` / `.update` | `GET` / `PATCH /settings/hotel/general`, its logo |
 | `operations_settings.view` / `.update` | `…/hotel/operations` |
 | `ai_concierge_settings.view` / `.update` | `…/hotel/ai_concierge` |
+| `booking_settings.view` / `.update` | `…/hotel/bookings` |
 | `invoice_settings.view` / `.update` | `…/hotel/invoice`, its logo |
 | `voucher_settings.view` / `.update` | `…/hotel/vouchers` |
 | `notification_settings.view` / `.update` | `…/hotel/notifications` |

@@ -460,6 +460,30 @@ Same field-level rules as [create](#validation-rules), except every field is opt
 
 HTTP `200 OK`. `body` is the updated [activity object](#the-activity-object).
 
+### Affected bookings
+
+*Added 2026-12-22 (spec 048).* When the change touches `is_active`, the season, `unavailable_periods` or `operating_hours`, or lowers `daily_capacity`, the body also has `affected_bookings`: the upcoming pending and confirmed bookings that no longer fit.
+
+```json
+"affected_bookings": {
+  "count": 3,
+  "closed": [
+    { "id": "…", "reference": "DCB-4K2P", "item_name": "Snorkeling trip",
+      "scheduled_date": "2027-01-12", "scheduled_time": "10:00", "pax": 3,
+      "status": "confirmed", "charge_model": "folio",
+      "guest": { "id": "…", "first_name": "Mona", "last_name": "Adel" } }
+  ],
+  "over_capacity": [
+    { "date": "2027-01-14", "capacity": 5, "booked": 8, "over_by": 3, "bookings": ["…same shape…"] }
+  ]
+}
+```
+
+- It is a warning only. The change is saved, no booking changes and no guest is told. Move or cancel the bookings yourself.
+- `over_capacity` lists **all** live bookings of a day that is over, since the system does not choose who loses their place. `count` counts each booking once.
+- Without `bookings.view` the block is `{ "count": 3 }`.
+- Any other change has no `affected_bookings`.
+
 ### Error: Not Found / Wrong Hotel
 
 Same as [show](#3-get-a-single-activity): `404` if the id doesn't exist, `403` if it belongs to a different hotel or the caller isn't `admin`.
@@ -480,9 +504,11 @@ HTTP `200 OK`:
 {
   "message": "Activity deleted successfully.",
   "code": 200,
-  "body": null
+  "body": { "affected_bookings": { "count": 0, "closed": [], "over_capacity": [] } }
 }
 ```
+
+`body` was `null` before 2026-12-22. `closed` lists the activity's upcoming live bookings, as in [Affected bookings](#affected-bookings); they are not cancelled.
 
 ### Error: Not Found / Wrong Hotel
 

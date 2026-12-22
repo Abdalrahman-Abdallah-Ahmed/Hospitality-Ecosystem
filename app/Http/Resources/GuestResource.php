@@ -21,6 +21,8 @@ class GuestResource extends JsonResource
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
             'email' => $this->email,
+            // Read-only: the guest typed the address in chat; nobody has checked it.
+            'email_from_chat' => (bool) $this->email_from_chat,
             'phone_number' => $this->phone_number,
             'preferred_language' => $this->preferred_language,
             'nationality' => $this->nationality,

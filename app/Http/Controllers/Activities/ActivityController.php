@@ -9,15 +9,20 @@ use App\Http\Requests\Generic\GenericExportRequest;
 use App\Http\Requests\Generic\GenericIndexRequest;
 use App\Http\Requests\StoreActivityRequest;
 use App\Http\Requests\UpdateActivityRequest;
+use App\Http\Resources\ActivityImpactResource;
 use App\Http\Resources\ActivityResource;
 use App\Models\Activity;
+use App\Services\ActivityBookings;
 use App\Support\Export\ActivitiesExport;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class ActivityController extends Controller
 {
     use ExportsLists;
+
+    public function __construct(private readonly ActivityBookings $bookings) {}
 
     /**
      * Display a listing of the resource.
@@ -104,7 +109,11 @@ class ActivityController extends Controller
             return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
         }
 
-        $activity->update($validated);
+        // Staff see which bookings no longer fit; nothing about them changes (spec 048).
+        DB::transaction(function () use ($activity, $validated) {
+            $activity->update($validated);
+            $activity->impact = $this->bookings->noLongerFitting($activity);
+        });
 
         return apiResponse('Activity updated successfully.', 200, ActivityResource::make($activity->load('category')));
     }
@@ -116,8 +125,12 @@ class ActivityController extends Controller
     {
         $this->authorize('delete', $activity);
 
-        $activity->delete();
+        $impact = DB::transaction(function () use ($activity) {
+            $activity->delete();
 
-        return apiResponse('Activity deleted successfully.', 200);
+            return $this->bookings->noLongerFitting($activity);
+        });
+
+        return apiResponse('Activity deleted successfully.', 200, ['affected_bookings' => ActivityImpactResource::make($impact)]);
     }
 }

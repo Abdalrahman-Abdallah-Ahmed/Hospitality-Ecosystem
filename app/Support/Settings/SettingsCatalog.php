@@ -2,6 +2,7 @@
 
 namespace App\Support\Settings;
 
+use App\Enums\BookingConfirmationMode;
 use App\Enums\ConciergeTone;
 use App\Support\Proactive\ProactiveSettings;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,7 @@ final class SettingsCatalog
             SettingsSection::GENERAL => self::general(),
             SettingsSection::OPERATIONS => self::operations(),
             SettingsSection::AI_CONCIERGE => self::aiConcierge(),
+            SettingsSection::BOOKINGS => self::bookings(),
             SettingsSection::CREDIT_BUDGET => self::creditBudget(),
             SettingsSection::INVOICE => self::invoice(),
             SettingsSection::VOUCHERS => self::vouchers(),
@@ -95,6 +97,24 @@ final class SettingsCatalog
             $hotelColumn('maintenance_task_category_id', ['nullable', 'uuid']),
             $hotelColumn('inspection_required', ['required', 'boolean']),
             $hotelColumn('guest_memories_enabled', ['required', 'boolean']),
+        ];
+    }
+
+    /**
+     * Activity bookings made on WhatsApp, and what guests are told about any
+     * booking (spec 048). The two switches cover booking updates only:
+     * reminders, offers and request notices keep their own rules.
+     *
+     * @return list<SettingsField>
+     */
+    private static function bookings(): array
+    {
+        $switch = fn (string $key) => new SettingsField($key, ['' => ['required', 'boolean']], levels: ['hotel'], inheritable: false, default: true);
+
+        return [
+            new SettingsField('confirmation_mode', ['' => ['required', Rule::enum(BookingConfirmationMode::class)]], levels: ['hotel'], inheritable: false, default: BookingConfirmationMode::INSTANT->value),
+            $switch('guest_whatsapp_updates'),
+            $switch('guest_email_updates'),
         ];
     }
 

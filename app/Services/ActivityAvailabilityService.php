@@ -45,6 +45,9 @@ class ActivityAvailabilityService
      */
     public const AI_MAX_RANGE_DAYS = 14;
 
+    /** The columns closedReason() and the opening windows read. */
+    public const SCHEDULE_FIELDS = ['is_active', 'available_from', 'available_until', 'operating_hours', 'unavailable_periods'];
+
     /**
      * The hotel's current date, which decides what counts as "past".
      */
@@ -211,6 +214,43 @@ class ActivityAvailabilityService
     }
 
     /**
+     * Whether a start at `$time` ("H:i") falls in one of the date's opening
+     * windows. No hours at all means open all day.
+     */
+    private function isWithinHours(Activity $activity, string $date, string $time): bool
+    {
+        return $activity->operating_hours === null || collect($this->windowsOn($activity, $date))
+            ->contains(fn (array $w) => TimeWindow::contains($w['start'], $w['end'], $time));
+    }
+
+    /**
+     * Whether the activity still runs on every day of a booking from `$today`
+     * on. With `$checkHours`, its start must fall in the opening windows too.
+     */
+    public function stillRunsFor(Activity $activity, Booking $booking, string $today, bool $checkHours): bool
+    {
+        if (! $activity->is_active || $activity->trashed()) {
+            return false;
+        }
+
+        // With no date there is no day to be closed on.
+        if ($booking->scheduled_date === null) {
+            return true;
+        }
+
+        $start = $booking->scheduled_date->toDateString();
+
+        foreach ($this->dates(max($start, $today), $booking->last_date->toDateString()) as $day) {
+            if ($this->closedReason($activity, $day) !== null) {
+                return false;
+            }
+        }
+
+        return ! $checkHours || $start < $today || $booking->scheduled_time === null
+            || $this->isWithinHours($activity, $start, substr($booking->scheduled_time, 0, 5));
+    }
+
+    /**
      * The dates a booking starting on `$date` covers.
      *
      * @return list<string>
@@ -345,9 +385,7 @@ class ActivityAvailabilityService
                 return [ActivityUnavailableReason::TIME_REQUIRED, $date, ['windows' => $windows]];
             }
 
-            $inside = collect($windows)->contains(fn (array $w) => TimeWindow::contains($w['start'], $w['end'], $time));
-
-            if (! $inside) {
+            if (! $this->isWithinHours($activity, $date, $time)) {
                 return [ActivityUnavailableReason::OUTSIDE_OPENING_HOURS, $date, ['windows' => $windows]];
             }
         }

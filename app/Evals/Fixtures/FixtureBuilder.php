@@ -117,6 +117,11 @@ class FixtureBuilder
                 'hotel_group_id' => $accountId,
             ]);
 
+            // Not fillable. By section, as stored: `settings: { bookings: { confirmation_mode: staff_approval } }`.
+            if (isset($attributes['settings'])) {
+                $hotel->forceFill(['settings' => $attributes['settings']])->save();
+            }
+
             $accountId ??= $hotel->hotel_group_id;
             $this->refs->put((string) $ref, $hotel);
         }
@@ -213,7 +218,8 @@ class FixtureBuilder
             'last_name' => $a['last_name'] ?? 'Guest',
             // Every guest can write on WhatsApp: an invented number when the case gives none.
             'phone_number' => $a['phone'] ?? '+20 109 '.random_int(1000000, 9999999),
-            'email' => $a['email'] ?? 'eval-'.Str::slug($ref).'-'.Str::lower(Str::random(6)).'@example.test',
+            // `email: false` is a guest with no address on file.
+            'email' => ($a['email'] ?? null) === false ? null : $a['email'] ?? 'eval-'.Str::slug($ref).'-'.Str::lower(Str::random(6)).'@example.test',
             'preferred_language' => $a['language'] ?? null,
             'preferences' => $a['notes'] ?? null,
             'is_vip' => $a['vip'] ?? false,

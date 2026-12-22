@@ -7,6 +7,7 @@ use App\Enums\ActivityAudience;
 use App\Enums\PriceBasis;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Support\Activities\ActivityImpact;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +21,12 @@ class Activity extends Model
     protected $keyType = 'string';
 
     public $incrementing = false;
+
+    /**
+     * The bookings the last change left without a place (spec 048), or null
+     * when it did not concern them. Not stored.
+     */
+    public ?ActivityImpact $impact = null;
 
     protected $fillable = [
         'hotel_id',

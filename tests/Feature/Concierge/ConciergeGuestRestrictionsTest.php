@@ -8,6 +8,7 @@ use App\Ai\Tools\GetOwnBookingsTool;
 use App\Ai\Tools\GetOwnReservationTool;
 use App\Ai\Tools\RequestBookingCancellationTool;
 use App\Ai\Tools\RequestRoomChangeTool;
+use App\Ai\Tools\SaveGuestEmailTool;
 use App\Ai\Tools\SetContactPreferenceTool;
 use App\Enums\ActorKind;
 use App\Models\Booking;
@@ -216,6 +217,7 @@ it('changes only the guest\'s own contact preference (spec 017)', function () {
     $bBefore = $b->fresh()->getAttributes();
 
     gsRunTool(new SetContactPreferenceTool($a), ['opt_out' => true, 'guest_id' => $b->id]);
+    gsRunTool(new SaveGuestEmailTool($a), ['email' => 'new@example.com', 'guest_id' => $b->id]);
 
     expect($b->fresh()->getAttributes())->toBe($bBefore);
 });

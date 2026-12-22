@@ -30,6 +30,8 @@ class UpdateBookingStatusRequest extends FormRequest
             ])],
             // A cancellation with no reason tells nobody anything.
             'reason' => ['nullable', 'string', 'max:1000', 'required_if:status,'.BookingStatus::CANCELLED->value],
+            // What the guest reads. The reason above is internal (spec 048).
+            'guest_note' => ['nullable', 'string', 'max:1000', 'prohibited_unless:status,'.BookingStatus::CANCELLED->value],
             'realised_at' => ['nullable', 'date'],
         ];
     }

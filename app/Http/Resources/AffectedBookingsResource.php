@@ -35,7 +35,18 @@ class AffectedBookingsResource extends JsonResource
      */
     private function list(Collection $bookings): array
     {
-        return $bookings->map(fn (Booking $booking) => [
+        return $bookings->map(self::row(...))->values()->all();
+    }
+
+    /**
+     * What is needed to recognise a booking. ActivityImpactResource adds the
+     * guest for people who may view bookings.
+     *
+     * @return array<string, mixed>
+     */
+    public static function row(Booking $booking): array
+    {
+        return [
             'id' => $booking->id,
             'reference' => $booking->reference,
             'item_name' => $booking->item_name,
@@ -44,6 +55,6 @@ class AffectedBookingsResource extends JsonResource
             'pax' => $booking->pax,
             'status' => $booking->status->value,
             'charge_model' => $booking->charge_model->value,
-        ])->values()->all();
+        ];
     }
 }

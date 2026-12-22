@@ -7,6 +7,7 @@ use App\Jobs\Billing\ExpireCreditGrantsJob;
 use App\Jobs\Billing\RefreshPendingPaymentAttemptsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
+use App\Jobs\FollowUpBookingsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
 use App\Jobs\Metering\RebuildUsageCountersJob;
 use App\Jobs\NotifyOverdueTasksJob;
@@ -69,6 +70,11 @@ Schedule::job(new EvaluateProactiveTriggersJob)->everyFifteenMinutes()->withoutO
 // Staff notices (spec 037): open tasks past their due date, to the assignees,
 // then to tasks.update holders two hours later. Each notice goes out once.
 Schedule::job(new NotifyOverdueTasksJob)->everyFifteenMinutes()->withoutOverlapping();
+
+// Bookings (spec 048): one reminder to staff of a guest's booking they have
+// not answered, and guest messages whose job was lost are closed. It never
+// changes a booking's status: bookings do not expire.
+Schedule::job(new FollowUpBookingsJob)->everyFiveMinutes()->withoutOverlapping();
 
 // Morning summaries (spec 037): arrivals without a room and yesterday's unsent
 // guest messages, at 08:00 hotel time, once per hotel and day, when non-empty.

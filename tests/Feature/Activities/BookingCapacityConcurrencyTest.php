@@ -93,3 +93,24 @@ it('lets only one of two bookings take the last places', function () {
     expect(Booking::withoutGlobalScope('hotel')->where('activity_id', $activity->id)->sum('pax'))->toBe(2)
         ->and(app(ActivityAvailabilityService::class)->day($activity, $date)->remaining)->toBe(0);
 });
+
+it('makes a booking wait while its activity is being closed, then refuses it (spec 048)', function () {
+    $hotel = avHotel();
+    $activity = abActivity($hotel);
+    $date = now()->addDays(3)->toDateString();
+
+    // Desk B closes the activity and has not finished.
+    $b = DB::connection('pgsql_b');
+    $b->beginTransaction();
+    $b->table('activities')->where('id', $activity->id)->update(['is_active' => false]);
+
+    expect(fn () => DB::transaction(function () use ($hotel, $activity, $date) {
+        DB::statement("SET LOCAL lock_timeout = '500ms'");
+        abBook($hotel, $activity, $date);
+    }))->toThrow(QueryException::class, 'lock timeout');
+
+    $b->commit();
+
+    expect(fn () => abBook($hotel, $activity->fresh(), $date))->toThrow(ActivityUnavailableException::class)
+        ->and(Booking::count())->toBe(0);
+});

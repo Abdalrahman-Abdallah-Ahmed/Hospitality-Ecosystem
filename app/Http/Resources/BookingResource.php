@@ -39,6 +39,9 @@ class BookingResource extends JsonResource
                 array_key_exists('cancellation_requested', $this->resource->getAttributes()),
                 fn () => (bool) $this->cancellation_requested,
             ),
+            // A guest's own booking that staff have yet to answer (spec 048).
+            'awaiting_approval' => $this->resource->isAwaitingApproval(),
+            'approval_requested_at' => $this->approval_requested_at,
             'charge_model' => $this->charge_model,
             'expected_value' => $this->expected_value,
             // How the value came about (spec 046): the price and basis the
@@ -56,6 +59,8 @@ class BookingResource extends JsonResource
             'cancellation_reason' => $this->cancellation_reason,
             // Set when its reservation ended and took the booking with it.
             'cancellation_cause' => $this->cancellation_cause,
+            // What the guest was last told about it (spec 048); null when nothing was due.
+            'guest_update' => BookingUpdateResource::make($this->whenLoaded('guestUpdate')),
             'evidence_level' => $this->evidence_level,
             'context' => $this->context,
             'guest' => GuestResource::make($this->whenLoaded('guest')),

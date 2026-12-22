@@ -32,6 +32,9 @@ class TaskResource extends JsonResource
             // service_request, maintenance_request, room_change_request,
             // cancellation_request, booking_follow_up). Set by the concierge.
             'guest_signal' => $this->guest_signal,
+            // Read-only: the booking a cancellation request is about. What the
+            // guest was told is on the booking, as guest_update (spec 048).
+            'booking_id' => $this->booking_id,
             // Read-only: whether the guest was told how the request ended,
             // how, or why not (SPEC-007). Null until the request closes.
             'guest_notice_status' => $this->guest_notice_status,

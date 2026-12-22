@@ -9,6 +9,7 @@ use App\Jobs\Billing\ProcessGatewayEventJob;
 use App\Jobs\Billing\RefreshPendingPaymentAttemptsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ExpireRecommendationsJob;
+use App\Jobs\FollowUpBookingsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
 use App\Jobs\Metering\RebuildUsageCountersJob;
 use App\Jobs\NotifyOverdueTasksJob;
@@ -33,6 +34,7 @@ function suspensionLoopingJobs(): array
     return [
         EvaluateProactiveTriggersJob::class,
         ExpireRecommendationsJob::class,
+        FollowUpBookingsJob::class,
         MatchRecommendationOutcomesJob::class,
         NotifyOverdueTasksJob::class,
         PurgeDeletedKnowledgeDocumentsJob::class,
@@ -81,7 +83,7 @@ it('gates every queued job, or says why not', function () {
 it('finds exactly the jobs it lists', function () {
     $gated = array_filter(EntryPointDiscovery::queuedJobs(), fn (string $class) => is_subclass_of($class, HasHotel::class));
 
-    expect($gated)->toHaveCount(10);
+    expect($gated)->toHaveCount(11);
 
     foreach ([...suspensionLoopingJobs(), ...array_keys(suspensionExemptJobs())] as $class) {
         expect(EntryPointDiscovery::queuedJobs())->toContain($class);

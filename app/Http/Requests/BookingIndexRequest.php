@@ -22,6 +22,7 @@ class BookingIndexRequest extends GenericIndexRequest
             'scheduled_from' => ['nullable', 'date_format:Y-m-d'],
             'scheduled_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:scheduled_from'],
             'cancellation_requested' => ['nullable', 'boolean'],
+            'awaiting_approval' => ['nullable', 'boolean'],
         ];
     }
 }

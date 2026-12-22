@@ -20,6 +20,15 @@ return [
     'booking_cancellation_requested_title' => 'Cancellation requested: :item (:reference)',
     'booking_cancellation_requested_body' => 'A guest asked to cancel a booking at :hotel. It stays as it is until someone answers the request.',
 
+    'booking_approval_needed_title' => 'Booking to approve: :item (:reference)',
+    'booking_approval_needed_body' => 'A guest booked an activity in chat at :hotel. It holds its places and waits until someone confirms or cancels it.',
+    'booking_approval_reminder_title' => 'Still waiting for an answer: :item (:reference)',
+    'booking_approval_reminder_body' => 'A guest\'s booking at :hotel has not been answered yet. It stays as it is until someone confirms or cancels it.',
+    'booking_concierge_confirmed_title' => 'New booking: :item (:reference)',
+    'booking_concierge_confirmed_body' => 'The concierge confirmed a guest\'s booking at :hotel. Nothing needs to be done.',
+    'concierge_booking_details' => 'Guest: :guest. When: :when. Party: :pax.',
+    'concierge_booking_no_date' => 'no date',
+
     'reservation_whatsapp_created_title' => 'New WhatsApp reservation :reference',
     'reservation_whatsapp_created_body' => 'A reservation was created through WhatsApp at :hotel.',
 

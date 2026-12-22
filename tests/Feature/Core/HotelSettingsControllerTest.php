@@ -241,3 +241,28 @@ it('keeps invoice details, inheriting all but the hotel\'s own number sequence',
     hstCall($owner, 'POST', '/api/settings/hotel/invoice/logo', ['logo' => UploadedFile::fake()->image('logo.png', 300, 300)], $hotel)->assertOk()
         ->assertJsonPath('body.logo_path.source', 'hotel');
 });
+
+it('chooses how bookings are confirmed and how guests hear about them, per hotel (spec 048)', function () {
+    [$owner, $hotel, $second] = hstAccount();
+    $uri = '/api/settings/hotel/bookings';
+
+    hstCall($owner, 'GET', $uri, hotel: $hotel)->assertOk()->assertExactJson(['message' => 'Settings fetched successfully.', 'code' => 200, 'body' => [
+        'confirmation_mode' => ['value' => 'instant', 'source' => 'default'],
+        'guest_whatsapp_updates' => ['value' => true, 'source' => 'default'],
+        'guest_email_updates' => ['value' => true, 'source' => 'default'],
+    ]]);
+
+    hstCall($owner, 'PATCH', $uri, ['values' => ['confirmation_mode' => 'staff_approval', 'guest_email_updates' => false]], $hotel)->assertOk()
+        ->assertJsonPath('body.confirmation_mode.value', 'staff_approval')
+        ->assertJsonPath('body.guest_whatsapp_updates.value', true)
+        ->assertJsonPath('body.guest_email_updates.value', false);
+
+    expect(EventLog::where('event_type', 'hotel.settings_updated')->latest('id')->first()->changes)
+        ->toHaveKeys(['confirmation_mode', 'guest_email_updates']);
+
+    hstCall($owner, 'GET', $uri, hotel: $second)->assertJsonPath('body.confirmation_mode.value', 'instant');
+
+    hstCall($owner, 'PATCH', $uri, ['values' => ['confirmation_mode' => 'maybe']], $hotel)->assertStatus(422);
+    hstCall($owner, 'PATCH', $uri, ['values' => ['guest_email_updates' => 'sometimes']], $hotel)->assertStatus(422);
+    hstCall($owner, 'GET', '/api/settings/account/bookings')->assertNotFound();
+});

@@ -13,6 +13,7 @@ use App\Services\ActivityAvailabilityService;
 use App\Services\BookingCancellationService;
 use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -484,4 +485,81 @@ it('takes a late walk-up while the activity is open, and refuses it after (spec 
     // A form that sends the time back unchanged is not moving the booking.
     abPatch($this, adminOfHotel($hotel), "/api/booking/{$id}", ['scheduled_for' => '2026-10-09 17:30', 'pax' => 3])->assertOk();
     abPatch($this, adminOfHotel($hotel), "/api/booking/{$id}", ['scheduled_for' => '2026-10-09 17:45'])->assertStatus(422);
+});
+
+it('shows what the guest was last told, on the list, the booking and every change (spec 048)', function () {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    $booking = abBook($hotel, abActivity($hotel), now()->addDay()->toDateString());
+
+    bookingApi($admin, 'GET', "/api/booking/{$booking->id}")->assertJsonPath('body.guest_update', null);
+
+    // This guest has neither a phone number nor an email address.
+    bookingApi($admin, 'POST', "/api/booking/{$booking->id}/status", ['status' => 'confirmed'])->assertOk()
+        ->assertJsonPath('body.guest_update.kind', 'confirmed');
+
+    $shown = [
+        'kind' => 'confirmed',
+        'status' => 'not_told',
+        'channels' => ['whatsapp' => 'no_address', 'email' => 'no_address'],
+        'reason' => 'no_contact',
+    ];
+
+    foreach (['/api/booking' => 'body.data.0', "/api/booking/{$booking->id}" => 'body'] as $uri => $path) {
+        expect(bookingApi($admin, 'GET', $uri)->assertOk()->json("{$path}.guest_update"))->toMatchArray($shown);
+    }
+});
+
+it('reads the guest updates of a whole list in one query', function () {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    $activity = abActivity($hotel);
+    $queries = function () use ($admin) {
+        $count = 0;
+        DB::listen(function ($query) use (&$count) {
+            $count += str_contains($query->sql, 'booking_updates') ? 1 : 0;
+        });
+        bookingApi($admin, 'GET', '/api/booking')->assertOk();
+
+        return $count;
+    };
+
+    foreach (range(1, 4) as $day) {
+        app(BookingService::class)->confirm(abBook($hotel, $activity, now()->addDays($day)->toDateString()));
+    }
+
+    expect($queries())->toBe(1);
+});
+
+it('accepts a note for the guest only when cancelling (spec 048)', function () {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    $booking = abBook($hotel, abActivity($hotel), now()->addDay()->toDateString());
+    $uri = "/api/booking/{$booking->id}/status";
+
+    bookingApi($admin, 'POST', $uri, ['status' => 'confirmed', 'guest_note' => 'See you'])->assertStatus(422)->assertJsonValidationErrors('guest_note');
+    bookingApi($admin, 'POST', $uri, ['status' => 'cancelled', 'reason' => 'Storm', 'guest_note' => str_repeat('a', 1001)])->assertStatus(422)->assertJsonValidationErrors('guest_note');
+    bookingApi($admin, 'POST', $uri, ['status' => 'cancelled', 'reason' => 'Storm', 'guest_note' => 'The harbour is closed.'])->assertOk();
+
+    expect($booking->fresh()->guestUpdate->guest_note)->toBe('The harbour is closed.');
+});
+
+it('lists the bookings that wait for staff, and never a desk booking (spec 048)', function () {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    $activity = abActivity($hotel);
+    $date = now()->addDay()->toDateString();
+    $waiting = tap(abBook($hotel, $activity, $date), fn (Booking $b) => $b->forceFill(['approval_requested_at' => now()])->save());
+    $answered = tap(abBook($hotel, $activity, $date), fn (Booking $b) => $b->forceFill(['approval_requested_at' => now()])->save());
+    app(BookingService::class)->confirm($answered);
+    $desk = bookingApi($admin, 'POST', '/api/booking', [
+        'guest_id' => abGuest($hotel)->id, 'activity_id' => $activity->id, 'scheduled_date' => $date,
+        'charge_model' => 'pay_on_site', 'channel' => 'whatsapp',
+    ])->assertCreated()->assertJsonPath('body.awaiting_approval', false)->json('body.id');
+
+    $ids = fn (string $query) => collect(bookingApi($admin, 'GET', "/api/booking?{$query}")->assertOk()->json('body.data'))->pluck('id')->sort()->values()->all();
+
+    expect($ids('awaiting_approval=1'))->toBe([$waiting->id])
+        ->and($ids('awaiting_approval=0'))->toBe(collect([$answered->id, $desk])->sort()->values()->all())
+        ->and($ids(''))->toHaveCount(3);
+
+    bookingApi($admin, 'GET', "/api/booking/{$waiting->id}")
+        ->assertJsonPath('body.awaiting_approval', true)
+        ->assertJsonPath('body.approval_requested_at', $waiting->fresh()->approval_requested_at->toJSON());
 });

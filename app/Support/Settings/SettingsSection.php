@@ -14,6 +14,7 @@ enum SettingsSection: string
     case GENERAL = 'general';
     case OPERATIONS = 'operations';
     case AI_CONCIERGE = 'ai_concierge';
+    case BOOKINGS = 'bookings';
     case INVOICE = 'invoice';
     case VOUCHERS = 'vouchers';
     case NOTIFICATIONS = 'notifications';
@@ -25,7 +26,7 @@ enum SettingsSection: string
     {
         return match ($this) {
             self::CREDIT_BUDGET, self::SECURITY => ['account'],
-            self::OPERATIONS, self::VOUCHERS => ['hotel'],
+            self::OPERATIONS, self::BOOKINGS, self::VOUCHERS => ['hotel'],
             default => ['account', 'hotel'],
         };
     }
@@ -41,6 +42,7 @@ enum SettingsSection: string
             self::GENERAL => Permission::GENERAL_SETTINGS_VIEW,
             self::OPERATIONS => Permission::OPERATIONS_SETTINGS_VIEW,
             self::AI_CONCIERGE => Permission::AI_CONCIERGE_SETTINGS_VIEW,
+            self::BOOKINGS => Permission::BOOKING_SETTINGS_VIEW,
             self::INVOICE => Permission::INVOICE_SETTINGS_VIEW,
             self::VOUCHERS => Permission::VOUCHER_SETTINGS_VIEW,
             self::NOTIFICATIONS => Permission::NOTIFICATION_SETTINGS_VIEW,
@@ -54,6 +56,7 @@ enum SettingsSection: string
             self::GENERAL => Permission::GENERAL_SETTINGS_UPDATE,
             self::OPERATIONS => Permission::OPERATIONS_SETTINGS_UPDATE,
             self::AI_CONCIERGE => Permission::AI_CONCIERGE_SETTINGS_UPDATE,
+            self::BOOKINGS => Permission::BOOKING_SETTINGS_UPDATE,
             self::INVOICE => Permission::INVOICE_SETTINGS_UPDATE,
             self::VOUCHERS => Permission::VOUCHER_SETTINGS_UPDATE,
             self::NOTIFICATIONS => Permission::NOTIFICATION_SETTINGS_UPDATE,

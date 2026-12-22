@@ -55,7 +55,11 @@ class ReservationVoucherAutoSend
             return;
         }
 
-        $email = $reservation->primaryGuest()?->email;
+        $guest = $reservation->primaryGuest();
+
+        // An address typed in chat was never checked: one mistyped would send a
+        // stranger the guest's details. Staff can still send it by hand.
+        $email = $guest?->email_from_chat ? null : $guest?->email;
 
         if (! $email || ! $this->eligibility->isEligible($reservation)) {
             return;

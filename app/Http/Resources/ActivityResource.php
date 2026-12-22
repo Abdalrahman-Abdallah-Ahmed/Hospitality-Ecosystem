@@ -33,6 +33,8 @@ class ActivityResource extends JsonResource
             'audience' => $this->audience,
             'duration_days' => $this->duration_days,
             'daily_capacity' => $this->daily_capacity,
+            // Only on the change that touched them (spec 048).
+            'affected_bookings' => $this->when($this->resource->impact !== null, fn () => ActivityImpactResource::make($this->resource->impact)),
             'category' => ActivityCategoryResource::make($this->whenLoaded('category')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

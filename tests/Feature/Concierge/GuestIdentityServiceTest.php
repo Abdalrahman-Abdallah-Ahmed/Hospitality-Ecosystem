@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Tools\SaveGuestEmailTool;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\User;
@@ -118,4 +119,36 @@ it('prefers a live guest over a soft-deleted one with the same identity', functi
     $live = Guest::create(['hotel_id' => $hotel->id, 'email' => 'ann@example.com']);
 
     expect($service->findExistingGuest($hotel->id, 'ann@example.com', null)?->id)->toBe($live->id);
+});
+
+// An address typed in chat (spec 048, research R11).
+
+it('never gives a guest the reservation of whoever owns the address they typed in chat', function () {
+    [, $hotel] = gsHotel();
+    $guest = gsGuest($hotel, ['email' => null]);
+    gsRunTool(new SaveGuestEmailTool($guest), ['email' => 'owner@example.com']);
+    $service = app(GuestIdentityService::class);
+
+    expect($guest->fresh()->identity_hash)->toStartWith('phone:')
+        ->and($service->findForReservation($hotel->id, 'owner@example.com', null))->toBeNull()
+        ->and($service->findForReservation($hotel->id, 'owner@example.com', '+201009998877'))->toBeNull()
+        ->and($service->findExistingGuest($hotel->id, 'owner@example.com', null))->toBeNull();
+
+    // The real owner is still found, and not blocked by the other record.
+    $owner = gsGuest($hotel, ['email' => 'owner@example.com']);
+    expect($service->findForReservation($hotel->id, 'owner@example.com', null)->id)->toBe($owner->id);
+});
+
+it('lets an address identify the guest again once staff enter one', function () {
+    [, $hotel] = gsHotel();
+    $guest = gsGuest($hotel, ['email' => null]);
+    gsRunTool(new SaveGuestEmailTool($guest), ['email' => 'chat@example.com']);
+
+    // Saving the same address again vouches for nothing.
+    $guest->fresh()->update(['email' => 'chat@example.com', 'first_name' => 'Lena']);
+    expect($guest->fresh()->email_from_chat)->toBeTrue();
+
+    $guest->fresh()->update(['email' => 'lena@example.com']);
+    expect($guest->fresh())->email_from_chat->toBeFalse()
+        ->and(app(GuestIdentityService::class)->findForReservation($hotel->id, 'lena@example.com', null)->id)->toBe($guest->id);
 });

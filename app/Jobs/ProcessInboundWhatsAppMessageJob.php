@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\Ai\AdvisorTurn;
 use App\Services\Billing\HotelCreditBudget;
+use App\Services\Bookings\BookingUpdates;
 use App\Services\Concierge\DailyAiMessageCap;
 use App\Services\GuestContactPreferenceService;
 use App\Services\GuestContactService;
@@ -95,6 +96,9 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
      */
     private ?array $holdingReply = null;
 
+    /** Set when this run's reply is the Concierge's own, not a fixed text. */
+    private bool $answered = false;
+
     public function __construct(
         public WhatsAppInboundMessage $inbound,
         public string $phoneNumber,
@@ -165,6 +169,10 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         if ($inbound->reply_text === null) {
             $reply = $this->replyFor($inbound, $whatsApp, $metering);
 
+            if (! $this->answered) {
+                $this->tellLostConfirmations($inbound);
+            }
+
             // A suspended hotel's sender, or a guest of an account with no
             // credits, was told in the last 24 hours. The message stays
             // stored, with no reply.
@@ -215,6 +223,28 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         }
     }
 
+    /**
+     * The guest will not read the reply this turn should have given them. A
+     * booking it confirmed at once is then told by a booking update instead
+     * (spec 048, FR-009). Repeating this sends nothing more, and failing here
+     * must never stop the reply.
+     */
+    private function tellLostConfirmations(WhatsAppInboundMessage $inbound): void
+    {
+        if ($this->sender instanceof Guest && $inbound->generation_started_at) {
+            rescue(fn () => app(BookingUpdates::class)->replyLost(
+                $this->sender,
+                $inbound->generation_started_at,
+                // Later messages run while this one waits to retry its send.
+                until: WhatsAppInboundMessage::query()
+                    ->where('phone_number', $inbound->phone_number)
+                    ->where('generation_started_at', '>', $inbound->generation_started_at)
+                    ->oldest('generation_started_at')
+                    ->first()?->generation_started_at,
+            ));
+        }
+    }
+
     public function failed(?Throwable $exception): void
     {
         $inbound = $this->inbound->fresh();
@@ -224,6 +254,10 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         // guest and must not count toward their caps.
         if ($this->sender instanceof Guest && $inbound?->generation_started_at) {
             app(PitchCoordinator::class)->abandon($this->sender, $inbound->generation_started_at);
+        }
+
+        if ($inbound && ! $inbound->replied_at) {
+            $this->tellLostConfirmations($inbound);
         }
     }
 
@@ -558,6 +592,8 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         if (trim((string) $response->text) === '') {
             throw new RuntimeException('The concierge returned an empty reply.');
         }
+
+        $this->answered = ! ($agent instanceof GuestConciergeAgent && $agent->replyReplaced);
 
         return [$response->text, $agent instanceof GuestConciergeAgent ? $agent->pitchTurn : null];
     }

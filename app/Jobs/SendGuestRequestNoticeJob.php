@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Contracts\HasHotel;
-use App\Enums\CancellationResolution;
 use App\Enums\GuestNoticeChannel;
 use App\Enums\GuestNoticeReason;
 use App\Enums\GuestNoticeStatus;
@@ -11,7 +10,6 @@ use App\Enums\GuestSignal;
 use App\Enums\QueueLane;
 use App\Enums\TaskStatus;
 use App\Jobs\Concerns\SkipsWhenHotelSuspended;
-use App\Models\Booking;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Task;
@@ -29,8 +27,8 @@ use Throwable;
 
 /**
  * Tells a guest how their request ended (SPEC-007, R7–R11): a service,
- * maintenance or room-change request was completed, or staff decided a
- * booking cancellation request.
+ * maintenance or room-change request was completed. What staff decide about a
+ * booking is told by SendBookingUpdateJob (spec 048).
  *
  * - At most once per task: the job claims the task (`guest_notice_status`
  *   null → pending) before doing anything, so a reopened and re-completed
@@ -201,14 +199,6 @@ class SendGuestRequestNoticeJob implements HasHotel, ShouldQueue
      */
     private function messageKey(Task $task): ?string
     {
-        if ($task->guest_signal === GuestSignal::CANCELLATION_REQUEST && $task->status === TaskStatus::COMPLETED) {
-            return match ($task->resolution) {
-                CancellationResolution::APPROVED => 'cancellation_approved',
-                CancellationResolution::DECLINED => 'cancellation_declined',
-                default => null,
-            };
-        }
-
         return $task->guest_signal?->notifiesOnCompletion() && $task->status === TaskStatus::COMPLETED
             ? 'completed'
             : null;
@@ -219,24 +209,11 @@ class SendGuestRequestNoticeJob implements HasHotel, ShouldQueue
      */
     private function replacements(Task $task, Guest $guest, Hotel $hotel, string $locale): array
     {
-        $replacements = [
+        return [
             'first_name' => $guest->first_name ?: ($locale === 'ar' ? 'ضيفنا' : 'there'),
             'hotel' => $hotel->name,
             'kind' => __('guest_notices.kinds.'.$this->kindLabel($task, $hotel), [], $locale),
         ];
-
-        if ($task->guest_signal === GuestSignal::CANCELLATION_REQUEST) {
-            $booking = Booking::find($task->booking_id);
-
-            $replacements += [
-                'item' => (string) $booking?->item_name,
-                'date' => (string) $booking?->scheduled_date?->toDateString(),
-                'reference' => (string) $booking?->reference,
-                'note' => trim((string) $task->resolution_note),
-            ];
-        }
-
-        return $replacements;
     }
 
     /**

@@ -201,3 +201,20 @@ it('uses the account country when the hotel has none, and drops a number with no
         ->and(Guest::where('hotel_id', $hotel->id)->pluck('phone_number')->filter()->sort()->values()->all())
         ->toBe(['+201001110006', '+201121212122']);
 });
+
+it('never matches a guest by an address they typed in chat (spec 048)', function () {
+    [$admin, $hotel] = imHotel();
+    $guest = Guest::create(['hotel_id' => $hotel->id, 'first_name' => 'Gina', 'phone_number' => '+201001234567']);
+    $guest->forceFill(['email' => 'owner@example.com', 'email_from_chat' => true])->save();
+
+    // Her own row loads her profile; the owner of the address is on another.
+    imImport($this, $admin, imCsv(GM_HEADER, [
+        gmRow('C-1', ['first' => 'Gina', 'phone' => '01001234567']),
+        gmRow('C-2', ['first' => 'Omar', 'email' => 'owner@example.com']),
+    ]));
+
+    $guests = Reservation::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->pluck('guest_id', 'reservation_id');
+    expect($guests)->toHaveCount(2)
+        ->and($guests['C-1'])->toBe($guest->id)
+        ->and($guests['C-2'])->not->toBe($guest->id);
+});

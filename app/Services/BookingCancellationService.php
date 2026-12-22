@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BookingUpdateKind;
 use App\Enums\CancellationResolution;
 use App\Enums\CreatedBy;
 use App\Enums\GuestSignal;
@@ -9,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Models\Booking;
 use App\Models\Guest;
 use App\Models\Task;
+use App\Services\Bookings\BookingUpdates;
 use App\Support\Audit\EventLogger;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
@@ -96,19 +98,20 @@ class BookingCancellationService
 
     /**
      * Staff say yes: the booking is cancelled, which closes the request as
-     * approved (BookingService::cancel). The reason defaults to the guest's.
+     * approved (BookingService::cancel). The reason defaults to the guest's
+     * and stays internal; the note is what the guest reads.
      *
      * @throws RuntimeException when there is no open request, or the booking can no longer be cancelled
      */
-    public function approve(Booking $booking, ?string $reason): Booking
+    public function approve(Booking $booking, ?string $reason, ?string $guestNote = null): Booking
     {
         // Locked, so an approve and a decline racing for the same request
         // cannot both win: the second finds it already answered.
-        return DB::transaction(function () use ($booking, $reason) {
+        return DB::transaction(function () use ($booking, $reason, $guestNote) {
             $this->bookings->lock($booking);
             $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException('There is no open cancellation request for this booking.');
 
-            return $this->bookings->cancel($booking, $reason ?: ($open->description ?: 'Cancelled at the guest\'s request.'));
+            return $this->bookings->cancel($booking, $reason ?: ($open->description ?: 'Cancelled at the guest\'s request.'), guestNote: $guestNote);
         });
     }
 
@@ -133,6 +136,8 @@ class BookingCancellationService
             ])->save();
 
             EventLogger::record($booking, 'cancellation_declined', changes: ['task_id' => $open->id, 'note' => $note]);
+
+            app(BookingUpdates::class)->record($booking, BookingUpdateKind::CANCELLATION_DECLINED, $note);
 
             return $open;
         });

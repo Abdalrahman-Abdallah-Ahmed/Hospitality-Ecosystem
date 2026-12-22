@@ -15,12 +15,14 @@ use App\Jobs\Middleware\SkipIfHotelSuspended;
 use App\Jobs\PrepareReservationImportJob;
 use App\Jobs\PurgeDeletedKnowledgeDocumentsJob;
 use App\Jobs\RetryGuestMemoryExtractionsJob;
+use App\Jobs\SendBookingUpdateJob;
 use App\Jobs\SendGuestRequestNoticeJob;
 use App\Jobs\SendProactiveMessageJob;
 use App\Jobs\SendReservationVoucherEmailJob;
 use App\Jobs\StartHousekeepingDayJob;
 use App\Jobs\SyncKnowledgeChunksJob;
 use App\Jobs\WriteReservationImportJob;
+use App\Models\BookingUpdate;
 use App\Models\Guest;
 use App\Models\GuestMemoryExtraction;
 use App\Models\Hotel;
@@ -89,6 +91,7 @@ function sjHotelJob(string $name, Hotel $hotel): object
         'index' => new IndexKnowledgeDocumentJob($record(KnowledgeDocument::class)->id),
         'prepare import' => new PrepareReservationImportJob($record(ReservationImport::class)->id),
         'write import' => new WriteReservationImportJob($record(ReservationImport::class)->id),
+        'booking update' => (fn (BookingUpdate $update) => new SendBookingUpdateJob($update->batch_id, $update->guest_id))($record(BookingUpdate::class)),
         'guest notice' => new SendGuestRequestNoticeJob($record(Task::class)->id),
         'proactive' => new SendProactiveMessageJob($record(ProactiveMessage::class)->id),
         'voucher' => new SendReservationVoucherEmailJob(sjVoucherRequest($hotel)->id),
@@ -98,7 +101,7 @@ function sjHotelJob(string $name, Hotel $hotel): object
 
 dataset('suspension hotel jobs', [
     'insights', 'memories', 'recommendations', 'index', 'prepare import',
-    'write import', 'guest notice', 'proactive', 'voucher', 'sync',
+    'write import', 'booking update', 'guest notice', 'proactive', 'voucher', 'sync',
 ]);
 
 /**

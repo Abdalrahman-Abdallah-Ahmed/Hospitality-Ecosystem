@@ -45,7 +45,7 @@ class BookingController extends Controller
 
     /**
      * The booking list and calendar: by activity, reservation and date range,
-     * and the ones a guest has asked to cancel.
+     * the ones a guest has asked to cancel, and the ones that wait for staff.
      */
     public function index(BookingIndexRequest $request)
     {
@@ -62,7 +62,7 @@ class BookingController extends Controller
      */
     private function listQuery(BookingIndexRequest $request): Builder
     {
-        $query = Booking::with(['guest', 'activity', 'recommendation'])
+        $query = Booking::with(['guest', 'activity', 'recommendation', 'guestUpdate'])
             ->withExists('openCancellationRequest as cancellation_requested')
             ->when($request->filled('activity_id'), fn ($query) => $query->where('activity_id', $request->input('activity_id')))
             ->when($request->filled('reservation_id'), fn ($query) => $query->where('reservation_id', $request->input('reservation_id')))
@@ -71,6 +71,9 @@ class BookingController extends Controller
             ->when($request->has('cancellation_requested'), fn ($query) => $request->boolean('cancellation_requested')
                 ? $query->whereHas('openCancellationRequest')
                 : $query->whereDoesntHave('openCancellationRequest'))
+            ->when($request->has('awaiting_approval'), fn ($query) => $request->boolean('awaiting_approval')
+                ? $query->awaitingApproval()
+                : $query->whereNot(fn ($query) => $query->awaitingApproval()))
             ->when(! $request->filled('sort'), fn ($query) => $query->orderBy('scheduled_date')->orderBy('scheduled_time')->orderBy('scheduled_for'));
 
         return GenericQuery::query($query, $request);
@@ -90,7 +93,7 @@ class BookingController extends Controller
     {
         $this->authorize('view', $booking);
 
-        $relations = ['guest', 'activity', 'recommendation', 'stay'];
+        $relations = ['guest', 'activity', 'recommendation', 'stay', 'guestUpdate'];
 
         // The ledger stays out of the booking while it is switched off (spec 019).
         if (Features::enabled(Features::TRANSACTIONS)) {
@@ -120,7 +123,7 @@ class BookingController extends Controller
         // and derived origin live in BookingService.
         $booking = app(BookingService::class)->takeStaffBooking($hotel, $request->user(), $request->validated(), $override);
 
-        return apiResponse('Booking created successfully.', 201, BookingResource::make($booking->load(['guest', 'activity'])->loadExists('openCancellationRequest as cancellation_requested')));
+        return apiResponse('Booking created successfully.', 201, BookingResource::make($booking->loadForDisplay()));
     }
 
     /**
@@ -151,7 +154,7 @@ class BookingController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Booking updated successfully.', 200, BookingResource::make($booking->load(['guest', 'activity'])->loadExists('openCancellationRequest as cancellation_requested')));
+        return apiResponse('Booking updated successfully.', 200, BookingResource::make($booking->loadForDisplay()));
     }
 
     /**
@@ -173,14 +176,14 @@ class BookingController extends Controller
                     $validated['realised_at'] ?? null,
                 ),
                 BookingStatus::NO_SHOW => $service->markNoShow($booking),
-                BookingStatus::CANCELLED => $service->cancel($booking, $validated['reason']),
+                BookingStatus::CANCELLED => $service->cancel($booking, $validated['reason'], guestNote: $validated['guest_note'] ?? null),
                 default => $booking,
             };
         } catch (RuntimeException $e) {
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Booking status updated successfully.', 200, BookingResource::make($booking->fresh()->load(['guest', 'activity'])->loadExists('openCancellationRequest as cancellation_requested')));
+        return apiResponse('Booking status updated successfully.', 200, BookingResource::make($booking->fresh()->loadForDisplay()));
     }
 
     /**

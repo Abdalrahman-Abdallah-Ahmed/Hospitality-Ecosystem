@@ -10,6 +10,7 @@ return [
         'general' => ['label' => 'General'],
         'operations' => ['label' => 'Operations'],
         'ai_concierge' => ['label' => 'AI concierge'],
+        'bookings' => ['label' => 'Bookings'],
         'invoice' => ['label' => 'Invoice'],
         'vouchers' => ['label' => 'Vouchers'],
         'notifications' => ['label' => 'Notifications'],

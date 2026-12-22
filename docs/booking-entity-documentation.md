@@ -142,6 +142,23 @@ the commitment and gives them their reference code. It sets
 - never books past capacity, and returns the existing booking when the same
   request is retried within 10 minutes.
 
+**Confirmed at once, or by staff** (*added 2026-12-22, spec 048*). The hotel's
+`bookings.confirmation_mode` [setting](settings-api-documentation.md#bookings)
+decides what happens to a guest's own booking:
+
+| Mode | A catalogue activity with free places | Something outside the catalogue |
+| --- | --- | --- |
+| `instant` (default) | saved `confirmed` | waits for staff |
+| `staff_approval` | waits for staff | waits for staff |
+
+A waiting booking is `pending` with `approval_requested_at` set, and
+`awaiting_approval` is `true`. It holds its places. **It never expires**: it
+waits until staff confirm or cancel it, or its reservation ends, even after the
+activity has started. Staff get a [notice](notifications-api-documentation.md#notice-kinds)
+when it arrives and one reminder 6 hours later, or halfway to its start if that
+is sooner. Changing the mode affects new bookings only. Bookings taken by staff
+or the Admin AI start `pending` as before and never count as waiting.
+
 The concierge **cannot cancel a booking**. When a guest asks, it creates a
 [cancellation request](#cancellation-requests) for staff.
 
@@ -262,6 +279,46 @@ The answer to each of these changes carries the bookings in
 `activity_bookings`, and they can be previewed. See
 [reservations-api-documentation.md](reservations-api-documentation.md#activity-bookings-of-a-reservation-2026-12-21).
 
+## What the guest is told
+
+*Added 2026-12-22 (spec 048).* The guest gets a fixed message, in Arabic or
+English, when their booking is confirmed, declined, moved (date, time or
+activity) or cancelled, and when staff answer their cancellation request. The
+hotel switches WhatsApp and email on or off in its
+[bookings settings](settings-api-documentation.md#bookings). Every channel that
+is on and can reach the guest is used; WhatsApp only within 24 hours of the
+guest's last message. Neither replaces the other.
+
+Every booking carries the latest one:
+
+```json
+"guest_update": {
+  "kind": "moved",
+  "status": "told",
+  "channels": { "whatsapp": "window_closed", "email": "sent" },
+  "reason": null,
+  "at": "2026-12-22T09:15:00Z"
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `kind` | `confirmed`, `declined` (a waiting booking was cancelled), `moved`, `cancelled`, `cancelled_on_request`, `reservation_ended`, `cancellation_declined` |
+| `status` | `sending`, `told` (at least one channel reached them) or `not_told` |
+| `channels` | each `sent`, `failed`, `off`, `window_closed` (WhatsApp), `no_address`, `sending`, or `null` before it is tried |
+| `reason` | only with `not_told`: `send_failed`, `channels_off`, `window_closed` or `no_contact` |
+
+- `null` when nothing was ever due. A booking confirmed at once in chat is told
+  by the concierge's reply; if that reply was lost, a `confirmed` update is sent.
+- Right after a change the status is usually `sending`. Read the booking again.
+- No message for a change of party, notes, value or links, for attendance, for
+  imports, or once the booking's last day has passed.
+- Changes made before a message goes out are told once, in their final state.
+- A reservation that ends sends one message listing all of that guest's bookings.
+- A message that could not be handed over within 15 minutes becomes `not_told`
+  and is not sent later.
+- A guest who opted out of offers is still told: it is about their own booking.
+
 ## The API
 
 ```
@@ -305,9 +362,10 @@ The generic `filter`, `search`, `sort` and pagination parameters, plus:
 | `reservation_id` | only this reservation |
 | `scheduled_from`, `scheduled_to` | `scheduled_date` in the range, inclusive (`YYYY-MM-DD`) |
 | `cancellation_requested` | `1`: only bookings with an open cancellation request; `0`: only those without |
+| `awaiting_approval` | `1`: only bookings waiting for staff; `0`: all others (*2026-12-22*) |
 
 Without `sort`, bookings come in `scheduled_date`, then `scheduled_time` order.
-Each booking carries `cancellation_requested` (bool).
+Each booking carries `cancellation_requested` and `awaiting_approval` (bool), `approval_requested_at` and [`guest_update`](#what-the-guest-is-told). The export accepts the same filters.
 
 ### Export bookings
 
@@ -442,7 +500,8 @@ status endpoint.
 | Field | Rules |
 | --- | --- |
 | `status` | **required** — `confirmed`, `realised`, `no_show`, `cancelled`. `pending` is not accepted: a booking starts there and only moves forward. |
-| `reason` | **required when `cancelled`.** |
+| `reason` | **required when `cancelled`.** Internal: the guest never sees it. |
+| `guest_note` | optional, only when `cancelled` (`422` otherwise), at most 1000 characters. The guest **reads it** (*2026-12-22*). |
 | `realised_at` | optional; defaults to now. Without an offset it is **hotel time** (*changed 2026-12-21; it was read as UTC*). In the future, or on a day before the booking's, it is a `422`. |
 
 **This is the route the conversion report depends on.** Nothing else in the
@@ -500,13 +559,13 @@ Open requests, oldest first, paginated (`page`, `per_page`):
 ### `POST /api/booking/{id}/cancellation-request/approve`
 
 ```json
-{ "reason": "Guest's flight changed" }
+{ "reason": "Guest's flight changed", "guest_note": "We hope to see you again." }
 ```
 
 Cancels the booking; `reason` defaults to the guest's. The request closes with
-`resolution = approved`, who decided and when. The guest is told the booking
-is cancelled (*added 2026-10-06*): on WhatsApp if they wrote within the last 24
-hours, otherwise by email. Cancelling the booking any other way while a request
+`resolution = approved`, who decided and when. `reason` is internal; the optional
+`guest_note` (at most 1000 characters) is what the guest reads. They are
+[told once](#what-the-guest-is-told). Cancelling the booking any other way while a request
 is open does the same. `404` when the booking has no open request; `422` (request left open) when the booking can no longer be
 cancelled, for example because it was realised meanwhile.
 
@@ -519,9 +578,9 @@ cancelled, for example because it was realised meanwhile.
 `note` is required. The booking stays as it is; the request closes with
 `resolution = declined` and the note. The guest is told the booking still
 stands, and the note is included in that message (*added 2026-10-06*), so write
-it for the guest. Same WhatsApp-or-email rule as approval. `200` with the
-request; `404` when there is none open. The task's `guest_notice_*` fields show
-whether the guest was reached.
+it for the guest. `200` with the request; `404` when there is none open. Whether
+the guest was reached is in the booking's `guest_update`; the task's
+`guest_notice_*` fields stay `null` (*changed 2026-12-22*).
 
 ## Related Docs
 

@@ -22,10 +22,14 @@ class GuestIdentityService
      * priority because it stays stable across channels; phone-first matching
      * compares normalized digits directly. Returns null when
      * there's nothing usable to fingerprint.
+     *
+     * An address the guest typed in chat is not used: nobody checked it is
+     * theirs, and matching on it would give them the reservations of whoever
+     * it belongs to (spec 048, research R11).
      */
     public function computeIdentityHash(Guest $guest): ?string
     {
-        if ($email = static::normalizeEmail($guest->email)) {
+        if (! $guest->email_from_chat && ($email = static::normalizeEmail($guest->email))) {
             return 'email:'.hash('sha256', $email);
         }
 
@@ -111,7 +115,7 @@ class GuestIdentityService
         return PhoneNormalizer::lookupDigits($phoneNumber, $country);
     }
 
-    protected static function normalizeEmail(?string $email): ?string
+    public static function normalizeEmail(?string $email): ?string
     {
         $email = strtolower(trim((string) $email));
 

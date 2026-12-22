@@ -19,6 +19,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Tools\Request;
 use RuntimeException;
 
 /**
@@ -314,6 +315,21 @@ trait AdminToolSupport
             if ($value !== null && $value < $this->hotelToday()) {
                 $fail('The expected end date cannot be in the past.');
             }
+        };
+    }
+
+    /**
+     * What a cancellation will tell the guest, shown before the admin
+     * confirms it (spec 048).
+     */
+    private function guestNoteNotice(Request $request, string $locale): string
+    {
+        $note = trim($request->string('guest_note')->toString());
+
+        return match (true) {
+            $note === '' => '',
+            $locale === 'ar' => " ملاحظة للضيف: «{$note}».",
+            default => " Note to the guest: \"{$note}\".",
         };
     }
 }

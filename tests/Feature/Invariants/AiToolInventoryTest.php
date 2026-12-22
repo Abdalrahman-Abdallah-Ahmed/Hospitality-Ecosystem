@@ -54,7 +54,8 @@ function aiToolsByAgent(): array
 {
     rapPitchingOn();
     $hotel = cmaHotel();
-    [$guest, $reservation] = rapInHouseStay($hotel);
+    // No email address on file: only then may the Concierge save one (spec 048).
+    [$guest, $reservation] = rapInHouseStay($hotel, ['email' => null]);
     $activity = rapActivity($hotel, 'Snorkeling');
     rapRecommendation($reservation, $activity, 'approved');
     // A booking the guest could ask to cancel: the Concierge offers the

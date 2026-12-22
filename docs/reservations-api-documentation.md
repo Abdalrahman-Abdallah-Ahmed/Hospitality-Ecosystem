@@ -267,6 +267,8 @@ in `message`. **A later release will reject it: move to the check-in/out endpoin
 Ending a reservation cancels the activity bookings its guest will not use, and
 keeps the prepaid ones for staff to decide (rules:
 [booking-entity-documentation.md](booking-entity-documentation.md#when-the-reservation-ends)).
+Since 2026-12-22 each guest gets one message listing their own cancelled bookings
+([what the guest is told](booking-entity-documentation.md#what-the-guest-is-told)).
 The answer to the change says which, in `body.activity_bookings`:
 
 ```json

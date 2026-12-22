@@ -405,3 +405,25 @@ it('lists bookings left outside new reservation dates', function () {
     expect($done['changed']['activity_bookings']['needs_attention'][0]['reference'])->toBe($s['booking']->reference)
         ->and($s['booking']->fresh()->status->value)->toBe('pending');
 });
+
+it('passes a note to the guest when the admin cancels, and shows it before they confirm (spec 048)', function (string $tool, array $args) {
+    $s = aatSeed();
+    $booking = $s['booking'];
+
+    if ($tool === 'DecideBookingCancellationTool') {
+        app(BookingCancellationService::class)->request($booking, $booking->guest, 'Ill');
+    }
+
+    $args = ['booking' => $booking->reference, 'guest_note' => 'We hope to see you again.', ...$args];
+
+    foreach (['en', 'ar'] as $locale) {
+        expect(aatTool($s['admin'], $tool)->inner()->confirmationSummary(new Request($args), $locale))->toContain('We hope to see you again.');
+    }
+
+    aatExpectDone(aatCall(aatTool($s['admin'], $tool), $args));
+
+    expect($booking->fresh()->guestUpdate->guest_note)->toBe('We hope to see you again.');
+})->with([
+    'cancelling' => ['UpdateBookingStatusTool', ['status' => 'cancelled', 'reason' => 'Boat broken']],
+    'approving a request' => ['DecideBookingCancellationTool', ['decision' => 'approve']],
+]);

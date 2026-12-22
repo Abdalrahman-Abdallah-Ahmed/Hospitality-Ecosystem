@@ -71,6 +71,21 @@ it('sends nothing when the hotel left it off, for an import, or without an email
     expect(VoucherEmailRequest::query()->count())->toBe(0);
 });
 
+it('sends nothing to an address the guest typed in chat, until staff enter one (spec 048)', function () {
+    $hotel = vasOn(avHotel());
+    $reservation = vcReservation($hotel, ['status' => ReservationStatus::PENDING->value]);
+    $guest = $reservation->primaryGuest();
+    $guest->forceFill(['email' => 'typo@example.com', 'email_from_chat' => true])->save();
+
+    $reservation->fresh()->update(['status' => ReservationStatus::CONFIRMED->value]);
+    expect(VoucherEmailRequest::query()->count())->toBe(0);
+
+    $guest->update(['email' => 'checked@example.com']);
+    $reservation->fresh()->update(['status' => ReservationStatus::CANCELLED->value]);
+    $reservation->fresh()->update(['status' => ReservationStatus::CONFIRMED->value]);
+    expect(VoucherEmailRequest::query()->sole()->recipient)->toBe('checked@example.com');
+});
+
 it('reads and sets the default template per language through the section', function () {
     $hotel = avHotel();
     $admin = adminOfHotel($hotel);

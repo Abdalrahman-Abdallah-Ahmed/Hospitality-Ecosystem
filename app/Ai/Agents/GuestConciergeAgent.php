@@ -24,6 +24,7 @@ use App\Ai\Tools\KnowledgeSearchTool;
 use App\Ai\Tools\PitchActivityTool;
 use App\Ai\Tools\RequestBookingCancellationTool;
 use App\Ai\Tools\RequestRoomChangeTool;
+use App\Ai\Tools\SaveGuestEmailTool;
 use App\Ai\Tools\SetContactPreferenceTool;
 use App\Ai\Tools\UpdateRecommendationTool;
 use App\Enums\AiAgentName;
@@ -68,6 +69,9 @@ class GuestConciergeAgent implements Agent, Conversational, GuardedAgent, HasMid
 
     /** The input guard found this turn's message trying to override the agent (spec 042). */
     public bool $screenedMessage = false;
+
+    /** The guardrails sent a fixed text instead of this turn's reply. */
+    public bool $replyReplaced = false;
 
     protected function maxConversationMessages(): int
     {
@@ -157,6 +161,8 @@ class GuestConciergeAgent implements Agent, Conversational, GuardedAgent, HasMid
      */
     public function handOver(): bool
     {
+        $this->replyReplaced = true;
+
         app(GuestRequestService::class)->escalate(
             $this->guest,
             $this->hotel,
@@ -218,6 +224,7 @@ class GuestConciergeAgent implements Agent, Conversational, GuardedAgent, HasMid
             new RequestRoomChangeTool($this->guest, $this->hotel, $this->reservation, $this->pitchTurn),
             new EscalateToHumanTool($this->guest, $this->hotel, $this->reservation, $this->pitchTurn),
             new SetContactPreferenceTool($this->guest),
+            new SaveGuestEmailTool($this->guest),
         ]);
     }
 
@@ -236,6 +243,7 @@ class GuestConciergeAgent implements Agent, Conversational, GuardedAgent, HasMid
         return match (ToolNameResolver::resolve($tool)) {
             'GetRecommendationsTool', 'UpdateRecommendationTool' => $facts->hasOfferedRecommendations,
             'CreateBookingTool' => $this->reservation !== null,
+            'SaveGuestEmailTool' => $facts->canSaveEmail,
             'CreateGuestServiceRequestTool', 'RequestRoomChangeTool' => $facts->hasActiveReservation,
             default => true,
         };

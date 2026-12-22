@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\EscalationRequestType;
 use App\Enums\NotificationKind;
+use App\Models\Booking;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Task;
@@ -12,6 +13,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Notifications\AiTaskCreatedNotification;
 use App\Notifications\BookingCancellationRequestedNotification;
+use App\Notifications\ConciergeBookingNotification;
 use App\Notifications\GuestEscalatedNotification;
 use App\Notifications\GuestMemoryRequestNotification;
 use App\Notifications\HousekeepingRoutingNotification;
@@ -167,6 +169,26 @@ class CreationNotificationService
             $task->hotel_id,
             new BookingCancellationRequestedNotification($task),
         );
+    }
+
+    /**
+     * The Concierge took a booking (spec 048): the holders of
+     * bookings.update_status are told once, whether it waits for them or was
+     * confirmed at once.
+     */
+    public function conciergeBookingCreated(Booking $booking): void
+    {
+        $kind = $booking->isAwaitingApproval() ? NotificationKind::BOOKING_APPROVAL_NEEDED : NotificationKind::BOOKING_CONCIERGE_CONFIRMED;
+
+        $this->send($kind, "booking:{$booking->id}", $booking->hotel_id, new ConciergeBookingNotification($booking, $kind));
+    }
+
+    /** The one reminder of a booking still waiting (BookingService::claimApprovalReminder). */
+    public function conciergeBookingReminder(Booking $booking): void
+    {
+        $kind = NotificationKind::BOOKING_APPROVAL_NEEDED;
+
+        $this->send($kind, "booking:{$booking->id}:reminder", $booking->hotel_id, new ConciergeBookingNotification($booking, $kind, reminder: true));
     }
 
     /**

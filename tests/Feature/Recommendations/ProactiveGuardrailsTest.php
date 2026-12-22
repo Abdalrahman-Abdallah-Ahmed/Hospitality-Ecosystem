@@ -324,6 +324,7 @@ it('skips the reminder of an old schedule and sends the new one (spec 046, B7)',
 
     // Moved from 15:00 to 17:00 before the 11:00 reminder went out.
     app(BookingService::class)->update($booking->fresh(), ['scheduled_for' => '2026-10-10 17:00']);
+    $whatsApp->sent = []; // the move itself told the guest (spec 048); only reminders matter here
     $this->travelTo(Carbon::parse('2026-10-10 08:05:00', 'UTC'));
     rapSweep();
 
@@ -343,6 +344,7 @@ it('names the activity the booking has when the reminder is sent (spec 046)', fu
     [, $booking, $hotel] = remindedGuest('2026-10-10 15:00');
     rapSweep();
     app(BookingService::class)->update($booking->fresh(), ['activity_id' => rapActivity($hotel, 'Quad bikes')->id]);
+    $whatsApp->sent = []; // the move itself told the guest (spec 048); only the reminder matters here
 
     $this->travelTo(Carbon::parse('2026-10-10 08:05:00', 'UTC'));
     rapSweep();

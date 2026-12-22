@@ -14,6 +14,7 @@ use App\Models\Reservation;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Billing\CreditBalances;
+use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -154,4 +155,14 @@ it('leaves nothing of one case for the next when the case is rolled back', funct
     expect(Hotel::count())->toBe($hotels)
         ->and(Activity::withoutGlobalScope('hotel')->where('name', 'Reef Snorkelling')->exists())->toBeFalse()
         ->and(KnowledgeBaseArticle::withoutGlobalScope('hotel')->where('title', 'Pool Hours')->exists())->toBeFalse();
+});
+
+it('gives a hotel the settings its case declares, and a guest no address when it says so (spec 048)', function () {
+    $refs = app(FixtureBuilder::class)->build(efbCase([
+        'hotels' => ['main' => ['settings' => ['bookings' => ['confirmation_mode' => 'staff_approval']]]],
+        'guests' => ['lina' => ['email' => false]],
+    ]));
+
+    expect(HotelSettings::for(Hotel::sole())->get('bookings.confirmation_mode'))->toBe('staff_approval')
+        ->and(Guest::withoutGlobalScope('hotel')->sole()->email)->toBeNull();
 });

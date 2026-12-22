@@ -58,7 +58,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
 
         return $this->withDeleteNotice($request, $locale, $locale === 'ar'
             ? "إلغاء الحجز {$reference}: {$activity} للضيف {$guest} بتاريخ {$date}، عدد الأشخاص {$pax}."
-            : "Cancel booking {$reference}: {$activity} for {$guest} on {$date}, {$pax} pax.");
+            : "Cancel booking {$reference}: {$activity} for {$guest} on {$date}, {$pax} pax.").$this->guestNoteNotice($request, $locale);
     }
 
     public function handle(Request $request): Stringable|string
@@ -72,6 +72,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
         $data = [
             'status' => $request->string('status')->toString(),
             'reason' => $request->string('reason')->toString() ?: null,
+            'guest_note' => $request->string('guest_note')->toString() ?: null,
             'realised_at' => $request->string('realised_at')->toString() ?: null,
         ];
 
@@ -79,6 +80,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
             Validator::make($data, [
                 'status' => ['required', Rule::in(self::STATUSES)],
                 'reason' => ['nullable', 'string', 'max:1000', 'required_if:status,'.BookingStatus::CANCELLED->value],
+                'guest_note' => ['nullable', 'string', 'max:1000', 'prohibited_unless:status,'.BookingStatus::CANCELLED->value],
                 'realised_at' => ['nullable', 'date'],
             ])->validate();
 
@@ -88,7 +90,7 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
                 BookingStatus::CONFIRMED => $service->confirm($booking),
                 BookingStatus::REALISED => $service->realise($booking, $data['realised_at']),
                 BookingStatus::NO_SHOW => $service->markNoShow($booking),
-                BookingStatus::CANCELLED => $service->cancel($booking, $data['reason']),
+                BookingStatus::CANCELLED => $service->cancel($booking, $data['reason'], guestNote: $data['guest_note']),
                 default => $booking,
             };
         });
@@ -105,7 +107,8 @@ class UpdateBookingStatusTool implements ConfirmsBeforeRunning, Tool, WritesData
         return [
             'booking' => $schema->string()->description("The booking's id or reference.")->required(),
             'status' => $schema->string()->enum(self::STATUSES)->required(),
-            'reason' => $schema->string()->description('Required to cancel: why.'),
+            'reason' => $schema->string()->description('Required to cancel: why. Internal; the guest never sees it.'),
+            'guest_note' => $schema->string()->description('Only when cancelling, and only if the admin wants to add something: a note the guest will read.'),
             'realised_at' => $schema->string()->description('When the guest attended, if not now, in hotel time. Never in the future.'),
             ...$this->deleteRequestSchema($schema, 'booking (only with status cancelled)'),
         ];

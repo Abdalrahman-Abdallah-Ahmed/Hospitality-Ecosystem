@@ -55,7 +55,8 @@ function aiAgentsUnderTest(): array
 {
     rapPitchingOn();
     $hotel = cmaHotel();
-    [$guest, $reservation] = rapInHouseStay($hotel);
+    // No email address on file: only then may the Concierge save one (spec 048).
+    [$guest, $reservation] = rapInHouseStay($hotel, ['email' => null]);
     $recommendation = rapRecommendation($reservation, rapActivity($hotel, 'Snorkeling'), 'approved');
 
     $concierge = GuestConciergeAgent::make(guest: $guest, hotel: $hotel, reservation: $reservation);
@@ -145,6 +146,7 @@ it('writes one complete data_change row for every Concierge and Recommendation w
     'RequestRoomChangeTool' => ['RequestRoomChangeTool', fn () => ['reason' => 'Too noisy', 'preference' => 'higher floor']],
     'EscalateToHumanTool' => ['EscalateToHumanTool', fn () => ['reason' => 'Wants to talk to a person']],
     'SetContactPreferenceTool' => ['SetContactPreferenceTool', fn () => ['preference' => 'opt_out', 'guest_words' => 'stop messaging me']],
+    'SaveGuestEmailTool' => ['SaveGuestEmailTool', fn () => ['email' => 'lina@example.com']],
     'PitchActivityTool' => ['PitchActivityTool', fn () => ['guest_words' => 'this evening']],
     'CreateRecommendationTool' => ['CreateRecommendationTool', fn (array $a) => [
         'activity_id' => rapActivity($a['hotel'], 'Kayaking')->id,

@@ -10,6 +10,7 @@ return [
         'general' => ['label' => 'عام'],
         'operations' => ['label' => 'التشغيل'],
         'ai_concierge' => ['label' => 'الكونسيرج الذكي'],
+        'bookings' => ['label' => 'الحجوزات'],
         'invoice' => ['label' => 'الفواتير'],
         'vouchers' => ['label' => 'القسائم'],
         'notifications' => ['label' => 'الإشعارات'],

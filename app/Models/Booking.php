@@ -6,6 +6,7 @@ use App\Concerns\BelongsToHotel;
 use App\Enums\BookingEndCause;
 use App\Enums\BookingOrigin;
 use App\Enums\BookingStatus;
+use App\Enums\BookingUpdateStatus;
 use App\Enums\ChargeModel;
 use App\Enums\EvidenceLevel;
 use App\Enums\GuestSignal;
@@ -13,6 +14,7 @@ use App\Enums\PriceBasis;
 use App\Enums\TaskStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -83,6 +85,10 @@ class Booking extends Model
         'price_basis' => PriceBasis::class,
         'value_entered' => 'boolean',
         'cancellation_cause' => BookingEndCause::class,
+        // Waiting for staff (spec 048). Not fillable, for the same reason.
+        'approval_requested_at' => 'datetime',
+        'auto_confirmed_at' => 'datetime',
+        'approval_reminder_at' => 'datetime',
         'context' => 'array',
     ];
 
@@ -98,6 +104,7 @@ class Booking extends Model
             'realised_at', 'cancelled_at', 'cancellation_reason',
             'reservation_id', 'scheduled_date', 'scheduled_time', 'last_date', 'notes',
             'unit_price', 'price_basis', 'value_entered', 'cancellation_cause',
+            'approval_requested_at',
         ];
     }
 
@@ -129,6 +136,49 @@ class Booking extends Model
     public function reminderKey(): string
     {
         return "booking:{$this->id}:{$this->scheduled_for?->getTimestamp()}";
+    }
+
+    /**
+     * A concierge booking staff have not answered yet (spec 048). Pending
+     * alone is not enough: the desk's own bookings start pending too.
+     */
+    public function isAwaitingApproval(): bool
+    {
+        return $this->status === BookingStatus::PENDING && $this->approval_requested_at !== null;
+    }
+
+    public function scopeAwaitingApproval(Builder $query): void
+    {
+        $query->where('status', BookingStatus::PENDING->value)->whereNotNull('approval_requested_at');
+    }
+
+    /**
+     * Bookings whose last day is `$today` or later, and those with no date.
+     */
+    public function scopeNotOver(Builder $query, string $today): void
+    {
+        $query->where(fn (Builder $query) => $query->whereNull('last_date')->orWhere('last_date', '>=', $today));
+    }
+
+    /**
+     * What the guest was last told about it, or is about to be. The newest by
+     * id, which is ordered by time; not latestOfMany(), because Postgres has
+     * no max() for a uuid.
+     */
+    public function guestUpdate(): HasOne
+    {
+        return $this->hasOne(BookingUpdate::class)
+            ->where('status', '!=', BookingUpdateStatus::SUPERSEDED->value)
+            ->orderByDesc('id')
+            ->limit(1);
+    }
+
+    /**
+     * What BookingResource shows after a change.
+     */
+    public function loadForDisplay(): static
+    {
+        return $this->load(['guest', 'activity', 'guestUpdate'])->loadExists('openCancellationRequest as cancellation_requested');
     }
 
     public function guest(): BelongsTo
