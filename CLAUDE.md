@@ -5,7 +5,7 @@ Guidance for Claude Code (and any AI assistant) working in this repository.
 ## Project
 
 Multi-tenant hospitality backend: hotels, guests, rooms, reservations, stays,
-activities, bookings, transactions, staff tasks, a WhatsApp AI concierge, and
+activities, bookings, sales, staff tasks, a WhatsApp AI concierge, and
 AI-generated insights/recommendations.
 
 PHP 8.4 · Laravel 13 · PostgreSQL + `pgvector` · `laravel/ai` · Sanctum · Pest 4.
@@ -86,11 +86,11 @@ ones.** When adding one:
 
 1. Add cases to `App\Enums\Permission`, grouped with the others:
    `<resource>.view`, `.create`, `.update`, `.delete`, plus one case per extra
-   action (like `bookings.update_status` or `transactions.reverse`). Only add
+   action (like `bookings.update_status` or `sales.void`). Only add
    the cases the resource actually has endpoints for.
 2. Gate every policy ability, and any authorization check outside a policy, with
    those cases through `allows()`. Abilities that must never happen (like editing a
-   ledger row) stay a hard `return false`.
+   sale) stay a hard `return false`.
 3. Decide whether employees without a role should get any of them. Normally they
    don't: only add a case to `employeeDefaults()` on purpose, and explain why there.
 4. Leave a resource out of the enum only if it must stay admin-only whatever a
@@ -169,6 +169,13 @@ other's fallback. Only `BookingService` decides whether a chat booking is confir
 staff (`Booking::isAwaitingApproval()`); a waiting booking never expires. An email address typed
 in chat (`guests.email_from_chat`) never identifies a guest.
 
+Sales (spec 049): a sale is money the hotel received, written only by
+`App\Services\Sales\SaleService` and never edited or deleted, only voided once with a reason. A booking
+is paid when it has a sale that is not voided (`Booking::isPaid()`, one at most by a partial unique
+index); never store that on the booking, and never let payment and booking status change each other.
+Who was in a room at a past moment comes from `App\Support\Stays\RoomOccupancy`, never from
+`stays.room_id`, which a room move overwrites. All of it sits behind `FEATURE_SALES`, off by default.
+
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
 a token of that user with an `impersonator_id`, so the stack above applies unchanged.
@@ -187,7 +194,7 @@ or edits a user. A model that is not audited but that a session can write uses
 | `app/Http/Controllers` | Thin: authorize, validate, delegate, return `apiResponse()`. Grouped by module in the same folders as `tests/Feature/` (`Core/`, `Rooms/`, `Reservations/`…), plus `Auth/`, `Superadmin/` and shared `Concerns/` |
 | `app/Http/Requests` | Validation; `Generic/` holds the shared index/store/update rules |
 | `app/Http/Resources` | Every response body goes through a Resource |
-| `app/Services` | Business logic with more than one caller (bookings, transactions, stays, metering, AI cost, billing) |
+| `app/Services` | Business logic with more than one caller (bookings, sales, stays, metering, AI cost, billing) |
 | `app/Jobs` | Queued/scheduled work; schedule entries live in `routes/console.php` |
 | `app/Policies` | Per-model authorization, called via `$this->authorize(...)`; checks `Permission` cases through `ChecksPermissions` |
 | `app/Support` | Framework-adjacent helpers (tenancy, audit, knowledge, request rules) |
@@ -264,7 +271,7 @@ or edits a user. A model that is not audited but that a session can write uses
   | `Knowledge/` | Knowledge base, documents, retrieval |
   | `AiPlatform/` | AI cost, usage metering, admin advisor and its tools, insights |
   | `Billing/` | Plans, subscriptions, trial, orders, margin revenue, AI credits, top-ups, credit notices |
-  | `Finance/` | Transactions |
+  | `Finance/` | Sales |
   | `ImportExport/` | Reservation import, data export |
   | `Superadmin/` | `/api/superadmin` |
   | `Invariants/` | The invariant tests — not a module; runs in the full run only |

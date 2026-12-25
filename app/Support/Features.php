@@ -14,7 +14,7 @@ use InvalidArgumentException;
  */
 final class Features
 {
-    public const TRANSACTIONS = 'transactions';
+    public const SALES = 'sales';
 
     public static function enabled(string $feature): bool
     {

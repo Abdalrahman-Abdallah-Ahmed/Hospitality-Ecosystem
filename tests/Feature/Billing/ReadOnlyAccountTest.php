@@ -65,6 +65,21 @@ it('refuses writes with 402 and keeps reads working (US3-2, US3-3)', function ()
     blCall($owner, 'GET', '/api/subscription')->assertOk()->assertJsonPath('body.state', 'expired');
 });
 
+it('shows sales but records none while read-only (spec 049)', function () {
+    config(['features.sales' => true]);
+    [$owner, $account, [$hotel]] = blAccount();
+    $sale = makeSale($hotel);
+    $booking = slBooking($hotel);
+    roExpire($account);
+
+    blCall($owner, 'GET', '/api/sales')->assertOk();
+    blCall($owner, 'GET', '/api/sales/summary')->assertOk();
+    blCall($owner, 'POST', '/api/sales', ['item' => 'Tea', 'category' => 'bar', 'amount' => 3])->assertStatus(402);
+    blCall($owner, 'POST', "/api/booking/{$booking->id}/pay")->assertStatus(402);
+    blCall($owner, 'POST', '/api/sales/import')->assertStatus(402);
+    blCall($owner, 'POST', "/api/sales/{$sale->id}/void", ['reason' => 'Mistake'])->assertStatus(402);
+});
+
 it('lets the owner choose a plan while read-only, and paying restores writes (US3-4)', function () {
     [$owner, $account] = blAccount();
     roExpire($account);

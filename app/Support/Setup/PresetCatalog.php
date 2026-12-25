@@ -411,7 +411,7 @@ class PresetCatalog
             Permission::TASK_CATEGORIES_CREATE,
             Permission::TASK_CATEGORIES_UPDATE,
             Permission::TASK_CATEGORIES_DELETE,
-            Permission::TRANSACTIONS_VIEW,
+            Permission::SALES_VIEW,
             Permission::HISTORY_VIEW,
         ]);
     }

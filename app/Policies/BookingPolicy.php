@@ -61,7 +61,7 @@ class BookingPolicy
     }
 
     // A booking is cancelled, never deleted — whatever permissions a role
-    // grants. The history is the point, same as the ledger.
+    // grants. The history is the point, same as a sale.
     public function delete(User $user, Booking $booking): bool
     {
         return false;

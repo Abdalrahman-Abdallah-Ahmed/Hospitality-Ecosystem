@@ -192,7 +192,7 @@ Writes go through the same services as the staff endpoints, with the same rules 
   the [conversation viewer](conversations-api-documentation.md) in the dashboard.
 - No change to users, staff roles, permissions or hotel settings.
 - No hotel policy, knowledge document or shared global knowledge writes.
-- No transaction ledger, no AI provider cost or margin. Asked what AI costs, the advisor says cost is not available in this workspace and offers the usage report. It never estimates a cost from token counts.
+- No sales, no AI provider cost or margin. Asked what AI costs, the advisor says cost is not available in this workspace and offers the usage report. It never estimates a cost from token counts.
 - No override of overbooking or activity capacity.
 - No reservation no-show yet: it arrives with SPEC-012.
 

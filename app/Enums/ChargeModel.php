@@ -8,10 +8,10 @@ namespace App\Enums;
  * INCLUDED is the case that makes the whole booking entity necessary. An
  * all-inclusive guest who books an included activity pays nothing, and the
  * recommendation worked perfectly. Such a booking will NEVER produce a
- * transaction, and must never be treated as unrealised, unsettled, or failed.
+ * sale, and must never be treated as unrealised, unsettled, or failed.
  *
  * Someone will otherwise "fix" the reporting by joining bookings to
- * transactions and announcing a 40% failure rate that does not exist.
+ * sales and announcing a 40% failure rate that does not exist.
  */
 enum ChargeModel: string
 {

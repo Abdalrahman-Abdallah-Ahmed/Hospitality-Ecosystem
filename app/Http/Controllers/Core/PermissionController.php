@@ -21,10 +21,10 @@ class PermissionController extends Controller
         $this->authorize('viewAny', StaffRole::class);
 
         $groups = collect(Permission::cases())
-            // While the ledger is off its endpoints answer 404, so the role
+            // While sales are off their endpoints answer 404, so the role
             // editor does not offer them. Roles keep what they already hold.
-            ->reject(fn (Permission $permission) => $permission->group() === Features::TRANSACTIONS
-                && ! Features::enabled(Features::TRANSACTIONS))
+            ->reject(fn (Permission $permission) => $permission->group() === Features::SALES
+                && ! Features::enabled(Features::SALES))
             ->groupBy(fn (Permission $permission) => $permission->group())
             ->map(fn ($permissions, string $group) => [
                 'group' => $group,

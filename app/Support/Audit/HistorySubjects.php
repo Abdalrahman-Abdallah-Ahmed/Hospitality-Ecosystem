@@ -13,9 +13,9 @@ use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\Sale;
 use App\Models\Stay;
 use App\Models\Task;
-use App\Models\Transaction;
 
 /**
  * The record types whose history can be read at /api/history/{type}/{id},
@@ -31,7 +31,7 @@ class HistorySubjects
      */
     public const READABLE = [
         'reservation' => Reservation::class,
-        'transaction' => Transaction::class,
+        'sale' => Sale::class,
         'stay' => Stay::class,
         'guest' => Guest::class,
         'recommendation' => Recommendation::class,

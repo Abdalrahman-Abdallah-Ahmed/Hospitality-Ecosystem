@@ -146,6 +146,16 @@ class Stay extends Model
     }
 
     /**
+     * Whether the guest was in the house at that moment.
+     */
+    public function wasInHouseAt(CarbonInterface $at): bool
+    {
+        return $this->checked_in_at !== null
+            && $this->checked_in_at->lessThanOrEqualTo($at)
+            && ($this->checked_out_at === null || $this->checked_out_at->greaterThanOrEqualTo($at));
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     public function loggedChangeSet(bool $withFrom): array
@@ -235,11 +245,6 @@ class Stay extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
-    }
-
-    public function transactions(): HasMany
-    {
-        return $this->hasMany(Transaction::class);
     }
 
     /**

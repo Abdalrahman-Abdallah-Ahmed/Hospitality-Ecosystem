@@ -16,7 +16,7 @@ use RuntimeException;
  * Because it is read aloud across a noisy lobby, the alphabet drops every
  * character that sounds or looks like another: no 0/O, no 1/I/L, no 5/S.
  * Shape is XXX-XXXX — eight characters, matching the column width on both
- * `bookings.reference` and `transactions.booking_reference`.
+ * `bookings.reference` and `the sales import's booking_code`.
  */
 class BookingReference
 {

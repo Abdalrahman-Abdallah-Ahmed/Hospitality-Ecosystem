@@ -10,7 +10,6 @@ use App\Enums\BookingOrigin;
 use App\Enums\BookingStatus;
 use App\Enums\BookingUpdateKind;
 use App\Enums\CancellationResolution;
-use App\Enums\ChargeModel;
 use App\Enums\DeliveryChannel;
 use App\Enums\MeterFeature;
 use App\Enums\OutcomeType;
@@ -24,16 +23,15 @@ use App\Models\Hotel;
 use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Models\Stay;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Bookings\BookingUpdates;
 use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
 use App\Support\Bookings\BookingReference;
+use App\Support\HotelTime;
 use App\Support\Settings\HotelSettings;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -47,7 +45,7 @@ use RuntimeException;
  *
  * The rule this service exists to protect: **booking status and settlement are
  * independent, in both directions.** A booking can be REALISED with no
- * transaction (an all-inclusive guest pays nothing), and a transaction can
+ * sale (an all-inclusive guest pays nothing), and a sale can
  * exist with no booking (a walk-up sale). Neither is ever derived from the
  * other, and no method here goes looking for money to decide a status.
  *
@@ -510,7 +508,7 @@ class BookingService
     /**
      * The hotel-local schedule of a booking (research R4).
      *
-     * A time is read by hotelTime(). A date alone books an activity that runs
+     * A time is read by HotelTime. A date alone books an activity that runs
      * all day. `scheduled_for` keeps the real instant, in UTC.
      *
      * @return array{scheduled_for: ?CarbonImmutable, scheduled_date: ?string, scheduled_time: ?string, last_date: ?string}
@@ -526,7 +524,7 @@ class BookingService
         }
 
         if ($scheduledFor !== null && $scheduledFor !== '') {
-            $local = $this->hotelTime($scheduledFor, $timezone);
+            $local = HotelTime::read($scheduledFor, $timezone);
 
             return [
                 'scheduled_for' => $local->utc(),
@@ -546,20 +544,6 @@ class BookingService
         }
 
         return ['scheduled_for' => null, 'scheduled_date' => null, 'scheduled_time' => null, 'last_date' => null];
-    }
-
-    /**
-     * A moment as the hotel sees it. With no offset it is the hotel's local
-     * time — what a guest or the desk means by "17:30". With an offset, or as
-     * a date object, it is an instant and is converted.
-     */
-    private function hotelTime(DateTimeInterface|string $value, string $timezone): CarbonImmutable
-    {
-        return match (true) {
-            $value instanceof DateTimeInterface => CarbonImmutable::instance($value)->setTimezone($timezone),
-            (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', trim($value)) => CarbonImmutable::parse($value)->setTimezone($timezone),
-            default => CarbonImmutable::parse($value, $timezone),
-        };
     }
 
     /**
@@ -740,7 +724,7 @@ class BookingService
     /**
      * The guest attended.
      *
-     * Deliberately does not look for a transaction. On an INCLUDED booking
+     * Deliberately does not look for a sale. On an INCLUDED booking
      * none will ever exist, and treating its absence as failure would report
      * an ideal outcome as a loss.
      *
@@ -758,7 +742,7 @@ class BookingService
                 return ['realised_at' => Carbon::now()];
             }
 
-            $at = $this->hotelTime($at, $now->getTimezone()->getName());
+            $at = HotelTime::read($at, $now->getTimezone()->getName());
 
             if ($at->greaterThan($now)) {
                 throw new RuntimeException('The attendance time cannot be in the future.');
@@ -816,7 +800,7 @@ class BookingService
 
     /**
      * Withdrawn before the date. A booking is never deleted — the history is
-     * the point, same as the ledger. `$cause` is set when its reservation
+     * the point, same as a sale. `$cause` is set when its reservation
      * ended and took the booking with it (ReservationBookings), which then
      * sends the guest one message for the whole `$updateBatchId`.
      *
@@ -864,30 +848,6 @@ class BookingService
         ])->save();
 
         return $request !== null;
-    }
-
-    /**
-     * Attach a payment to the commitment it settles. Direct reference only —
-     * there is no booking↔transaction inference in Phase 1, and the booking's
-     * own status is untouched by this.
-     */
-    public function linkSettlement(Booking $booking, Transaction $transaction): Booking
-    {
-        if ($transaction->hotel_id !== $booking->hotel_id) {
-            throw new RuntimeException('The transaction belongs to a different hotel.');
-        }
-
-        if ($booking->charge_model === ChargeModel::INCLUDED) {
-            throw new RuntimeException('An included booking never settles; it cannot carry a payment.');
-        }
-
-        // The ledger is append-only, so this is a direct column write rather
-        // than a model update — see Transaction's append-only guard.
-        Transaction::withoutGlobalScope('hotel')
-            ->whereKey($transaction->id)
-            ->update(['booking_id' => $booking->id]);
-
-        return $booking;
     }
 
     /**

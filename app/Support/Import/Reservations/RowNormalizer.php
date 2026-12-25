@@ -7,6 +7,7 @@ use App\Enums\ImportDecimalMark;
 use App\Enums\PhoneProblem;
 use App\Enums\ReservationStatus;
 use App\Models\Hotel;
+use App\Support\Import\AmountParser;
 use App\Support\Import\DateParser;
 use App\Support\Import\Digits;
 use App\Support\PhoneNormalizer;
@@ -193,7 +194,7 @@ class RowNormalizer
         $amount = preg_replace('/[^\d.,\-]/', '', (string) $raw);
 
         if ($decimalMark !== ImportDecimalMark::AUTO) {
-            $value = self::markedAmount($amount, $decimalMark);
+            $value = AmountParser::marked($amount, $decimalMark);
             if ($value === null) {
                 $row->error('reservation_value', "reservation_value \"{$raw}\" doesn't match the decimal mark chosen for this file ({$decimalMark->value}).");
             }
@@ -251,24 +252,6 @@ class RowNormalizer
         }
 
         return str_replace($separator, '.', $value);
-    }
-
-    /**
-     * An amount read with the decimal mark the admin chose (016, FR-017):
-     * the other mark may only group thousands in threes. Anything else is
-     * null, never read some other way (FR-018).
-     */
-    private static function markedAmount(string $value, ImportDecimalMark $decimalMark): ?string
-    {
-        [$decimal, $thousands] = $decimalMark === ImportDecimalMark::DOT ? ['.', ','] : [',', '.'];
-        $d = preg_quote($decimal, '/');
-        $t = preg_quote($thousands, '/');
-
-        if (! preg_match("/^-?(\d{1,3}({$t}\d{3})+|\d+)({$d}\d+)?$/", $value)) {
-            return null;
-        }
-
-        return str_replace([$thousands, $decimal], ['', '.'], $value);
     }
 
     /** @param array<string, mixed> $values */

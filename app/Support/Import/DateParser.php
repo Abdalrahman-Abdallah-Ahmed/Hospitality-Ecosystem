@@ -31,7 +31,7 @@ class DateParser
     ];
 
     /** Serial numbers this far apart cover 1900–2173: anything else is not a date cell. */
-    private const MAX_SERIAL = 100000;
+    public const MAX_SERIAL = 100000;
 
     public static function parse(mixed $raw, ImportDateOrder $order): ?CarbonImmutable
     {

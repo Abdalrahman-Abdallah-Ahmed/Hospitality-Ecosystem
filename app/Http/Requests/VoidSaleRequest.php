@@ -4,7 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class ImportTransactionsRequest extends FormRequest
+class VoidSaleRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -17,9 +17,7 @@ class ImportTransactionsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // 'txt' is included alongside 'csv' because PHP's fileinfo
-            // sometimes sniffs a small/simple CSV's content as text/plain.
-            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:5120'],
+            'reason' => ['required', 'string', 'max:500'],
         ];
     }
 }

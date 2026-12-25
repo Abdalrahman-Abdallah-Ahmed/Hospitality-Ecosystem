@@ -9,7 +9,7 @@ use App\Enums\OutcomeType;
 use App\Models\Booking;
 use App\Models\Recommendation;
 use App\Models\RecommendationOutcome;
-use App\Models\Transaction;
+use App\Models\Sale;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -28,13 +28,13 @@ use Illuminate\Support\Collection;
  *   acceptance   — is the offer any good?        (the conversation)
  *   booking      — did acceptance become commitment?  ← the agent's score
  *   realisation  — did the guest actually attend?     (the bookings)
- *   settlement   — did money arrive, where money was due?  (the ledger)
+ *   settlement   — did money arrive, where money was due?  (the sales)
  *
  * And the diagnostic that falls out of them: the fulfilment gap, guests who
  * accepted and never ended up with a booking.
  *
- * Without the ledger (`$includeLedger = false`, the Admin AI, D11) the
- * settlement figures are left out and the transactions are never read.
+ * Without sales (`$includeSales = false`, the Admin AI, D11) the
+ * settlement figures are left out and the sales are never read.
  */
 class ConversionReport
 {
@@ -54,7 +54,7 @@ class ConversionReport
     /**
      * @return array<string, mixed>
      */
-    public function for(Carbon $from, Carbon $to, bool $includeLedger = true): array
+    public function for(Carbon $from, Carbon $to, bool $includeSales = true): array
     {
         $recommendationsMade = Recommendation::whereBetween('recommended_at', [$from, $to])->count();
 
@@ -62,7 +62,7 @@ class ConversionReport
         // so a booking made in September still counts against an August offer.
         $outcomes = RecommendationOutcome::query()
             ->whereHas('recommendation', fn ($query) => $query->whereBetween('recommended_at', [$from, $to]))
-            ->with('booking')
+            ->with($includeSales ? 'booking.activeSale' : 'booking')
             ->get();
 
         $counts = $outcomes->countBy(fn (RecommendationOutcome $o) => $o->outcome->value);
@@ -122,13 +122,11 @@ class ConversionReport
             'realisation_rate' => $booked > 0 ? round($realised / $booked, 4) : null,
         ];
 
-        if ($includeLedger) {
-            $settledBookingIds = $settleable
-                ->filter(fn (Booking $b) => $b->transactions()->exists())
-                ->count();
+        if ($includeSales) {
+            $paid = $settleable->filter(fn (Booking $b) => $b->isPaid())->count();
 
             $body['settlement_rate'] = $settleable->count() > 0
-                ? round($settledBookingIds / $settleable->count(), 4)
+                ? round($paid / $settleable->count(), 4)
                 : null;
         }
 
@@ -137,7 +135,7 @@ class ConversionReport
         // Committed vs arrived. Never merged into one figure.
         $body['expected_value'] = $this->singleCurrencyValue($expectedValueByCurrency);
 
-        if ($includeLedger) {
+        if ($includeSales) {
             $settledValueByCurrency = $this->settledValueByCurrency($settleable);
             $body['settled_value'] = $this->singleCurrencyValue($settledValueByCurrency);
         }
@@ -145,7 +143,7 @@ class ConversionReport
         $body['currency'] = $expectedValueByCurrency->count() === 1 ? $expectedValueByCurrency->keys()->first() : null;
         $body['expected_value_by_currency'] = $expectedValueByCurrency->count() > 1 ? $expectedValueByCurrency : null;
 
-        if ($includeLedger) {
+        if ($includeSales) {
             $body['settled_value_by_currency'] = $settledValueByCurrency->count() > 1 ? $settledValueByCurrency : null;
         }
 
@@ -160,7 +158,7 @@ class ConversionReport
         ];
 
         $body['evidence_level'] = $this->weakestEvidenceLevel($outcomes);
-        $body['notes'] = $this->notes($outcomes, $observed, $attributed, $accepted, $booked, $includedBookings, $realised, $expectedValueByCurrency->count(), $includeLedger);
+        $body['notes'] = $this->notes($outcomes, $observed, $attributed, $accepted, $booked, $includedBookings, $realised, $expectedValueByCurrency->count(), $includeSales);
 
         return $body;
     }
@@ -171,14 +169,11 @@ class ConversionReport
      */
     private function settledValueByCurrency(Collection $settleable): Collection
     {
-        if ($settleable->isEmpty()) {
-            return collect();
-        }
-
-        return Transaction::whereIn('booking_id', $settleable->pluck('id'))
-            ->get()
+        return $settleable
+            ->map(fn (Booking $booking) => $booking->activeSale)
+            ->filter()
             ->groupBy('currency')
-            ->map(fn (Collection $rows) => round((float) $rows->sum(fn ($row) => (float) $row->line_total), 2));
+            ->map(fn (Collection $sales) => round((float) $sales->sum(fn (Sale $sale) => (float) $sale->amount), 2));
     }
 
     private function singleCurrencyValue(Collection $byCurrency): ?float
@@ -225,7 +220,7 @@ class ConversionReport
         int $includedBookings,
         int $realised,
         int $currencyCount,
-        bool $includeLedger,
+        bool $includeSales,
     ): string {
         $window = config('recommendations.attribution.window_hours');
         $notes = [];
@@ -243,7 +238,7 @@ class ConversionReport
         }
 
         // Only a caveat on the settlement rate, so only when that rate is reported.
-        if ($includeLedger && $includedBookings > 0) {
+        if ($includeSales && $includedBookings > 0) {
             $notes[] = "{$includedBookings} bookings are all-inclusive and will never settle; excluded from the settlement rate.";
         }
 

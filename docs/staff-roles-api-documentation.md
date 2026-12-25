@@ -23,7 +23,7 @@ Rules that apply whatever a role grants:
   - AI advisor chat (`/api/ai-advisor/chat`)
   - AI credits (`/api/credits`, its history and usage) and buying top-ups (owner only)
   - Payments (`/api/subscription/payments`, paying an order): admins who reach every hotel of the account see them; only the owner pays (spec 036)
-- **Hard limits.** Nobody can delete a booking or edit or delete a transaction; they are cancelled or reversed instead. A live booking's date, time, party and notes can be corrected (`bookings.update`). Only a super admin can create or delete a hotel.
+- **Hard limits.** Nobody can delete a booking or edit or delete a sale; they are cancelled or voided instead. A live booking's date, time, party and notes can be corrected (`bookings.update`). Only a super admin can create or delete a hotel.
 
 - **Setup presets (spec 033).** The setup wizard can create ready-made staff roles (Front Desk, Housekeeper, Maintenance Technician, Supervisor, Guest Experience) from the existing permissions above. It adds no permission: applying a preset is for the account owner only, because it creates roles. The roles are ordinary staff roles afterwards. See [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md).
 
@@ -142,9 +142,9 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `teams.create` | `POST /api/team` |
 | `teams.update` | `PUT /api/team/{id}`, `POST /api/team/{id}/members` |
 | `teams.delete` | `DELETE /api/team/{id}` |
-| `transactions.view` | `GET /api/transaction`, `GET /api/transaction/{id}` |
-| `transactions.import` | `POST /api/transaction/import` |
-| `transactions.reverse` | `POST /api/transaction/{id}/reverse` |
+| `sales.view` | `GET /api/sales`, `GET /api/sales/summary`, `GET /api/sales/{id}`, and `sale_id` on bookings |
+| `sales.add` | `POST /api/sales`, `GET /api/sales/stay-options`, `GET /api/sales/import/template`, `POST /api/sales/import`, and with `bookings.view` `POST /api/booking/{id}/pay` |
+| `sales.void` | `POST /api/sales/{id}/void` |
 | `voucher_templates.view` | `GET /api/voucher-templates`, `GET /api/voucher-templates/fields`, `GET /api/voucher-templates/{id}`, `GET /api/voucher-templates/{id}/image`, `POST /api/voucher-templates/{id}/preview` (with a real `reservation_id`, also `reservations.voucher`; not a default) |
 | `voucher_templates.create` | `POST /api/voucher-templates` (not a default) |
 | `voucher_templates.update` | `PUT /api/voucher-templates/{id}`, `PUT /api/voucher-templates/{id}/layout`, `POST /api/voucher-templates/{id}/image` (not a default) |
@@ -254,7 +254,7 @@ Validation errors (`422`) use Laravel's default shape `{ "message": "...", "erro
 
 Returns everything a role editor needs: all permissions grouped by resource, plus the defaults for employees without a role. Labels are English display text generated from the values.
 
-*Changed 2026-10-30 (spec 019):* while the transactions ledger is switched off (`FEATURE_TRANSACTIONS`, off by default) the `transactions` group is left out, because its endpoints answer `404`. Roles that already hold `transactions.*` keep them.
+*Changed 2026-12-25 (spec 049):* while sales are switched off (`FEATURE_SALES`, off by default) the `sales` group is left out, because its endpoints answer `404`. Roles that already hold `sales.*` keep it. The `transactions` group no longer exists: a role that held it holds nothing in its place, so grant the new permissions.
 
 HTTP `200`:
 
@@ -293,7 +293,7 @@ HTTP `200`:
 
 (Shortened: the real response has every group from the [permission reference](#permission-reference).)
 
-Not every group has all four of view/create/update/delete (for example, `transactions` has `view`, `import` and `reverse`). Build the grid from the response rather than assuming a fixed set of columns.
+Not every group has all four of view/create/update/delete (for example, `sales` has `view`, `add` and `void`). Build the grid from the response rather than assuming a fixed set of columns.
 
 ## 2. List Staff Roles
 

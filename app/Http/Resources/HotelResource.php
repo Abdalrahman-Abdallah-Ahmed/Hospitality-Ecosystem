@@ -37,9 +37,9 @@ class HotelResource extends JsonResource
             'inspection_required' => (bool) $this->inspection_required,
             // Guest memories on or off for this hotel (SPEC-084 FR-032).
             'guest_memories_enabled' => (bool) ($this->guest_memories_enabled ?? true),
-            // Platform-wide and read-only: the frontend hides the Transactions
-            // menu from it (spec 019 FR-009).
-            'transactions_enabled' => Features::enabled(Features::TRANSACTIONS),
+            // Platform-wide and read-only: the frontend hides Sales from it
+            // (spec 049).
+            'sales_enabled' => Features::enabled(Features::SALES),
             'hotel_group' => HotelGroupResource::make($this->whenLoaded('hotelGroup')),
             // The setup wizard's state (spec 033), where the relation was loaded:
             // register, login, GET /user and GET /hotel/{id}, not the list.

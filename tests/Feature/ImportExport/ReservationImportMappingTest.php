@@ -12,9 +12,9 @@ use App\Models\Reservation;
 use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\Sale;
 use App\Models\Stay;
 use App\Models\Task;
-use App\Models\Transaction;
 use App\Notifications\ReservationImportNotification;
 use App\Services\AvailabilityService;
 use Carbon\Carbon;
@@ -246,7 +246,7 @@ it('writes no ledger rows, tasks, notifications or memory extraction for importe
     ]);
 
     expect(mpReservations($this))->toHaveCount(2)
-        ->and(Transaction::withoutGlobalScope('hotel')->count())->toBe(0)
+        ->and(Sale::withoutGlobalScope('hotel')->count())->toBe(0)
         ->and(Task::withoutGlobalScope('hotel')->count())->toBe(0);
     // Only the uploader's "import finished" notice (spec 037, N9); nothing about the imported records.
     Notification::assertCount(1);

@@ -11,12 +11,10 @@ use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Recommendation;
-use App\Models\Transaction;
+use App\Models\Sale;
 use App\Models\User;
 use App\Services\BookingService;
-use App\Services\TransactionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Laravel\Ai\Tools\Request;
 
@@ -42,7 +40,7 @@ it('generates a unique human-readable reference for every booking', function () 
         ->and($first->reference)->not->toContain('I');
 });
 
-it('treats an INCLUDED booking as realised with no transaction present', function () {
+it('treats an INCLUDED booking as realised with no sale present', function () {
     [, $hotel] = bookingAdminWithHotel();
     $booking = bookingFor($hotel, ['charge_model' => ChargeModel::INCLUDED->value]);
 
@@ -53,24 +51,23 @@ it('treats an INCLUDED booking as realised with no transaction present', functio
     // outcome. A payment-based definition would call this a failure.
     expect($booking->fresh()->status)->toBe(BookingStatus::REALISED)
         ->and($booking->fresh()->realised_at)->not->toBeNull()
-        ->and($booking->transactions()->count())->toBe(0)
+        ->and($booking->activeSale)->toBeNull()
         ->and($booking->charge_model->settles())->toBeFalse();
 });
 
-it('never derives booking status from the existence of a transaction', function () {
+it('never derives booking status from the existence of a sale', function () {
     [, $hotel] = bookingAdminWithHotel();
     $booking = bookingFor($hotel);
 
     // A payment landing does not advance the booking...
-    $transaction = bookingSettlement($hotel);
-    app(BookingService::class)->linkSettlement($booking, $transaction);
+    makeSale($hotel, ['booking_id' => $booking->id]);
 
     expect($booking->fresh()->status)->toBe(BookingStatus::PENDING);
 
     // ...and realising the booking does not invent a payment.
     app(BookingService::class)->realise($booking);
 
-    expect(Transaction::where('hotel_id', $hotel->id)->count())->toBe(1);
+    expect(Sale::where('hotel_id', $hotel->id)->count())->toBe(1);
 });
 
 it('records a no-show distinctly from a cancellation', function () {
@@ -151,14 +148,6 @@ it('treats repeating a status change as a no-op that keeps the original time', f
     expect($booking->fresh()->realised_at->toDateTimeString())->toBe('2026-09-10 18:00:00');
 });
 
-it('refuses to settle an included booking', function () {
-    [, $hotel] = bookingAdminWithHotel();
-    $booking = bookingFor($hotel, ['charge_model' => ChargeModel::INCLUDED->value]);
-
-    expect(fn () => app(BookingService::class)->linkSettlement($booking, bookingSettlement($hotel)))
-        ->toThrow(RuntimeException::class);
-});
-
 it('distinguishes a recommendation-origin booking from a guest-request one', function () {
     [, $hotel] = bookingAdminWithHotel();
 
@@ -169,46 +158,6 @@ it('distinguishes a recommendation-origin booking from a guest-request one', fun
     // merely records demand that already existed.
     expect($fromRecommendation->origin)->toBe(BookingOrigin::RECOMMENDATION)
         ->and($organic->origin)->toBe(BookingOrigin::GUEST_REQUEST);
-});
-
-it('links a transaction to a booking by reference and leaves walk-ups unlinked', function () {
-    config(['features.transactions' => true]); // the ledger is off by default (spec 019)
-    [$admin, $hotel] = bookingAdminWithHotel();
-    $booking = bookingFor($hotel);
-
-    $csv = "item_name,line_total,transacted_at,booking_reference\n"
-        ."Sunset dive,60,2026-09-03 18:00,{$booking->reference}\n"
-        .'Beer,5,2026-09-03 19:00,';
-    $path = tempnam(sys_get_temp_dir(), 'bk').'.csv';
-    file_put_contents($path, $csv);
-
-    $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($admin, 'sanctum')
-        ->postJson('/api/transaction/import', ['file' => new UploadedFile($path, 'txn.csv', 'text/csv', null, true)])
-        ->assertOk()
-        ->assertJsonPath('body.imported', 2)
-        ->assertJsonPath('body.booking_links', 1)
-        ->assertJsonPath('body.unknown_booking_references', 0);
-
-    expect(Transaction::where('booking_id', $booking->id)->count())->toBe(1)
-        // The walk-up sale is unlinked, which is normal, not an error.
-        ->and(Transaction::where('hotel_id', $hotel->id)->whereNull('booking_id')->count())->toBe(1);
-});
-
-it('keeps an unresolvable booking reference on the row and counts it', function () {
-    config(['features.transactions' => true]); // the ledger is off by default (spec 019)
-    [$admin, $hotel] = bookingAdminWithHotel();
-
-    $csv = "item_name,line_total,transacted_at,booking_reference\nSunset dive,60,2026-09-03 18:00,ZZZ-9999";
-    $path = tempnam(sys_get_temp_dir(), 'bk').'.csv';
-    file_put_contents($path, $csv);
-
-    $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($admin, 'sanctum')
-        ->postJson('/api/transaction/import', ['file' => new UploadedFile($path, 'txn.csv', 'text/csv', null, true)])
-        ->assertOk()
-        ->assertJsonPath('body.booking_links', 0)
-        ->assertJsonPath('body.unknown_booking_references', 1);
-
-    expect(Transaction::where('hotel_id', $hotel->id)->value('booking_reference'))->toBe('ZZZ-9999');
 });
 
 it('writes an event_log entry for every status change', function () {
@@ -300,19 +249,5 @@ function bookingFor(Hotel $hotel, array $overrides = []): Booking
         'origin' => BookingOrigin::GUEST_REQUEST->value,
         'expected_value' => 60,
         'currency' => 'USD',
-    ], $overrides));
-}
-
-function bookingSettlement(Hotel $hotel, array $overrides = []): Transaction
-{
-    return app(TransactionService::class)->record(array_merge([
-        'hotel_id' => $hotel->id,
-        'item_name' => 'Sunset dive',
-        'line_total' => 60,
-        'currency' => 'USD',
-        'transacted_at' => '2026-09-03 18:00:00',
-        'business_date' => '2026-09-03',
-        'source_system' => 'import',
-        'external_reference' => 'REF-'.uniqid(),
     ], $overrides));
 }

@@ -18,7 +18,6 @@ use App\Services\Metering\MeteringService;
 use App\Services\Metering\UsageReport;
 use App\Services\WhatsAppMessageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -199,33 +198,6 @@ it('assigns an event at 23:59 on the last day to the closing period', function (
 
     expect($closing->period_start->toDateString())->toBe('2026-08-01')
         ->and($opening->period_start->toDateString())->toBe('2026-09-01');
-});
-
-it('records one event with quantity N for a bulk import, not N events', function () {
-    config(['features.transactions' => true]); // the ledger is off by default (spec 019)
-    $admin = User::factory()->role(UserRole::ADMIN)->create();
-    $hotel = meteringHotel('Import Hotel');
-    $admin->update(['hotel_id' => $hotel->id]);
-
-    $columns = ['external_reference', 'item_name', 'line_total', 'currency', 'transacted_at'];
-    $rows = [];
-
-    foreach (range(1, 5) as $i) {
-        $rows[] = "REF-{$i},Spa treatment,60,USD,2026-08-15 10:00";
-    }
-
-    $path = tempnam(sys_get_temp_dir(), 'metering').'.csv';
-    file_put_contents($path, implode("\n", [implode(',', $columns), ...$rows]));
-
-    $this->withHeaders(meteringHeaders())->actingAs($admin->fresh(), 'sanctum')
-        ->postJson('/api/transaction/import', [
-            'file' => new UploadedFile($path, 'transactions.csv', 'text/csv', null, true),
-        ])->assertOk();
-
-    $events = MeterEvent::where('feature_code', MeterFeature::TRANSACTION_ROWS_IMPORTED->value)->get();
-
-    expect($events)->toHaveCount(1)
-        ->and($events->first()->quantity)->toBe(5);
 });
 
 it('stores no monetary value on a meter event', function () {

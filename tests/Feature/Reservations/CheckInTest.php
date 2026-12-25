@@ -6,8 +6,8 @@ use App\Enums\RoomStatusesEnum;
 use App\Enums\StayStatus;
 use App\Models\EventLog;
 use App\Models\Room;
+use App\Models\Sale;
 use App\Models\Stay;
-use App\Models\Transaction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 /*
@@ -44,7 +44,7 @@ it('checks a guest into their assigned room', function () {
     $audit = EventLog::where('event_type', 'stay.checked_in')->where('subject_id', $stay->id)->sole();
     expect($audit->actor_id)->toBe(adminOfHotel($hotel)->id)
         ->and($audit->actor_kind->value ?? $audit->actor_kind)->toBe(ActorKind::USER->value);
-    expect(Transaction::withoutGlobalScope('hotel')->count())->toBe(0);
+    expect(Sale::withoutGlobalScope('hotel')->count())->toBe(0);
 });
 
 it('refuses a line with no room when none is named, and changes nothing', function () {

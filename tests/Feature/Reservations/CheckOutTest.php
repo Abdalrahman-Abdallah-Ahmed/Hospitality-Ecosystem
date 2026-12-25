@@ -9,11 +9,11 @@ use App\Enums\TaskStatus;
 use App\Models\EventLog;
 use App\Models\Hotel;
 use App\Models\Room;
+use App\Models\Sale;
 use App\Models\Stay;
 use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\Team;
-use App\Models\Transaction;
 use App\Services\AvailabilityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -81,7 +81,7 @@ it('checks a guest out: stay departed with actual nights, room free and dirty, r
         ->and($room->fresh()->status)->toBe(RoomStatusesEnum::AVAILABLE)
         ->and($room->fresh()->housekeeping_status->value)->toBe('dirty')
         ->and(EventLog::where('event_type', 'stay.checked_out')->where('subject_id', $stay->id)->sole()->actor_id)->toBe(adminOfHotel($hotel)->id)
-        ->and(Transaction::withoutGlobalScope('hotel')->count())->toBe(0);
+        ->and(Sale::withoutGlobalScope('hotel')->count())->toBe(0);
 });
 
 it('creates one cleaning task for the room, sent to the hotel\'s chosen team and category, even with an Arabic team name', function () {

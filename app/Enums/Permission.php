@@ -119,6 +119,10 @@ enum Permission: string
     case ROOM_TYPES_UPDATE = 'room_types.update';
     case ROOM_TYPES_DELETE = 'room_types.delete';
 
+    case SALES_VIEW = 'sales.view';
+    case SALES_ADD = 'sales.add';
+    case SALES_VOID = 'sales.void';
+
     case STAYS_VIEW = 'stays.view';
     case STAYS_CHECK_IN = 'stays.check_in';
     case STAYS_CHECK_OUT = 'stays.check_out';
@@ -137,10 +141,6 @@ enum Permission: string
     case TEAMS_CREATE = 'teams.create';
     case TEAMS_UPDATE = 'teams.update';
     case TEAMS_DELETE = 'teams.delete';
-
-    case TRANSACTIONS_VIEW = 'transactions.view';
-    case TRANSACTIONS_IMPORT = 'transactions.import';
-    case TRANSACTIONS_REVERSE = 'transactions.reverse';
 
     case VOUCHER_SETTINGS_VIEW = 'voucher_settings.view';
     case VOUCHER_SETTINGS_UPDATE = 'voucher_settings.update';

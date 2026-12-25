@@ -66,13 +66,13 @@ use App\Models\ReservationImportRow;
 use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\Sale;
 use App\Models\StaffRole;
 use App\Models\Stay;
 use App\Models\Subscription;
 use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\Team;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppInboundMessage;
@@ -90,7 +90,6 @@ use App\Services\Metering\MeteringService;
 use App\Services\Pitching\PitchCoordinator;
 use App\Services\RecommendationOutcomeService;
 use App\Services\StayLifecycleService;
-use App\Services\TransactionService;
 use App\Services\WhatsAppMessageService;
 use App\Support\Audit\EventLogger;
 use App\Support\Billing\Money;
@@ -107,6 +106,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -286,18 +286,30 @@ function wp5Booking(Hotel $hotel, array $overrides = []): Booking
     ], $overrides));
 }
 
-function wp5Transaction(Hotel $hotel, array $overrides = []): Transaction
+/**
+ * A sale as SaleService would save it (spec 049). `voided` marks it voided.
+ */
+function makeSale(Hotel $hotel, array $overrides = []): Sale
 {
-    return app(TransactionService::class)->record(array_merge([
+    $voided = $overrides['voided'] ?? false;
+    unset($overrides['voided']);
+
+    $sale = Sale::create([
         'hotel_id' => $hotel->id,
-        'item_name' => 'Sunset dive',
-        'line_total' => 60,
+        'item' => 'Sunset dive',
+        'category' => 'activities',
+        'amount' => 60,
         'currency' => 'USD',
-        'transacted_at' => now(),
-        'business_date' => now()->toDateString(),
-        'source_system' => 'import',
-        'external_reference' => 'REF-'.uniqid(),
-    ], $overrides));
+        'sold_at' => now(),
+        'source' => 'manual',
+        ...$overrides,
+    ]);
+
+    if ($voided) {
+        $sale->forceFill(['voided_at' => now(), 'void_reason' => 'Entered twice'])->save();
+    }
+
+    return $sale;
 }
 
 function wp5Outcome(Recommendation $recommendation): ?RecommendationOutcome
@@ -1871,21 +1883,7 @@ function tenantOwnedModelFactories(): array
                 'activity_id' => $activity->id,
             ]);
         },
-        Transaction::class => function (Hotel $hotel) {
-            $guest = Guest::create(['hotel_id' => $hotel->id, 'external_id' => 'ext-'.uniqid(), 'channel' => 'booking_com']);
-
-            return Transaction::create([
-                'hotel_id' => $hotel->id,
-                'guest_id' => $guest->id,
-                'item_name' => 'Dive trip',
-                'line_total' => 120,
-                'currency' => 'USD',
-                'transacted_at' => '2026-09-01 12:00:00',
-                'business_date' => '2026-09-01',
-                'source_system' => 'import',
-                'external_reference' => 'ext-'.uniqid(),
-            ]);
-        },
+        Sale::class => fn (Hotel $hotel) => makeSale($hotel),
         Booking::class => function (Hotel $hotel) {
             $guest = Guest::create(['hotel_id' => $hotel->id, 'external_id' => 'ext-'.uniqid(), 'channel' => 'booking_com']);
 
@@ -2871,4 +2869,84 @@ function rbBook(Reservation $reservation, Activity $activity, int $days, array $
         'reservation_id' => $reservation->id,
         ...$attributes,
     ]);
+}
+
+/*
+|--------------------------------------------------------------------------
+| Sales (spec 049)
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * A stay in one of the hotel's rooms from `$in` to `$out` (null: still there).
+ */
+function slStay(Hotel $hotel, RoomType $type, Room $room, string $in, ?string $out = null, array $guest = []): Stay
+{
+    $reservation = fdBook($hotel, $type, [null]);
+    Guest::withoutGlobalScope('hotel')->whereKey($reservation->guest_id)->update($guest ?: ['first_name' => 'Sara', 'last_name' => 'Ali']);
+    [$stay] = fdStays($reservation);
+    $stay->forceFill([
+        'room_id' => $room->id,
+        'checked_in_at' => Carbon::parse($in),
+        'checked_out_at' => $out ? Carbon::parse($out) : null,
+        'status' => $out ? 'departed' : 'in_house',
+    ])->saveQuietly();
+
+    return $stay;
+}
+
+/**
+ * Moves a stay the way RoomAssignmentService records it.
+ */
+function slMove(Stay $stay, Room $from, Room $to, string $at): void
+{
+    test()->travelTo(Carbon::parse($at));
+    $stay->forceFill(['room_id' => $to->id])->saveQuietly();
+    EventLogger::record($stay, 'room_moved', changes: ['from_room' => $from->room_number, 'to_room' => $to->room_number]);
+    test()->travelBack();
+}
+
+/**
+ * A booking that can be marked as paid.
+ */
+function slBooking(Hotel $hotel, array $attributes = []): Booking
+{
+    $status = $attributes['status'] ?? 'confirmed';
+    unset($attributes['status']);
+    $booking = wp5Booking($hotel, ['guest_id' => $attributes['guest_id'] ?? abGuest($hotel)->id, ...$attributes]);
+    $booking->forceFill(['status' => $status])->saveQuietly();
+
+    return $booking->fresh();
+}
+
+/**
+ * @param  list<array<string, mixed>>  $rows  by column; the header is their keys
+ */
+function slCsv(array $rows): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'sales').'.csv';
+    $out = fopen($path, 'w');
+    fputcsv($out, array_keys($rows[0]), escape: '');
+    foreach ($rows as $row) {
+        fputcsv($out, $row, escape: '');
+    }
+    fclose($out);
+
+    return new UploadedFile($path, 'sales.csv', 'text/csv', null, true);
+}
+
+/** One correct import row. */
+function slRow(string $receipt, array $overrides = []): array
+{
+    return [
+        'receipt_number' => $receipt,
+        'item' => 'Lunch',
+        'category' => 'restaurant',
+        'amount' => '12.50',
+        'time' => '2026-09-10 13:00',
+        'currency' => '',
+        'room_number' => '',
+        'booking_code' => '',
+        ...$overrides,
+    ];
 }

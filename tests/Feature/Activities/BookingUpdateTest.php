@@ -4,7 +4,7 @@ use App\Enums\BookingStatus;
 use App\Enums\Permission;
 use App\Models\Booking;
 use App\Models\EventLog;
-use App\Models\Transaction;
+use App\Models\Sale;
 use App\Models\User;
 use App\Services\ActivityAvailabilityService;
 use App\Services\BookingService;
@@ -167,7 +167,7 @@ it('audits what changed and who changed it', function () {
     expect($event->actor_id)->toBe(adminOfHotel($hotel)->id)
         ->and($event->changes)->toHaveKey('pax')
         ->and($event->changes)->toHaveKey('notes')
-        ->and(Transaction::withoutGlobalScope('hotel')->count())->toBe(0);
+        ->and(Sale::withoutGlobalScope('hotel')->count())->toBe(0);
 });
 
 it('lets an employee edit with bookings.update and forbids one without', function () {

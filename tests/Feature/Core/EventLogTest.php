@@ -12,10 +12,8 @@ use App\Models\Reservation;
 use App\Models\Stay;
 use App\Models\User;
 use App\Services\StayService;
-use App\Services\TransactionService;
 use App\Support\Audit\EventLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
@@ -179,51 +177,6 @@ it('names stay lifecycle events by status', function () {
 
     $service->checkOut($stay, now());
     expect(lastEvent('stay.checked_out'))->not->toBeNull();
-});
-
-it('emits transaction.reversed on the original transaction', function () {
-    [, $hotel] = elAdminWithHotel();
-    $txn = app(TransactionService::class)->record([
-        'hotel_id' => $hotel->id,
-        'item_name' => 'Spa',
-        'unit_price' => 80,
-        'line_total' => 80,
-        'currency' => 'USD',
-        'transacted_at' => '2026-09-04 16:00:00',
-        'business_date' => '2026-09-04',
-        'source_system' => 'import',
-        'external_reference' => 'REF-'.uniqid(),
-    ]);
-
-    app(TransactionService::class)->reverse($txn, 'guest disputed the charge');
-
-    $event = lastEvent('transaction.reversed');
-
-    expect($event)->not->toBeNull()
-        ->and($event->subject_id)->toBe($txn->id)
-        ->and($event->reason)->toBe('guest disputed the charge');
-});
-
-it('writes one summary event for an import, not one per row', function () {
-    config(['features.transactions' => true]); // the ledger is off by default (spec 019)
-    [$admin, $hotel] = elAdminWithHotel();
-
-    $header = 'item_name,line_total,transacted_at';
-    $rows = [
-        'Dive,10,2026-09-04 10:00',
-        'Spa,20,2026-09-04 11:00',
-        'Lunch,30,2026-09-04 12:00',
-    ];
-    $path = tempnam(sys_get_temp_dir(), 'txn').'.csv';
-    file_put_contents($path, implode("\n", [$header, ...$rows]));
-    $file = new UploadedFile($path, 'txn.csv', 'text/csv', null, true);
-
-    $this->withHeaders(elApiHeaders())->actingAs($admin, 'sanctum')
-        ->postJson('/api/transaction/import', ['file' => $file])
-        ->assertOk();
-
-    expect(EventLog::withoutGlobalScope('hotel')->where('event_type', 'transaction.created')->count())->toBe(0)
-        ->and(EventLog::withoutGlobalScope('hotel')->where('event_type', 'hotel.transactions_imported')->count())->toBe(1);
 });
 
 it('returns a record history scoped to the caller hotel', function () {

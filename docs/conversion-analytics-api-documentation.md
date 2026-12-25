@@ -70,12 +70,12 @@ metric becomes misleading.
 | `acceptance_rate` | Is the offer any good? | The conversation |
 | `booking_rate` | Did acceptance become commitment? — **the agent's score** | Bookings |
 | `realisation_rate` | Did the guest actually attend? | Bookings |
-| `settlement_rate` | Did money arrive, where money was due? | The ledger |
+| `settlement_rate` | Did money arrive, where money was due? | The sales |
 
 *Changed 2026-10-30 (spec 019):* `settlement_rate`, `settled_value` and
 `settled_value_by_currency` are **absent** from the response while
-the transactions ledger is switched off (`FEATURE_TRANSACTIONS`, off by default; see
-[transaction-api-documentation.md](transaction-api-documentation.md#feature-flag--off-by-default)).
+sales are switched off (`FEATURE_SALES`, off by default; see
+[sales-api-documentation.md](sales-api-documentation.md#switched-off-by-default)).
 The other figures are unaffected.
 
 ### `fulfilment_gap` — the diagnostic
@@ -134,7 +134,7 @@ cap it at 100%. `attribution.inferred` shows how many bookings were inferred.
 ## Money: two fields, never merged
 
 - **`expected_value`** — what was *committed*, from the bookings.
-- **`settled_value`** — what actually *arrived*, from the ledger.
+- **`settled_value`** — what actually *arrived*, from sales that are not voided.
 
 They are different facts about different processes and are never combined into
 one figure. The response field is never named `revenue_generated`: field names

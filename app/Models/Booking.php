@@ -14,6 +14,7 @@ use App\Enums\PriceBasis;
 use App\Enums\TaskStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Support\Features;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -27,7 +28,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  *
  * This is the event a recommendation is trying to cause. Whether money
  * follows — and when, and whether at all — is a separate fact recorded in the
- * transaction ledger. Never derive one from the other; see BookingService.
+ * list of sales. Never derive one from the other; see SaleService.
  */
 class Booking extends Model
 {
@@ -178,7 +179,7 @@ class Booking extends Model
      */
     public function loadForDisplay(): static
     {
-        return $this->load(['guest', 'activity', 'guestUpdate'])->loadExists('openCancellationRequest as cancellation_requested');
+        return $this->load(['guest', 'activity', 'guestUpdate', ...self::paymentRelation()])->loadExists('openCancellationRequest as cancellation_requested');
     }
 
     public function guest(): BelongsTo
@@ -216,13 +217,48 @@ class Booking extends Model
     }
 
     /**
-     * Settlement, linked loosely and only by direct reference. A booking with
-     * no transactions is not a failed booking — on an INCLUDED charge model it
-     * is the expected case.
+     * The payment received for it, if any: one sale at most that is not
+     * voided (spec 049). The booking is Paid exactly when this exists; nothing
+     * on the booking itself says so.
      */
-    public function transactions(): HasMany
+    public function activeSale(): HasOne
     {
-        return $this->hasMany(Transaction::class);
+        return $this->hasOne(Sale::class)->active();
+    }
+
+    /**
+     * What to load for BookingResource to show whether it is paid: nothing
+     * while sales are switched off (spec 049).
+     *
+     * @return list<string>
+     */
+    public static function paymentRelation(): array
+    {
+        return Features::enabled(Features::SALES) ? ['activeSale'] : [];
+    }
+
+    public function isPaid(): bool
+    {
+        return $this->activeSale !== null;
+    }
+
+    /**
+     * Why it cannot be marked as paid, ending the sentence "it is ...", or
+     * null when it can.
+     */
+    public function paymentRefusal(): ?string
+    {
+        return match (true) {
+            $this->isPaid() => 'already paid',
+            ! $this->charge_model->settles() => 'included in the guest\'s package',
+            ! in_array($this->status, [BookingStatus::CONFIRMED, BookingStatus::REALISED, BookingStatus::NO_SHOW], true) => $this->status->value,
+            default => null,
+        };
+    }
+
+    public function canBePaid(): bool
+    {
+        return $this->paymentRefusal() === null;
     }
 
     /**

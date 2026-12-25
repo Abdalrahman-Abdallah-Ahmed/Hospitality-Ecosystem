@@ -9,7 +9,7 @@ use App\Models\Hotel;
 use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
-use App\Models\Transaction;
+use App\Models\Sale;
 use App\Services\Pitching\PitchEligibilityService;
 use App\Support\Reservations\ReservationCreator;
 use App\Support\Reservations\RoomAssignmentRules;
@@ -55,7 +55,7 @@ it('marks a reservation that never arrived as a no-show and releases its rooms',
         ->and($stay->status)->toBe(StayStatus::NO_SHOW)
         ->and(nsSecondBooking($hotel, $type)->exists)->toBeTrue()
         ->and(EventLog::where('subject_id', $reservation->id)->where('event_type', 'reservation.no_show_marked')->value('reason'))->toBe('No contact')
-        ->and(Transaction::count())->toBe(0);
+        ->and(Sale::count())->toBe(0);
 
     Notification::assertNothingSent();
     Queue::assertNotPushed(ExtractGuestMemoriesJob::class);

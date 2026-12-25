@@ -10,7 +10,7 @@ changed it, when, and from what.
 
 `GET /api/history/{type}/{id}`
 
-`{type}` is one of: `reservation`, `transaction`, `stay`, `guest`,
+`{type}` is one of: `reservation`, `sale`, `stay`, `guest`,
 `recommendation`, `task`, `ai-insights`, `activity`, `knowledge-base-article`,
 `booking`, `room`, `room-type`, `guest-memory`.
 Any other value returns `404`. (`activity` and `knowledge-base-article` were
@@ -74,10 +74,10 @@ Results are ordered newest first (`occurred_at` descending).
 Field notes:
 
 - `event_type` is `{record}.{verb}`. Verbs are `created`, `updated`, `deleted`,
-  plus named ones: `transaction.reversed`, and stay lifecycle
+  plus named ones: `sale.voided`, and stay lifecycle
   (`stay.checked_in`, `stay.checked_out`, `stay.no_show`, `stay.cancelled`,
   `stay.expected`). Bulk imports collapse to a single
-  `hotel.transactions_imported` / `hotel.reservations_imported` event with the
+  `hotel.sales_imported` / `hotel.reservations_imported` event with the
   import summary in `changes` — the individual rows are **not** logged one by
   one.
 - `actor_kind` is one of `user` (a human, `actor` is populated), `system` (a
@@ -101,7 +101,7 @@ Field notes:
 - `evidence_level` on the event itself is `L1` — a record change is a directly
   observed fact. (This is separate from the `evidence_level` on the AI
   insight/recommendation *content*.)
-- `reason` is set for events that carry one (e.g. a transaction reversal).
+- `reason` is set for events that carry one (e.g. a voided sale).
 
 ## Super Admin Actors
 
@@ -117,7 +117,7 @@ A write made through an [impersonation session](superadmin-impersonation-api-doc
 ## Example
 
 ```bash
-curl "https://your-domain.com/api/history/transaction/01a01133-2cfc-717b-bbb3-a61663b8b201?per_page=50" \
+curl "https://your-domain.com/api/history/sale/01a01133-2cfc-717b-bbb3-a61663b8b201?per_page=50" \
   -H "Accept: application/json" \
   -H "X-API-KEY: YOUR_API_KEY" \
   -H "Authorization: Bearer USER_LOGIN_TOKEN"
@@ -127,5 +127,5 @@ curl "https://your-domain.com/api/history/transaction/01a01133-2cfc-717b-bbb3-a6
 
 ## Related Docs
 
-- `docs/transaction-api-documentation.md` — the ledger whose reversals show up here.
+- `docs/sales-api-documentation.md` — the sales whose voids show up here.
 - `docs/ai-insights-api-documentation.md` / `docs/reservation-recommendations-api-documentation.md` — the `evidence_level` on AI content.

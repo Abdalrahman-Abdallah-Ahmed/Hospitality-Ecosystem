@@ -11,11 +11,14 @@ separate from the two events either side of it.
 | --- | --- | --- |
 | Acceptance | The guest said yes | The conversation (WP-5) |
 | **Booking** | **A commitment exists** | `bookings` — this entity |
-| Settlement | Money moved, whenever it moved | `transactions` (WP-3) |
+| Settlement | Money moved, whenever it moved | `sales` (spec 049) |
 
-*Changed 2026-10-30 (spec 019):* while the transactions ledger is switched off
-(`FEATURE_TRANSACTIONS`, off by default), `GET /api/booking/{id}` returns no
-`transactions` key.
+*Changed 2026-12-25 (spec 049):* while sales are switched on (`FEATURE_SALES`, off by
+default), the booking list, detail and every changed booking carry `paid`, `can_be_paid`
+(confirmed, attended or no-show, not `included`, not paid) and, for users with
+`sales.view`, `sale_id`. While off, none of the three is present. `transactions` is gone.
+A booking is marked as paid with
+[`POST /api/booking/{id}/pay`](sales-api-documentation.md#mark-a-booking-as-paid).
 
 **The booking is the conversion.** It is the moment a recommendation has done
 its job. Whether money follows, when, and whether at all, is a separate fact
@@ -63,7 +66,7 @@ Asking for the status a booking already has is a no-op: it succeeds and keeps
 the original timestamp (`confirmed_at`, `realised_at`, `cancellation_reason`).
 
 Bookings are **never deleted** — they are cancelled, with a reason. The history
-is the point, same rule as the ledger.
+is the point, same rule as a sale.
 
 ### `ChargeModel`
 
@@ -75,7 +78,7 @@ is the point, same rule as the ledger.
 | `prepaid` | Already paid before the stay |
 
 **`included` is the case this whole entity exists for.** Such a booking will
-never produce a transaction, and must never be reported as unrealised,
+never produce a sale, and must never be reported as unrealised,
 unsettled, or failed. `ChargeModel::settles()` returns `false` for it — call
 that rather than re-deriving the rule, or you will eventually publish a
 fictitious 40% failure rate.
@@ -110,14 +113,14 @@ in the reader's first language.
 ## Status is never derived from settlement
 
 In either direction. `App\Services\BookingService` is the only writer, and no
-method in it looks for money to decide a status:
+method in it looks for money to decide a status. `App\Services\Sales\SaleService` is
+the only writer of sales, and it never changes a booking:
 
-- A booking can be `realised` with **no transaction** (included).
-- A transaction can exist with **no booking** (a walk-up sale).
+- A booking can be `realised` with **no sale** (included).
+- A sale can exist with **no booking** (a walk-up sale).
 
-`linkSettlement()` attaches a payment to a booking by **direct reference only**.
-There is no booking↔transaction inference in Phase 1 — the same temptation the
-WP-3 stay-window rule exists to resist.
+A sale is tied to a booking only when staff mark the booking as paid or an import row
+names its code. It is never inferred.
 
 ## How bookings are created
 
@@ -505,8 +508,8 @@ status endpoint.
 | `realised_at` | optional; defaults to now. Without an offset it is **hotel time** (*changed 2026-12-21; it was read as UTC*). In the future, or on a day before the booking's, it is a `422`. |
 
 **This is the route the conversion report depends on.** Nothing else in the
-system can observe attendance — not the agent, not the ledger (an included
-activity produces no transaction), not the importer. Without it,
+system can observe attendance — not the agent, not the sales (an included
+activity produces none), not the importer. Without it,
 `realisation_rate` has nothing to measure.
 
 A move the [transition table](#bookingstatus) does not allow returns `422` with
@@ -585,5 +588,5 @@ the guest was reached is in the booking's `guest_update`; the task's
 ## Related Docs
 
 - `docs/conversion-analytics-api-documentation.md` — the report built on these.
-- `docs/transaction-api-documentation.md` — the ledger and the
-  `booking_reference` import column.
+- `docs/sales-api-documentation.md` — marking a booking as paid, and the `booking_code`
+  import column.

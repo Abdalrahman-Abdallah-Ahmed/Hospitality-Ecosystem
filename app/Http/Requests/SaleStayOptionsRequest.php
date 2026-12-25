@@ -4,7 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class ReverseTransactionRequest extends FormRequest
+class SaleStayOptionsRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -17,7 +17,8 @@ class ReverseTransactionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reason' => ['required', 'string', 'max:1000'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'sold_at' => ['nullable', 'date'],
         ];
     }
 }

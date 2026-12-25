@@ -17,7 +17,6 @@ use App\Models\Booking;
 use App\Models\Stay;
 use App\Services\BookingService;
 use App\Support\Export\BookingsExport;
-use App\Support\Features;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +29,7 @@ use RuntimeException;
  *
  * Its most important route is the status one. Only the person at the outlet
  * can observe whether a guest actually turned up — not the agent, not the
- * ledger (an included activity produces no payment), not the importer. Without
+ * list of sales (an included activity produces no payment), not the importer. Without
  * it, `realised_at` is never set and the conversion report's realisation rate
  * cannot be produced at all.
  *
@@ -62,7 +61,7 @@ class BookingController extends Controller
      */
     private function listQuery(BookingIndexRequest $request): Builder
     {
-        $query = Booking::with(['guest', 'activity', 'recommendation', 'guestUpdate'])
+        $query = Booking::with(['guest', 'activity', 'recommendation', 'guestUpdate', ...Booking::paymentRelation()])
             ->withExists('openCancellationRequest as cancellation_requested')
             ->when($request->filled('activity_id'), fn ($query) => $query->where('activity_id', $request->input('activity_id')))
             ->when($request->filled('reservation_id'), fn ($query) => $query->where('reservation_id', $request->input('reservation_id')))
@@ -93,12 +92,7 @@ class BookingController extends Controller
     {
         $this->authorize('view', $booking);
 
-        $relations = ['guest', 'activity', 'recommendation', 'stay', 'guestUpdate'];
-
-        // The ledger stays out of the booking while it is switched off (spec 019).
-        if (Features::enabled(Features::TRANSACTIONS)) {
-            $relations[] = 'transactions';
-        }
+        $relations = ['guest', 'activity', 'recommendation', 'stay', 'guestUpdate', ...Booking::paymentRelation()];
 
         return apiResponse('Booking fetched successfully.', 200, BookingResource::make($booking->load($relations)
             ->loadExists('openCancellationRequest as cancellation_requested')));

@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources;
 
-use App\Support\Features;
+use App\Enums\Permission;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -15,6 +15,11 @@ class BookingResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        // Loaded only while sales are on: Booking::paymentRelation(). Anyone who
+        // sees the booking sees that it is paid; the sale itself needs its own
+        // permission (spec 049).
+        $showsPayment = $this->resource->relationLoaded('activeSale');
+
         return [
             'id' => $this->id,
             'hotel_id' => $this->hotel_id,
@@ -50,6 +55,12 @@ class BookingResource extends JsonResource
             'price_basis' => $this->price_basis,
             'value_entered' => (bool) $this->value_entered,
             'currency' => $this->currency,
+            'paid' => $this->when($showsPayment, fn () => $this->resource->isPaid()),
+            'can_be_paid' => $this->when($showsPayment, fn () => $this->resource->canBePaid()),
+            'sale_id' => $this->when(
+                $showsPayment && $request->user()?->hasPermission(Permission::SALES_VIEW),
+                fn () => $this->activeSale?->id,
+            ),
             'origin' => $this->origin,
             'channel' => $this->channel,
             'created_by_user_id' => $this->created_by_user_id,
@@ -68,8 +79,6 @@ class BookingResource extends JsonResource
             'activity' => ActivityResource::make($this->whenLoaded('activity')),
             'recommendation' => RecommendationResource::make($this->whenLoaded('recommendation')),
             'created_by' => UserResource::make($this->whenLoaded('createdBy')),
-            // Never output while the ledger is off, however it got loaded (spec 019).
-            'transactions' => $this->when(Features::enabled(Features::TRANSACTIONS), fn () => TransactionResource::collection($this->whenLoaded('transactions'))),
             'outcome' => RecommendationOutcomeResource::make($this->whenLoaded('outcomeLink')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

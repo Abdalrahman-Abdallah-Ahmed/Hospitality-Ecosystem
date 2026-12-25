@@ -11,8 +11,8 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    // The ledger is off by default (spec 019); these tests exercise it.
-    config(['features.transactions' => true]);
+    // Sales are off by default (spec 049); these tests exercise it.
+    config(['features.sales' => true]);
 });
 
 /**
@@ -51,7 +51,7 @@ it('gives an employee without a staff role exactly the default permissions', fun
             ->getJson($allowed)->assertOk();
     }
 
-    foreach (['/api/room', '/api/task', '/api/reservation', '/api/transaction', '/api/stays'] as $denied) {
+    foreach (['/api/room', '/api/task', '/api/reservation', '/api/sales', '/api/stays'] as $denied) {
         $this->withHeaders(permissionApiHeaders())->actingAs($employee, 'sanctum')
             ->getJson($denied)->assertForbidden();
     }
@@ -113,7 +113,7 @@ it('lets an employee read a resource only when their role grants it', function (
     'task categories' => ['/api/task-category', Permission::TASK_CATEGORIES_VIEW],
     'tasks' => ['/api/task', Permission::TASKS_VIEW],
     'teams' => ['/api/team', Permission::TEAMS_VIEW],
-    'transactions' => ['/api/transaction', Permission::TRANSACTIONS_VIEW],
+    'sales' => ['/api/sales', Permission::SALES_VIEW],
     'housekeeping board' => ['/api/housekeeping/board', Permission::ROOMS_VIEW],
     'maintenance list' => ['/api/maintenance/tasks', Permission::TASKS_VIEW],
     'voucher templates' => ['/api/voucher-templates', Permission::VOUCHER_TEMPLATES_VIEW],

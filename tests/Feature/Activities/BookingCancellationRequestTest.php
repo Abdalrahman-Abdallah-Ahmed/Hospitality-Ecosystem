@@ -9,9 +9,9 @@ use App\Models\Booking;
 use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\Sale;
 use App\Models\StaffRole;
 use App\Models\Task;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\AiTaskCreatedNotification;
 use App\Notifications\BookingCancellationRequestedNotification;
@@ -251,7 +251,7 @@ it('will not close or delete an open request as a plain task', function () {
     $this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($admin, 'sanctum')->deleteJson("/api/task/{$task->id}")->assertStatus(422);
 
     expect($task->fresh()->isOpen())->toBeTrue()
-        ->and(Transaction::withoutGlobalScope('hotel')->count())->toBe(0);
+        ->and(Sale::withoutGlobalScope('hotel')->count())->toBe(0);
 });
 
 it('still lets staff pick up or reassign an open request', function () {

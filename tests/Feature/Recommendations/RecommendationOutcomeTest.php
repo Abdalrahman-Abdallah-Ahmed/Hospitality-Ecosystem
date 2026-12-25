@@ -45,7 +45,7 @@ it('counts a booking as the conversion even when no payment ever occurs', functi
     expect($outcome->outcome)->toBe(OutcomeType::BOOKED)
         ->and($outcome->attribution_method)->toBe(AttributionMethod::DIRECT)
         ->and($outcome->evidence_level)->toBe(EvidenceLevel::L1)
-        ->and($booking->transactions()->count())->toBe(0);
+        ->and($booking->activeSale)->toBeNull();
 });
 
 it('records acceptance and booking as separate states', function () {

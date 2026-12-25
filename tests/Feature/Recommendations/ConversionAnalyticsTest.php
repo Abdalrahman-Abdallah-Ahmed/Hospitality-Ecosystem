@@ -18,8 +18,8 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    // The ledger is off by default (spec 019); these tests exercise it.
-    config(['features.transactions' => true]);
+    // Sales are off by default (spec 049); these tests exercise it.
+    config(['features.sales' => true]);
 });
 
 function conversionReport(User $admin)
@@ -79,7 +79,7 @@ it('excludes INCLUDED bookings from the settlement rate and reports them separat
     bookedRecommendation($hotel, ['charge_model' => ChargeModel::INCLUDED->value]);
     [, $payable] = bookedRecommendation($hotel, ['charge_model' => ChargeModel::PAY_ON_SITE->value]);
 
-    app(BookingService::class)->linkSettlement($payable, wp5Transaction($hotel));
+    makeSale($hotel, ['booking_id' => $payable->id]);
 
     // One of two bookings is settleable, and it settled — 100%, not 50%.
     conversionReport($admin)->assertOk()
@@ -201,7 +201,7 @@ it('never merges expected value with settled value', function () {
     [, $booking] = bookedRecommendation($hotel, ['charge_model' => ChargeModel::PAY_ON_SITE->value]);
 
     // Committed 60, only 25 actually arrived.
-    app(BookingService::class)->linkSettlement($booking, wp5Transaction($hotel, ['line_total' => 25]));
+    makeSale($hotel, ['booking_id' => $booking->id, 'amount' => 25]);
 
     conversionReport($admin)->assertOk()
         ->assertJsonPath('body.expected_value', 60)
@@ -214,8 +214,8 @@ it('does not sum settled value across currencies', function () {
     [, $usd] = bookedRecommendation($hotel);
     [, $eur] = bookedRecommendation($hotel, ['currency' => 'EUR']);
 
-    app(BookingService::class)->linkSettlement($usd, wp5Transaction($hotel, ['currency' => 'USD', 'line_total' => 60]));
-    app(BookingService::class)->linkSettlement($eur, wp5Transaction($hotel, ['currency' => 'EUR', 'line_total' => 40]));
+    makeSale($hotel, ['booking_id' => $usd->id, 'currency' => 'USD', 'amount' => 60]);
+    makeSale($hotel, ['booking_id' => $eur->id, 'currency' => 'EUR', 'amount' => 40]);
 
     $response = conversionReport($admin)->assertOk();
 
@@ -275,4 +275,14 @@ it('blocks a non-admin from the conversion report', function () {
     $worker = User::factory()->role(UserRole::EMPLOYEE)->create(['hotel_id' => $hotel->id]);
 
     conversionReport($worker)->assertStatus(403);
+});
+
+it('does not count a voided sale as a payment', function () {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    [, $booking] = bookedRecommendation($hotel, ['charge_model' => ChargeModel::PAY_ON_SITE->value]);
+    makeSale($hotel, ['booking_id' => $booking->id, 'voided' => true]);
+
+    conversionReport($admin)->assertOk()
+        ->assertJsonPath('body.settlement_rate', 0)
+        ->assertJsonPath('body.settled_value', null);
 });

@@ -33,7 +33,7 @@ in and out with the endpoints below, which also move the room and reservation st
 Every check-in and check-out is audited (`stay.checked_in` / `stay.checked_out`), and so
 are the room and reservation status changes they cause.
 
-Nothing here writes to the transaction ledger.
+Nothing here adds a sale.
 
 All endpoints need the `X-API-KEY` header and a Bearer token. Responses use the usual
 `{ "message", "code", "body" }` shape.

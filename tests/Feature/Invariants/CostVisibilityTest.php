@@ -29,7 +29,6 @@ use App\Models\StaffRole;
 use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\Team;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\Metering\MeteringService;
@@ -127,17 +126,7 @@ function cvSeed(): array
         'error' => 'The daily AI usage limit was reached; try again tomorrow.',
     ])->save();
     $recommendation = Recommendation::create(['hotel_id' => $hotel->id, 'activity_id' => $activity->id, 'reservation_id' => $reservation->id]);
-    $transaction = Transaction::create([
-        'hotel_id' => $hotel->id,
-        'guest_id' => $guest->id,
-        'item_name' => 'Dive trip',
-        'line_total' => 120,
-        'currency' => 'USD',
-        'transacted_at' => now(),
-        'business_date' => now()->toDateString(),
-        'source_system' => 'import',
-        'external_reference' => 'ext-'.uniqid(),
-    ]);
+    $sale = makeSale($hotel, ['guest_id' => $guest->id]);
     $proactive = tap((new ProactiveMessage)->forceFill([
         'hotel_id' => $hotel->id,
         'guest_id' => $guest->id,
@@ -246,7 +235,7 @@ function cvSeed(): array
             'task' => $task->id,
             'task_category' => $taskCategory->id,
             'team' => $team->id,
-            'transaction' => $transaction->id,
+            'sale' => $sale->id,
             'user' => $employee->id,
             'voucherTemplate' => $voucherTemplate->id,
         ],

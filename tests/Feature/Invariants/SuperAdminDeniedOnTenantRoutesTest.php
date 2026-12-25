@@ -96,7 +96,7 @@ it('refuses before a record in the URL is looked up', function () {
 });
 
 it('answers 403 to a super admin on every hotel route, for records that do not exist', function () {
-    config(['features.transactions' => true]);
+    config(['features.sales' => true]);
     // Throttling isn't what this checks, and one user calls every route here.
     $this->withoutMiddleware(ThrottleRequests::class);
 

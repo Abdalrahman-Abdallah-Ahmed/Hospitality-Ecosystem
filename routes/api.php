@@ -44,7 +44,7 @@ use App\Http\Controllers\Core\PersonalSettingsController;
 use App\Http\Controllers\Core\SettingsLogoController;
 use App\Http\Controllers\Core\StaffRoleController;
 use App\Http\Controllers\Core\UserController;
-use App\Http\Controllers\Finance\TransactionController;
+use App\Http\Controllers\Finance\SaleController;
 use App\Http\Controllers\Housekeeping\HousekeepingBoardController;
 use App\Http\Controllers\Housekeeping\MaintenanceTaskController;
 use App\Http\Controllers\Housekeeping\RoomHousekeepingController;
@@ -259,12 +259,17 @@ Route::middleware('api.key')->group(function () {
         Route::get('/booking/{booking}', [BookingController::class, 'show']);
         Route::patch('/booking/{booking}', [BookingController::class, 'update']);
         Route::get('/analytics/conversion', [AnalyticsController::class, 'conversion']);
-        // The ledger is off unless config('features.transactions') is on (D11, spec 019).
-        Route::middleware('feature:transactions')->group(function () {
-            Route::post('/transaction/import', [TransactionController::class, 'import']);
-            Route::post('/transaction/{transaction}/reverse', [TransactionController::class, 'reverse']);
-            Route::get('/transaction', [TransactionController::class, 'index']);
-            Route::get('/transaction/{transaction}', [TransactionController::class, 'show']);
+        // Sales are off unless config('features.sales') is on (D11, spec 049).
+        Route::middleware('feature:sales')->group(function () {
+            Route::get('/sales/summary', [SaleController::class, 'summary']);
+            Route::get('/sales/stay-options', [SaleController::class, 'stayOptions']);
+            Route::get('/sales/import/template', [SaleController::class, 'importTemplate']);
+            Route::post('/sales/import', [SaleController::class, 'import']);
+            Route::get('/sales', [SaleController::class, 'index']);
+            Route::post('/sales', [SaleController::class, 'store']);
+            Route::get('/sales/{sale}', [SaleController::class, 'show']);
+            Route::post('/sales/{sale}/void', [SaleController::class, 'void']);
+            Route::post('/booking/{booking}/pay', [SaleController::class, 'pay']);
         });
         // Creating and deleting a hotel is a platform action: routes/superadmin.php.
         // The list keeps every hotel, because it is how a client chooses one.

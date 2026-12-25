@@ -153,7 +153,7 @@ class GetReportTool implements ReadsData, Tool
             $request->string('to')->toString() ?: null,
         );
 
-        return $report->for($from, $to, includeLedger: false);
+        return $report->for($from, $to, includeSales: false);
     }
 
     /**

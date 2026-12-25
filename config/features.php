@@ -13,8 +13,8 @@ return [
     |
     */
 
-    // The transactions ledger (SPEC-005, D11). Off until finance is built:
-    // the /transaction endpoints answer 404 and no ledger figure is shown.
-    'transactions' => (bool) env('FEATURE_TRANSACTIONS', false),
+    // Sales (spec 049, D11). Off until the owner decides to offer it: the
+    // /sales endpoints answer 404 and no payment is shown anywhere.
+    'sales' => (bool) env('FEATURE_SALES', false),
 
 ];

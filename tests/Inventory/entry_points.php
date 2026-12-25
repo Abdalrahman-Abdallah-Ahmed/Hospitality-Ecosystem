@@ -87,7 +87,7 @@ return [
         'POST api/recommendations/decide' => ['covered_by' => 'keeps one hotel out of another hotel recommendation approvals (SPEC-071 FR-039)'],
         'POST api/reservation/import' => ['covered_by' => 'keeps one hotel out of another hotel reservation imports and their data (SPEC-100/101)'],
         'POST api/reservation/import-previews' => ['covered_by' => 'keeps one hotel out of another hotel import previews (016)'],
-        'POST api/transaction/import' => ['covered_by' => 'rejects a non-admin user from importing transactions'],
+        'POST api/sales/import' => ['covered_by' => 'never matches another hotel\'s room or guest in an import'],
         'POST api/whatsapp' => ['covered_by' => 'does not find a matching guest from a different hotel'],
         'POST api/connect' => ['covered_by' => 'creates an expiring whatsapp pairing code for an authenticated user'],
         'DELETE api/whatsapp-device' => ['covered_by' => 'only ever unpairs the caller\'s own device'],
@@ -224,6 +224,10 @@ return [
             'GET api/stays/arrivals' => 'One day\'s front-desk list: bounded by the hotel\'s rooms; overdue arrivals are cleared by no-show',
             'GET api/stays/departures' => 'One day\'s front-desk list: bounded by the hotel\'s rooms',
             'GET api/stays/in-house' => 'Stays in house now: bounded by the hotel\'s rooms',
+            // Sales (spec 049).
+            'GET api/sales/summary' => 'Totals per currency and category: a fixed shape',
+            'GET api/sales/stay-options' => 'Guests in the house at one moment, at most 20',
+            'GET api/sales/import/template' => 'A file download with no hotel data',
             // List exports (spec 021): a file, not a page; bounded by exports.max_rows.
             'GET api/reservation/export' => 'A file download, refused above exports.max_rows (spec 021)',
             'GET api/activity/export' => 'A file download, refused above exports.max_rows (spec 021)',

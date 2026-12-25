@@ -1,0 +1,172 @@
+# Sales API Documentation
+
+What guests bought and how much the hotel received (spec 049). A **sale** is one amount of
+money the hotel received. The platform records it; it never collects money itself.
+
+- Staff add a sale by hand, mark a booking as paid, or import a file from the hotel's POS.
+- A sale is **never edited or deleted**. A mistake is **voided** with a reason: it stays in the
+  list and counts nowhere.
+- A booking is **paid** when it has a sale that is not voided. It has one at most. Payment never
+  changes the booking's status, and the status never adds or voids a sale.
+
+These endpoints replaced `/api/transaction` on 2026-12-25; see
+[latest-changes-2026-12-25.md](latest-changes-2026-12-25.md).
+
+> **Super admins:** a super admin's own token gets `403` on every endpoint here. They reach a hotel
+> only through an [impersonation session](superadmin-impersonation-api-documentation.md).
+
+## Switched off by default
+
+Sales are off unless the platform setting `FEATURE_SALES=true` is configured. It is the same for
+every hotel, and no endpoint or role can turn it on. While off, every endpoint here answers, for
+every role and before any permission check:
+
+```json
+HTTP 404
+{ "message": "The sales feature is not enabled.", "code": 404, "body": null }
+```
+
+`sales_enabled` on the [hotel](hotel-api-documentation.md) tells the frontend whether to show Sales.
+
+## Endpoints
+
+| Method and path | Permission |
+| --- | --- |
+| `GET /api/sales` | `sales.view` |
+| `GET /api/sales/summary` | `sales.view` |
+| `GET /api/sales/{id}` | `sales.view` |
+| `POST /api/sales` | `sales.add` |
+| `GET /api/sales/stay-options` | `sales.add` |
+| `POST /api/booking/{id}/pay` | `sales.add` and `bookings.view` |
+| `GET /api/sales/import/template` | `sales.add` |
+| `POST /api/sales/import` | `sales.add` |
+| `POST /api/sales/{id}/void` | `sales.void` |
+
+Always the hotel the request works in. Another hotel's sale or booking is `404`. A
+[read-only account](subscriptions-api-documentation.md) can view but gets `402` on every write.
+Employees without a staff role have none of these permissions.
+
+## The sale
+
+```json
+{
+  "id": "0199…", "item": "Massage", "category": "spa",
+  "amount": "40.00", "currency": "USD", "sold_at": "2026-12-25T12:30:00.000000Z",
+  "guest": { "id": "0199…", "name": "Sara Ali" },
+  "room": { "id": "0199…", "room_number": "204" },
+  "booking": { "id": "0199…", "reference": "DCB-4K2P" },
+  "stay_id": "0199…", "receipt_number": null, "source": "manual",
+  "created_by": { "id": "0199…", "name": "Omar" }, "created_at": "2026-12-25T12:31:04.000000Z",
+  "voided": false, "voided_at": null, "voided_by": null, "void_reason": null
+}
+```
+
+- `category`: `activities`, `spa`, `restaurant`, `bar`, `room_service`, `shop`, `transport`,
+  `laundry`, `other`.
+- `source`: `manual`, `booking`, `import`.
+- `guest`, `room`, `booking`, `created_by` and `voided_by` can be null, and so can `guest.name`.
+- `room` is the room the guest had **at the time of sale**, even if they moved later.
+
+## List and totals
+
+`GET /api/sales` is paginated. `GET /api/sales/summary` takes the same filters, so its totals always
+match the listed sales that are not voided.
+
+| Query | Meaning |
+| --- | --- |
+| `from`, `to` | `YYYY-MM-DD`, hotel days, both included. Default: this month |
+| `category` | one category |
+| `guest_id` or `no_guest=1` | one guest, or sales with no guest; not both |
+| `search` | item, receipt number or guest name |
+| `voided` | list only: `0` or `1`; both when left out |
+| `sort` | list only: `sold_at`, `amount`, `-` first for descending. Default `-sold_at` |
+| `page`, `per_page` | list only; at most 100 |
+
+```json
+{
+  "from": "2026-12-01", "to": "2026-12-31",
+  "currencies": [
+    { "currency": "USD", "total": "7500.00", "count": 91,
+      "categories": [
+        { "category": "activities", "total": "5100.00", "count": 60 },
+        { "category": "spa", "total": "2400.00", "count": 31 }
+      ] }
+  ]
+}
+```
+
+Currencies are never added together. `currencies` is empty when nothing was sold.
+
+## Add a sale
+
+`POST /api/sales` → `201` with the sale.
+
+| Field | Rule |
+| --- | --- |
+| `item` | required, max 255 |
+| `category` | required |
+| `amount` | required, above 0, at most two decimals |
+| `currency` | three letters; the hotel's by default |
+| `sold_at` | default now; hotel time when it has no offset; not in the future |
+| `stay_id` | the guest; must have been staying at `sold_at` |
+
+`GET /api/sales/stay-options?search=&sold_at=` lists the guests to choose from: those in the house at
+`sold_at` (default now), by name or room number, at most 20:
+`[{ "stay_id": "…", "guest_name": "Sara Ali", "room_number": "204" }]`.
+
+## Mark a booking as paid
+
+`POST /api/booking/{id}/pay` with an optional `amount` (the booking's `expected_value` by default,
+required when it has none) and `sold_at` → `201` with the sale, in category `activities` and the
+booking's currency.
+
+- `422`: the booking is pending, cancelled or `included`.
+- `409`: it is already paid.
+
+A paid booking that is cancelled later stays paid, because the money was received. If it was given
+back, void the sale.
+
+## Void a sale
+
+`POST /api/sales/{id}/void` with `reason` (required, max 500) → `200` with the sale; `409` when it is
+already voided. There is no undo: add the correct sale instead. A voided booking payment lets the
+booking be paid again.
+
+## Import
+
+Download `GET /api/sales/import/template` (`.xlsx`), fill it in, and send it as `file` to
+`POST /api/sales/import` (`.xlsx`, `.xls` or `.csv`, 5 MB, 5,000 rows).
+
+| Column | Required | Format |
+| --- | --- | --- |
+| `receipt_number` | yes | max 100; a number already imported is skipped |
+| `item` | yes | max 255 |
+| `category` | yes | from the list above |
+| `amount` | yes | `1200.50` or `1,200.50` |
+| `time` | yes | `2026-12-25 14:30` in hotel time, or a date cell with a time |
+| `currency` | no | the booking's, then the hotel's |
+| `room_number` | no | must exist; the guest who was there then gets the sale |
+| `booking_code` | no | pays that booking; decides the guest |
+
+All rows are saved, or none:
+
+```json
+HTTP 200
+{ "body": { "added": 200, "matched_to_guests": 185, "already_imported": 0 } }
+
+HTTP 422
+{ "body": { "errors": [ { "row": 14, "column": "amount", "message": "The amount must be above zero and written like 1200.50 or 1,200.50." } ] } }
+```
+
+- `row` is the row number in the spreadsheet; null when the problem is the file itself.
+- A file that is not a spreadsheet at all gets the usual `422` with `errors.file`.
+- `409`: something in the file was added or paid by someone else at that moment. Nothing was saved;
+  upload it again.
+- A room that was empty, or that fits more than one stay, gives a sale with no guest.
+- **A booking marked as paid at the desk that is also in the file is counted twice unless its row has
+  the booking code**, which makes the row an error. Leave such sales out of the file.
+
+## Audit and usage
+
+Adding and voiding are in the sale's history (`GET /api/history/sale/{id}`). An import writes one
+`hotel.sales_imported` event with its counts, and one usage event with the number of sales added.
