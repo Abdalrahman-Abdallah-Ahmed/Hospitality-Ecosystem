@@ -4,7 +4,6 @@ use App\Ai\Agents\AdminAdvisorAgent;
 use App\Ai\Agents\InsightsAgent;
 use App\Jobs\CreateAiInsightsJob;
 use App\Jobs\GenerateActivityRecommendationsJob;
-use App\Models\AiActivity;
 use App\Models\CreditEntry;
 use App\Models\HotelGroup;
 use App\Services\Billing\Subscriptions;
@@ -47,7 +46,7 @@ it('refuses the advisor on Free with 402 not_in_plan, no prompt and no debit', f
         ->assertJsonPath('message', __('billing.not_in_plan'));
 
     AdminAdvisorAgent::assertNeverPrompted();
-    expect(AiActivity::withoutGlobalScope('hotel')->latest('id')->first()?->reason)->toBe('not_in_plan')
+    expect(aiEntries()->latest('id')->first()?->reason)->toBe('not_in_plan')
         ->and(CreditEntry::query()->where('kind', 'debit')->count())->toBe(0);
 });
 
@@ -77,7 +76,7 @@ it('ends a queued insights run on Free without prompting', function () {
     Bus::dispatchSync(new CreateAiInsightsJob(['user' => $owner]));
 
     InsightsAgent::assertNeverPrompted();
-    expect(AiActivity::withoutGlobalScope('hotel')->latest('id')->first()?->reason)->toBe('not_in_plan');
+    expect(aiEntries()->latest('id')->first()?->reason)->toBe('not_in_plan');
 });
 
 it('leaves trial and paid accounts alone, and lets the advisor answer after upgrading', function () {

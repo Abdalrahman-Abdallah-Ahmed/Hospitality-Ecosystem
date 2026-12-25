@@ -1,7 +1,8 @@
 # Record History (Audit Trail) API Documentation
 
 Every create, update, and delete of an audited record is written to an
-append-only `event_log`. This endpoint reads the history of one record — who
+append-only `event_log`. The whole hotel's log is read by admins at [`/api/event-log`](event-log-api-documentation.md)
+*(since 2026-12-25)*. This endpoint reads the history of one record — who
 changed it, when, and from what.
 
 > **Super admins (spec 028, 2026-11-10):** a super admin's own token gets `403` `Super admins use /api/superadmin.` on every endpoint in this document, before any record is looked up. A super admin reaches a hotel only through an [impersonation session](superadmin-impersonation-api-documentation.md), which acts as the hotel user with that user's permissions.
@@ -93,7 +94,7 @@ Field notes:
   request; `{ "queue": true }` when it came from a queued job. An AI write adds
   `context.ai = { agent, tool, tool_call_id, conversation_id, run_id }`
   (`run_id` *since 2026-10-10*): the same run id as the
-  [AI activity](ai-activity-api-documentation.md) entries of that turn.
+  entries of that turn in the [activity log](event-log-api-documentation.md).
 - Access events (*since 2026-10-10*): `guest.conversation_viewed` (with
   `context.conversation_id`) and `guest.memories_viewed` record who read a
   guest's conversation or memories. `hotel.guest_memories_toggled` records the

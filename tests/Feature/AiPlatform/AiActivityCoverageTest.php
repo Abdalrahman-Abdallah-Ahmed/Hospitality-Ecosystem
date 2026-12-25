@@ -8,7 +8,6 @@ use App\Ai\Tools\AuditedTool;
 use App\Ai\Tools\Contracts\ReadsData;
 use App\Ai\Tools\Contracts\WritesData;
 use App\Ai\Tools\PitchActivityTool;
-use App\Models\AiActivity;
 use App\Services\BookingCancellationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -108,20 +107,24 @@ it('writes one complete data_change row for every Concierge and Recommendation w
 
     $result = (string) $tool->handle(new Request($args($agents), 'call-1'));
 
-    $row = AiActivity::withoutGlobalScope('hotel')->where('category', 'data_change')->sole();
+    $rows = aiEntries()->where('ai_category', 'data_change')->get();
 
-    expect($row->result->value)->toBe('succeeded', "{$name}: {$result}")
-        ->and($row->tool)->toBe($name)
-        ->and($row->agent->value)->toBeIn(['concierge', 'recommendation'])
-        ->and($row->action)->not->toBeEmpty()
-        ->and($row->target_type)->not->toBeNull()
-        ->and($row->target_id)->not->toBeNull()
-        ->and($row->hotel_id)->toBe($agents['hotel']->id)
-        ->and($row->changes_count)->toBeGreaterThan(0)
-        ->and($row->occurred_at)->not->toBeNull();
+    expect($rows)->not->toBeEmpty("{$name}: {$result}")
+        ->and(cmaRepeatedChanges($rows))->toBe([], "{$name} listed one change twice");
 
-    if ($row->agent->value === 'concierge') {
-        expect($row->acted_for_id)->toBe($agents['guest']->id);
+    foreach ($rows as $row) {
+        expect($row->result->value)->toBe('succeeded', "{$name}: {$result}")
+            ->and($row->ai_tool)->toBe($name)
+            ->and($row->ai_agent->value)->toBeIn(['concierge', 'recommendation'])
+            ->and($row->event_type)->not->toBeEmpty()
+            ->and($row->subject_type)->not->toBeNull()
+            ->and($row->subject_id)->not->toBeNull()
+            ->and($row->hotel_id)->toBe($agents['hotel']->id)
+            ->and($row->occurred_at)->not->toBeNull();
+
+        if ($row->ai_agent->value === 'concierge') {
+            expect($row->actor_id)->toBe($agents['guest']->id);
+        }
     }
 })->with([
     'CreateBookingTool' => ['CreateBookingTool', fn (array $a) => [
@@ -210,19 +213,27 @@ it('writes one complete data_change row for every Admin AI write tool', function
     foreach ($names as $i => $name) {
         $s = aatSeed('Tool'.$i);
         $args = coverageArgs($name, $s);
-        $before = AiActivity::withoutGlobalScope('hotel')->count();
+        $before = aiEntries()->pluck('id');
 
         $result = aatCall(aatTool($s['admin'], $name, 'conv-cover'), $args, 'call-'.$name);
 
-        $rows = AiActivity::withoutGlobalScope('hotel')->where('tool', $name)->where('hotel_id', $s['hotel']->id)->get();
+        $rows = aiEntries()->whereNotIn('id', $before)->get();
 
-        expect(AiActivity::withoutGlobalScope('hotel')->count() - $before)->toBe(1, "{$name} wrote no row, or more than one")
-            ->and($rows)->toHaveCount(1)
-            ->and($rows[0]->category->value)->toBe('data_change')
-            ->and($rows[0]->result->value)->toBe('succeeded', $name.': '.json_encode($result))
-            ->and($rows[0]->agent->value)->toBe('admin_advisor')
-            ->and($rows[0]->conversation_id)->toBe('conv-cover')
-            ->and($rows[0]->acted_for_id)->toBe($s['admin']->id)
-            ->and($rows[0]->target_id)->not->toBeNull();
+        expect($rows)->not->toBeEmpty("{$name} wrote no entry")
+            ->and(cmaRepeatedChanges($rows))->toBe([], "{$name} listed one change twice");
+
+        foreach ($rows as $row) {
+            expect($row->ai_tool)->toBe($name)
+                ->and($row->hotel_id)->toBe($s['hotel']->id)
+                ->and($row->ai_category->value)->toBeIn(['data_change', 'guest_outreach'])
+                ->and($row->result->value)->toBe('succeeded', $name.': '.json_encode($result))
+                ->and($row->conversation_id)->toBe('conv-cover')
+                ->and($row->subject_id)->not->toBeNull();
+
+            if ($row->ai_category->value === 'data_change') {
+                expect($row->ai_agent->value)->toBe('admin_advisor')
+                    ->and($row->actor_id)->toBe($s['admin']->id);
+            }
+        }
     }
 });

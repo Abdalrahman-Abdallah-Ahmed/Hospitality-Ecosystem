@@ -8,6 +8,7 @@ use App\Enums\EvidenceLevel;
 use App\Enums\OutcomeType;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Observers\RecommendationOutcomeObserver;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -101,5 +102,23 @@ class RecommendationOutcome extends Model
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by_user_id');
+    }
+
+    /**
+     * A guest's answer to a pitch is listed as the outreach entry instead.
+     */
+    public function skipsEventLog(string $verb): bool
+    {
+        return $verb !== 'deleted' && RecommendationOutcomeObserver::outreachFor($this, $verb === 'created') !== null;
+    }
+
+    /**
+     * Why a guest declined, often in the Concierge's words (spec 050, FR-019).
+     *
+     * @return list<string>
+     */
+    public function eventHiddenFields(): array
+    {
+        return ['decline_reason'];
     }
 }

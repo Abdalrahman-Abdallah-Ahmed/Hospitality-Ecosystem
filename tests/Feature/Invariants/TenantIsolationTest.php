@@ -8,8 +8,8 @@ use App\Ai\Tools\GetStaysTool;
 use App\Ai\Tools\RequestRoomChangeTool;
 use App\Enums\UserRole;
 use App\Jobs\CreateAiInsightsJob;
-use App\Models\AiActivity;
 use App\Models\Booking;
+use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
@@ -456,9 +456,9 @@ it('keeps one hotel out of another hotel guest conversations (SPEC-082 FR-005)',
 it('keeps one hotel out of another hotel AI activity (SPEC-083)', function () {
     $hotelA = cmaHotel();
     $hotelB = cmaHotel();
-    AiActivity::create(['hotel_id' => $hotelB->id, 'category' => 'ai_run', 'agent' => 'concierge', 'action' => 'run.completed', 'result' => 'succeeded', 'occurred_at' => now()]);
+    aiRunRow($hotelB->id);
 
-    expect(cmaRequest($this, cmaAdmin($hotelA), 'GET', '/api/ai-activity')->assertOk()->json('body.data'))->toBe([]);
+    expect(cmaRequest($this, cmaAdmin($hotelA), 'GET', '/api/event-log?actor_kind=ai_agent')->assertOk()->json('body.data'))->toBe([]);
 });
 
 it('keeps one hotel out of another hotel guest memories (SPEC-084)', function () {
@@ -692,4 +692,19 @@ it('never matches or changes another hotel guest holding the same phone number (
 
     $ids = collect($this->withHeaders(wp5Headers())->actingAs($adminA, 'sanctum')->getJson('/api/guest?search=01121212122')->assertOk()->json('body.data'))->pluck('id');
     expect($ids)->toContain($created->json('body.id'))->not->toContain($theirs->id);
+});
+
+it('keeps one hotel out of another hotel event log, and platform rows out of both (spec 050)', function () {
+    $hotelA = cmaHotel();
+    $hotelB = cmaHotel();
+    $row = ['event_type' => 'guest.created', 'actor_kind' => 'system', 'occurred_at' => now()];
+    $other = EventLog::create([...$row, 'hotel_id' => $hotelB->id]);
+    $platform = TenantContext::runForHotel(null, fn () => EventLog::create($row));
+    $owner = cmaAdmin($hotelA);
+    $owner->update(['hotel_group_id' => $hotelA->hotel_group_id, 'group_role' => 'owner']);
+    $hotelB->update(['hotel_group_id' => $hotelA->hotel_group_id]);
+
+    $ids = array_column(cmaRequest($this, $owner, 'GET', '/api/event-log?per_page=100')->assertOk()->json('body.data'), 'id');
+
+    expect($ids)->not->toContain($other->id)->not->toContain($platform->id);
 });

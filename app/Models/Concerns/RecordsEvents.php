@@ -18,20 +18,29 @@ trait RecordsEvents
     public static function bootRecordsEvents(): void
     {
         static::created(function ($model): void {
+            if ($model->skipsEventLog('created')) {
+                return;
+            }
+
             EventLogger::record($model, 'created', $model->loggedChangeSet(withFrom: false));
         });
 
         static::updated(function ($model): void {
             $changes = $model->loggedChangeSet(withFrom: true);
+            $named = array_values(array_intersect(array_keys($model->getChanges()), $model->eventNameOnlyAttributes()));
 
-            if ($changes === []) {
+            if (($changes === [] && $named === []) || $model->skipsEventLog('updated')) {
                 return;
             }
 
-            EventLogger::record($model, $model->eventVerbFor('updated'), $changes);
+            EventLogger::record($model, $model->eventVerbFor('updated'), $changes, context: $named ? ['changed_fields' => $named] : []);
         });
 
         static::deleted(function ($model): void {
+            if ($model->skipsEventLog('deleted')) {
+                return;
+            }
+
             EventLogger::record($model, 'deleted');
         });
     }
@@ -43,6 +52,47 @@ trait RecordsEvents
      * @return array<int, string>
      */
     abstract public function eventLoggedAttributes(): array;
+
+    /**
+     * Columns whose change is recorded by name only, never the value: secrets
+     * and long text (spec 050).
+     *
+     * @return list<string>
+     */
+    public function eventNameOnlyAttributes(): array
+    {
+        return [];
+    }
+
+    /**
+     * The readable name the log keeps with an entry, so it survives the
+     * record (spec 050). Built from the record's own loaded columns, never a
+     * query, and never from text the AI or a guest wrote.
+     */
+    public function eventLogName(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Logged columns whose values the unified log must not show for this
+     * record: text written by the AI or a guest (spec 050, FR-019).
+     *
+     * @return list<string>
+     */
+    public function eventHiddenFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * Whether another entry already stands for this change, so recording it
+     * here would list it twice.
+     */
+    public function skipsEventLog(string $verb): bool
+    {
+        return false;
+    }
 
     /**
      * The event verb for an update. Override to map a status transition to a

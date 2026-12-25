@@ -16,7 +16,10 @@ class EventLogResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $trimmed = $this->hidesActorDetails();
+        // Hotel staff see who at the platform acted, but not their contact
+        // details or IP. Stored rows don't change. Only hotel users read this
+        // resource (spec 028).
+        $trimmed = $this->actorIsPlatformOrGone();
 
         return [
             'id' => $this->id,
@@ -28,7 +31,8 @@ class EventLogResource extends JsonResource
             'actor_id' => $this->actor_id,
             'actor_kind' => $this->actor_kind,
             'changes' => $this->changes,
-            'context' => $trimmed && $this->context !== null ? Arr::except($this->context, 'ip') : $this->context,
+            // `hidden_fields` is for the unified log (spec 050), not part of this shape.
+            'context' => $this->context === null ? null : (Arr::except($this->context, $trimmed ? ['ip', 'hidden_fields'] : ['hidden_fields']) ?: null),
             'evidence_level' => $this->evidence_level,
             'reason' => $this->reason,
             'occurred_at' => $this->occurred_at,
@@ -44,21 +48,5 @@ class EventLogResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
-    }
-
-    /**
-     * A hotel's staff see who at the platform acted, but not their contact
-     * details or IP (spec 027 FR-019c). An actor who no longer exists counts: a
-     * deleted super admin can't be told apart from a deleted hotel user. Stored
-     * rows don't change. Only hotel users read this resource: a super admin's
-     * own token never reaches the history route (spec 028).
-     */
-    private function hidesActorDetails(): bool
-    {
-        if ($this->actor_type !== (new User)->getMorphClass()) {
-            return false;
-        }
-
-        return $this->actor === null || $this->actor->isSuperAdmin();
     }
 }

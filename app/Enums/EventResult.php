@@ -3,9 +3,9 @@
 namespace App\Enums;
 
 /**
- * How an AI action ended.
+ * How a recorded action ended (the AI's, and since spec 050 a sign-in).
  */
-enum AiActivityResult: string
+enum EventResult: string
 {
     case SUCCEEDED = 'succeeded';
     case REFUSED = 'refused'; // permission, validation or a business rule; nothing changed

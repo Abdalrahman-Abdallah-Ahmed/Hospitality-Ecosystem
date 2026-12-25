@@ -3,8 +3,11 @@
 namespace App\Support\Audit;
 
 use App\Enums\ActorKind;
+use App\Enums\AiActivityCategory;
+use App\Enums\AiAgentName;
+use App\Enums\AiTriggerKind;
+use App\Enums\EventResult;
 use App\Enums\EvidenceLevel;
-use App\Models\AiActivity;
 use App\Models\AiUsageLog;
 use App\Models\EventLog;
 use App\Models\Hotel;
@@ -21,6 +24,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
+use Laravel\Sanctum\PersonalAccessToken;
 use Throwable;
 
 /**
@@ -65,7 +69,6 @@ class EventLogger
      */
     private const NOT_HOTEL_DATA = [
         EventLog::class,
-        AiActivity::class,
         AiUsageLog::class,
         MeterEvent::class,
         UsageCounter::class,
@@ -85,7 +88,7 @@ class EventLogger
      * conversation was opened). Never put message text or other content in
      * it (FR-024).
      *
-     * @param  array<string, scalar|null>  $context
+     * @param  array<string, scalar|list<string>|null>  $context
      */
     public static function record(
         Model $subject,
@@ -127,26 +130,87 @@ class EventLogger
     }
 
     /**
-     * A write an impersonation session made to a record that is not audited,
-     * by field name only, never values (spec 027 FR-019b). Not counted toward a
-     * capture: the model event already was, so what a capture lists doesn't
-     * depend on the token.
-     *
-     * @param  list<string>  $fields
+     * A sign-in event of a staff member (spec 050, FR-015a), in their home
+     * hotel. A failed attempt has no actor: nobody proved who they are. Never
+     * pass the password or code tried.
      */
-    public static function recordSessionWrite(Model $subject, string $verb, array $fields): void
+    public static function recordSignIn(User $user, string $verb, ?User $actor = null, EventResult $result = EventResult::SUCCEEDED, ?string $reason = null): void
     {
-        self::write($subject, Str::snake(class_basename($subject)).'.'.$verb, self::resolveHotelId($subject), [
-            'context' => ['changed_fields' => $fields],
-            'notice' => false,
+        self::write($user, 'user.'.$verb, $user->hotel_id, [
+            'actor' => $actor,
+            'result' => $result,
+            'reason' => $reason,
         ]);
+    }
+
+    /**
+     * An entry about the AI itself (spec 050): a run, an action it was refused
+     * or that failed, a write no audit row covers, or guest outreach. The
+     * actor is the person it acted for, passed in, since a signed-in staff
+     * member can trigger outreach to a guest. Written even while recording is
+     * paused. Never pass message text, prompts, model output or cost.
+     *
+     * @param  array{event_type: string, ai_category: AiActivityCategory, ai_agent: AiAgentName, ai_tool?: ?string, result: EventResult, reason?: ?string, ai_run_id?: ?string, conversation_id?: ?string, ai_trigger_kind?: ?AiTriggerKind, ai_usage?: ?array<string, mixed>, hotel_id?: ?string, changes?: ?array<string, mixed>}  $entry
+     */
+    public static function recordAi(array $entry, ?Model $target = null, ?Model $actedFor = null, ?string $id = null): EventLog
+    {
+        $session = CurrentImpersonation::token();
+        // In a session, a write made for its user names the super admin, as
+        // every audit row does (spec 027).
+        $impersonated = $session && $actedFor instanceof User && $actedFor->is(Auth::user());
+        $hidden = self::hiddenFieldsOf($target);
+        $ai = array_filter([
+            'agent' => $entry['ai_agent']->value,
+            'tool' => $entry['ai_tool'] ?? null,
+            'conversation_id' => $entry['conversation_id'] ?? null,
+            'run_id' => $entry['ai_run_id'] ?? null,
+        ], fn ($value) => $value !== null);
+
+        // The request's address is the signed-in person's. Kept only when the
+        // entry names them; in a session it is the super admin's, and an entry
+        // naming a guest must not carry it (spec 027 FR-019c).
+        $context = self::context() ?? [];
+
+        if (! $actedFor || ! $actedFor->is(Auth::user()) || ($session && ! $impersonated)) {
+            unset($context['ip']);
+        }
+
+        $event = (new EventLog)->forceFill([
+            ...$entry,
+            ...($id ? ['id' => $id] : []),
+            'changes' => ($entry['changes'] ?? null) ?: null,
+            'subject_type' => $target?->getMorphClass(),
+            'subject_id' => $target?->getKey(),
+            'subject_name' => self::nameOf($target),
+            'actor_type' => $actedFor?->getMorphClass(),
+            'actor_id' => $impersonated ? $session->getAttribute('impersonator_id') : $actedFor?->getKey(),
+            'actor_name' => $impersonated ? self::impersonatorName($session) : self::nameOf($actedFor),
+            'actor_kind' => ActorKind::AI_AGENT->value,
+            'context' => array_merge(
+                $context,
+                ['ai' => $ai],
+                $session ? ['impersonated_user_id' => Auth::id()] : [],
+                $hidden ? ['hidden_fields' => $hidden] : [],
+            ),
+            'evidence_level' => EvidenceLevel::L1->value,
+            'occurred_at' => now(),
+        ]);
+        $event->save();
+
+        // Outreach stands in for the record's own entry, so a write that left
+        // only this one is not listed a second time.
+        if ($target && $entry['ai_category'] === AiActivityCategory::GUEST_OUTREACH) {
+            self::notice($target, $entry['event_type'], audited: true);
+        }
+
+        return $event;
     }
 
     /**
      * The one place an audit row is built. Silently does nothing while
      * recording is paused.
      *
-     * @param  array{changes?: array|null, context?: array<string, scalar|list<string>|null>, evidence_level?: EvidenceLevel|null, reason?: string|null, notice?: bool}  $details
+     * @param  array{changes?: array|null, context?: array<string, scalar|list<string>|null>, evidence_level?: EvidenceLevel|null, reason?: string|null, notice?: bool, actor?: ?User, result?: EventResult}  $details
      */
     private static function write(Model $subject, string $eventType, ?string $hotelId, array $details): void
     {
@@ -158,8 +222,12 @@ class EventLogger
             return;
         }
 
-        $actor = Auth::user() ?? self::$onBehalfOf;
-        $session = CurrentImpersonation::token();
+        // A sign-in event names its own actor, or none.
+        $named = array_key_exists('actor', $details);
+        $actor = $named ? $details['actor'] : (Auth::user() ?? self::$onBehalfOf);
+        $session = $named ? null : CurrentImpersonation::token();
+        $actorKind = $named ? ActorKind::USER : self::resolveActorKind($actor);
+        $hidden = self::hiddenFieldsOf($subject);
 
         EventLog::create([
             'hotel_id' => $hotelId,
@@ -170,13 +238,58 @@ class EventLogger
             // The id from the token, so the row names the super admin even if they
             // were deleted while this request was running.
             'actor_id' => $session?->getAttribute('impersonator_id') ?? $actor?->getKey(),
-            'actor_kind' => self::resolveActorKind($actor)->value,
+            'actor_kind' => $actorKind->value,
+            'result' => ($details['result'] ?? EventResult::SUCCEEDED)->value,
+            'actor_name' => $session ? self::impersonatorName($session) : self::nameOf($actor),
+            'subject_name' => self::nameOf($subject),
+            'ai_run_id' => AiRun::id(),
+            ...($actorKind === ActorKind::AI_AGENT ? self::aiColumns() : []),
             'changes' => ($details['changes'] ?? null) ?: null,
-            'context' => array_merge(self::context() ?? [], $session ? ['impersonated_user_id' => $actor->getKey()] : [], $details['context'] ?? []) ?: null,
+            'context' => array_merge(self::context() ?? [], $session ? ['impersonated_user_id' => $actor->getKey()] : [], $hidden ? ['hidden_fields' => $hidden] : [], $details['context'] ?? []) ?: null,
             'evidence_level' => ($details['evidence_level'] ?? EvidenceLevel::L1)->value,
             'reason' => $details['reason'] ?? null,
             'occurred_at' => now(),
         ]);
+    }
+
+    /**
+     * Which agent and tool did an AI write, and in which conversation.
+     *
+     * @return array<string, mixed>
+     */
+    private static function aiColumns(): array
+    {
+        $agent = AiAgentName::tryFrom((string) (self::$aiContext['agent'] ?? '')) ?? AiRun::agent() ?? AiAgentName::UNATTRIBUTED;
+
+        return [
+            'ai_category' => AiActivityCategory::DATA_CHANGE->value,
+            'ai_agent' => $agent->value,
+            'ai_tool' => self::$aiContext['tool'] ?? null,
+            'conversation_id' => self::$aiContext['conversation_id'] ?? AiRun::conversationId(),
+        ];
+    }
+
+    /**
+     * The name kept with a row, for its record or its actor.
+     */
+    private static function nameOf(?Model $model): ?string
+    {
+        $name = $model && method_exists($model, 'eventLogName') ? $model->eventLogName() : null;
+
+        return $name === null || $name === '' ? null : Str::limit($name, 255, '');
+    }
+
+    private static function impersonatorName(PersonalAccessToken $session): ?string
+    {
+        return self::nameOf(User::find($session->getAttribute('impersonator_id')));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function hiddenFieldsOf(?Model $subject): array
+    {
+        return $subject && method_exists($subject, 'eventHiddenFields') ? $subject->eventHiddenFields() : [];
     }
 
     /**

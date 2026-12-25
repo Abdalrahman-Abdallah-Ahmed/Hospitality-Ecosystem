@@ -85,4 +85,9 @@ class Activity extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
 }

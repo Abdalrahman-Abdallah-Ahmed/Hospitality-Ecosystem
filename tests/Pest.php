@@ -32,7 +32,6 @@ use App\Jobs\WriteReservationImportJob;
 use App\Models\Activity;
 use App\Models\ActivityCategory;
 use App\Models\AdvisorConversation;
-use App\Models\AiActivity;
 use App\Models\AiInsights;
 use App\Models\Booking;
 use App\Models\BookingUpdate;
@@ -101,6 +100,7 @@ use App\Support\Proactive\ProactiveSettings;
 use App\Support\Reservations\ReservationCreator;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1965,14 +1965,6 @@ function tenantOwnedModelFactories(): array
                 'valid_until' => now()->addHours(3),
             ]))->save();
         },
-        AiActivity::class => fn (Hotel $hotel) => AiActivity::create([
-            'hotel_id' => $hotel->id,
-            'category' => 'ai_run',
-            'agent' => 'concierge',
-            'action' => 'run.completed',
-            'result' => 'succeeded',
-            'occurred_at' => now(),
-        ]),
         GuestMemory::class => function (Hotel $hotel) {
             $guest = Guest::create(['hotel_id' => $hotel->id, 'external_id' => 'ext-'.uniqid(), 'channel' => 'booking_com']);
 
@@ -2314,6 +2306,33 @@ function impersonationSessionFor($test, User $superAdmin, User $target): array
         ->postJson("/api/superadmin/users/{$target->id}/impersonate")
         ->assertOk()
         ->json('body');
+}
+
+/*
+ * Shared by the impersonation and activity log tests.
+ */
+
+function imLeaveSession(): void
+{
+    app('auth')->forgetGuards();
+}
+
+function imSuperAdmin(): User
+{
+    imLeaveSession();
+
+    return User::factory()->role(UserRole::SUPER_ADMIN)->create();
+}
+
+/**
+ * @param  array<string, mixed>  $payload
+ * @param  array<string, string>  $headers
+ */
+function imRequest($test, string $token, string $method, string $uri, array $payload = [], array $headers = []): TestResponse
+{
+    app('auth')->forgetGuards();
+
+    return $test->json($method, $uri, $payload, [...apiHeaders(), 'Authorization' => 'Bearer '.$token, ...$headers]);
 }
 
 /**
@@ -2949,4 +2968,44 @@ function slRow(string $receipt, array $overrides = []): array
         'booking_code' => '',
         ...$overrides,
     ];
+}
+
+/*
+ * The AI's entries in the activity log (spec 050).
+ */
+
+function aiEntries(): Builder
+{
+    return EventLog::withoutGlobalScope('hotel')->whereNotNull('ai_category');
+}
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function aiRunRow(string $hotelId, array $attributes = []): EventLog
+{
+    $entry = (new EventLog)->forceFill([
+        'hotel_id' => $hotelId,
+        'ai_category' => 'ai_run',
+        'ai_agent' => 'concierge',
+        'event_type' => 'run.completed',
+        'actor_kind' => 'ai_agent',
+        'result' => 'succeeded',
+        'occurred_at' => now(),
+        ...$attributes,
+    ]);
+    $entry->save();
+
+    return $entry;
+}
+
+/**
+ * Changes listed more than once: there must be none.
+ *
+ * @return list<string>
+ */
+function cmaRepeatedChanges(iterable $entries): array
+{
+    return collect($entries)->countBy(fn (EventLog $entry) => $entry->event_type.' '.$entry->subject_id)
+        ->filter(fn (int $count) => $count > 1)->keys()->all();
 }

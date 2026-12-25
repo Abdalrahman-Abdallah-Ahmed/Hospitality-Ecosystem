@@ -2,11 +2,11 @@
 
 namespace App\Support\Ai;
 
-use App\Enums\AiActivityResult;
 use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
-use App\Models\AiActivity;
+use App\Enums\EventResult;
 use App\Models\AiUsageLog;
+use App\Models\EventLog;
 use App\Models\Hotel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -107,10 +107,10 @@ class AiRun
 
     /**
      * Write the run's entry and end it. Entries written before the
-     * conversation was known get it now: the one update ai_activities
-     * allows, done as a bulk query so it never passes the model's guard.
+     * conversation was known get it now: the one update the log allows, done
+     * as a bulk query so it never passes the model's guard.
      */
-    public static function close(AiActivityResult $result, ?string $reason = null): void
+    public static function close(EventResult $result, ?string $reason = null): void
     {
         $run = self::$current;
         self::$current = null;
@@ -145,8 +145,9 @@ class AiRun
         );
 
         if ($run['conversation_id'] !== null) {
-            AiActivity::withoutGlobalScope('hotel')
+            EventLog::withoutGlobalScope('hotel')
                 ->where('ai_run_id', $run['id'])
+                ->whereNotNull('ai_category')
                 ->whereNull('conversation_id')
                 ->toBase()
                 ->update(['conversation_id' => $run['conversation_id']]);
@@ -166,7 +167,7 @@ class AiRun
             hotelId: $hotel?->getKey(),
             actedFor: $actedFor,
             conversationId: $conversationId,
-            result: AiActivityResult::REFUSED,
+            result: EventResult::REFUSED,
             reason: $reason,
             usage: null,
         );

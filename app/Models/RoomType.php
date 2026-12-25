@@ -97,4 +97,9 @@ class RoomType extends Model
             'base_price' => 0,
         ]);
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
 }

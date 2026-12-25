@@ -9,7 +9,6 @@ use App\Jobs\Billing\AdvanceSubscriptionsJob;
 use App\Jobs\CreateAiInsightsJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
-use App\Models\AiActivity;
 use App\Models\HotelGroup;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\Billing\Subscriptions;
@@ -113,7 +112,7 @@ it('answers a guest with the unavailable reply and no AI run (US3-5)', function 
 
     expect($whatsApp->sent[0]['text'] ?? null)->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY)
         ->and($job->inbound->fresh()->status)->toBe(InboundMessageStatus::REPLIED)
-        ->and(AiActivity::withoutGlobalScope('hotel')->latest('id')->first()?->reason)->toBe('subscription_inactive');
+        ->and(aiEntries()->latest('id')->first()?->reason)->toBe('subscription_inactive');
 
     GuestConciergeAgent::assertNeverPrompted();
 });

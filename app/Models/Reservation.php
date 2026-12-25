@@ -255,4 +255,9 @@ class Reservation extends Model
     {
         return $query->whereDate('arrival_date', '>=', now()->toDateString());
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->reservation_id;
+    }
 }

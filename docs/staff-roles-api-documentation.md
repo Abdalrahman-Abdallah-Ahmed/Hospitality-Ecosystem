@@ -84,7 +84,7 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `guests.export` | `GET /api/guest/export` (*added 2026-11-03*; not a default) |
 | `guest_memories.view` | `GET /api/guest/{id}/memories` (*added 2026-10-10*; never an employee default) |
 | `guest_memories.delete` | `DELETE /api/guest/{id}/memories/{memory}` (*added 2026-10-10*; never an employee default) |
-| `history.view` | `GET /api/history/{type}/{id}`, `GET /api/ai-activity` (*AI activity added 2026-10-10*) |
+| `history.view` | `GET /api/history/{type}/{id}`. It does not open the [activity log](event-log-api-documentation.md), which is admin-only |
 | `hotels.view` | `GET /api/hotel`: the employee's own non-suspended hotels, as a short record. Not an employee default, and doesn't open `GET` or `PUT /api/hotel/{id}` |
 | `hotel_policies.view` | `GET /api/hotel-policy` |
 | `hotel_policies.create` | `POST /api/hotel-policy` |
@@ -395,7 +395,7 @@ Decide what to show from that array (e.g. `permissions.includes('rooms.create')`
 
 ## Audit Trail
 
-Creating, updating or deleting a role writes `staff_role.created`, `staff_role.updated` or `staff_role.deleted` to the event log, including the name, description and permission changes. Assigning or removing a user's role writes `user.staff_role_assigned` with the previous and new `staff_role_id`.
+*(Since 2026-12-25 every staff account change is in the [activity log](event-log-api-documentation.md).)* Creating, updating or deleting a role writes `staff_role.created`, `staff_role.updated` or `staff_role.deleted` to the event log, including the name, description and permission changes. Assigning or removing a user's role writes `user.staff_role_assigned` with the previous and new `staff_role_id`.
 
 ## Related Docs
 

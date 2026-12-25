@@ -166,4 +166,9 @@ class Guest extends Model
                     ->where('hotel_id', $hotel->id)
                     ->select('id')));
     }
+
+    public function eventLogName(): ?string
+    {
+        return trim($this->first_name.' '.$this->last_name) ?: null;
+    }
 }

@@ -25,7 +25,8 @@ class PasswordController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $user->forceFill(['password' => $validated['password']])->save();
+        // Recorded below, with whether the other sessions were ended.
+        EventLogger::withoutRecording(fn () => $user->forceFill(['password' => $validated['password']])->save());
 
         $signOut = (bool) ($validated['sign_out_others'] ?? false);
 

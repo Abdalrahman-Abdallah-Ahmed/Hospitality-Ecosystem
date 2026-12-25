@@ -4,7 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
-use App\Models\Concerns\RecordsImpersonatedWrites;
+use App\Models\Concerns\RecordsHotelSideEvents;
 use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\Metering\MeteringService;
 use App\Support\Housekeeping\HotelOperationalDefaults;
@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 
 class Hotel extends Model
 {
-    use Filterable, HasFactory, HasUuids, RecordsImpersonatedWrites, SavesFullPhoneNumbers, SoftDeletes;
+    use Filterable, HasFactory, HasUuids, RecordsHotelSideEvents, SavesFullPhoneNumbers, SoftDeletes;
 
     protected $keyType = 'string';
 
@@ -425,5 +425,28 @@ class Hotel extends Model
     public function scopeBySlug($query, string $slug)
     {
         return $query->where('slug', $slug);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function eventLoggedAttributes(): array
+    {
+        return ['name', 'slug', 'timezone', 'currency', 'country_code', 'city', 'address', 'email', 'phone', 'whatsapp_number', 'is_active', 'housekeeping_team_id', 'cleaning_task_category_id', 'inspection_task_category_id', 'maintenance_team_id', 'maintenance_task_category_id', 'inspection_required', 'guest_memories_enabled'];
+    }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
+
+    /**
+     * A hotel removed for good has no log left to hold the entry, and the
+     * row could not name a hotel that no longer exists.
+     */
+    public function skipsEventLog(string $verb): bool
+    {
+        return ($verb === 'deleted' && $this->isForceDeleting())
+            || $this->writtenFromPlatform();
     }
 }

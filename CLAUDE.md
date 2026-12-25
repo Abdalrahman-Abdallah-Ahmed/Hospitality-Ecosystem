@@ -184,8 +184,18 @@ request is one. `EventLogger::write()` then records the super admin as actor, wi
 the user in `context.impersonated_user_id`. `User` refuses writes and new tokens during
 a session wherever they come from. The `not_impersonating` middleware gives the same
 answer before route-model binding: add it to any new route that creates a credential
-or edits a user. A model that is not audited but that a session can write uses
-`RecordsImpersonatedWrites`, which records field names only and only during a session.
+or edits a user. A model a session can write is audited (see "Activity log").
+
+### Activity log
+
+`event_log` is the one record of what happened (spec 050), read at `GET /api/event-log` (admins
+only, through `EventLogPolicy::browse()`, never a permission) and per record at
+`/api/history/{type}/{id}`. Only `App\Support\Audit\EventLogger` builds a row; rows are never updated
+or deleted. To record a model, use `RecordsEvents` (or `RecordsHotelSideEvents` when the platform
+also writes it) and define `eventLoggedAttributes()`, `eventNameOnlyAttributes()` for secrets and
+long text, `eventHiddenFields()` for text the AI or a guest wrote, and `eventLogName()`; add its slug
+to `HistorySubjects` (`RecordedTypesTest` names a missing one). Never put a password, token, message
+text or cost in a row.
 
 ### Layers
 
@@ -315,6 +325,18 @@ A new or changed permission also updates the permission reference in
 Breaking changes are additionally summarized in `docs/latest-changes-<date>.md`.
 The roadmap lives in `docs/AI_Hospitality_Ecosystem_Implementation_Plan_v1_0.md`
 (it supersedes the PGRIP Phase 2 plan). Project principles: `.specify/memory/constitution.md`.
+
+## Frontend
+
+The frontend is a separate repository, `D:\ecosystem-frontend`. A session in this repository
+**never edits it**: no code, no git commands that change it. Reading it is fine.
+
+- Hand the work over with the `frontend-apply-changes` skill. It writes the handoff in
+  `doc/backend-handoff/` there, the only folder this session may write, and sends it to a frontend session.
+- A spec's `tasks.md` never lists frontend files to edit. It has one frontend task: run that skill after the
+  backend is finished. The screens go in `specs/<spec>/frontend-changes.md`, which the skill reads.
+- If an older task list or plan says to edit frontend files, hand those items over instead.
+- A frontend problem found while checking the result goes back to the frontend session.
 
 ## Git
 

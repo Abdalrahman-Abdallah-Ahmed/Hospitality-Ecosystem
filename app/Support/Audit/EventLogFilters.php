@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Support\Audit;
+
+use App\Enums\ActorKind;
+use App\Enums\AiActivityCategory;
+use App\Enums\AiAgentName;
+use App\Enums\EventResult;
+use App\Models\EventLog;
+use App\Models\Hotel;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * What the unified log can be filtered by (spec 050, FR-009). Fixed sets come
+ * from the enums; actions, tools and staff are those in the hotel's own log.
+ */
+class EventLogFilters
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public static function choices(Hotel $hotel): array
+    {
+        return [
+            'actors' => self::actors($hotel),
+            'actor_kinds' => array_column(ActorKind::cases(), 'value'),
+            'event_types' => self::distinct($hotel, 'event_type'),
+            'subject_types' => HistorySubjects::slugs(),
+            'results' => array_column(EventResult::cases(), 'value'),
+            'ai_categories' => array_column(AiActivityCategory::cases(), 'value'),
+            'ai_agents' => array_map(fn (AiAgentName $agent) => ['value' => $agent->value, 'label' => $agent->label()], AiAgentName::cases()),
+            'ai_tools' => self::distinct($hotel, 'ai_tool'),
+        ];
+    }
+
+    /**
+     * Which of these actions or tools the hotel's log holds.
+     *
+     * @param  list<string>  $values
+     * @return list<string>
+     */
+    public static function offered(Hotel $hotel, string $column, array $values): array
+    {
+        return EventLog::query()->where('hotel_id', $hotel->id)->whereIn($column, $values)->distinct()->pluck($column)->all();
+    }
+
+    /**
+     * The distinct values of one column, found by jumping along its index from
+     * value to value, so the cost follows the number of values, not of rows.
+     * `$column` is never input.
+     *
+     * @return list<string>
+     */
+    private static function distinct(Hotel $hotel, string $column, string $extra = '', array $bindings = []): array
+    {
+        $where = "hotel_id = ? {$extra}";
+
+        $rows = DB::select(
+            "WITH RECURSIVE t AS (
+                (SELECT {$column} AS v FROM event_log WHERE {$where} AND {$column} IS NOT NULL ORDER BY {$column} LIMIT 1)
+                UNION ALL
+                SELECT (SELECT {$column} FROM event_log WHERE {$where} AND {$column} > t.v ORDER BY {$column} LIMIT 1)
+                FROM t WHERE t.v IS NOT NULL
+            )
+            SELECT v FROM t WHERE v IS NOT NULL",
+            [$hotel->id, ...$bindings, $hotel->id, ...$bindings],
+        );
+
+        return array_column($rows, 'v');
+    }
+
+    /**
+     * Staff with at least one entry, under their latest stored name, so someone
+     * since deleted can still be picked.
+     *
+     * @return list<array{id: string, name: string}>
+     */
+    private static function actors(Hotel $hotel): array
+    {
+        $type = (new User)->getMorphClass();
+        $ids = self::distinct($hotel, 'actor_id', 'AND actor_type = ?', [$type]);
+
+        $names = User::query()->whereKey($ids)->pluck('name', 'id');
+
+        // The latest stored name of each one who no longer exists.
+        $names = $names->union(EventLog::query()
+            ->where('hotel_id', $hotel->id)
+            ->where('actor_type', $type)
+            ->whereIn('actor_id', array_values(array_diff($ids, $names->keys()->all())))
+            ->whereNotNull('actor_name')
+            ->selectRaw('DISTINCT ON (actor_id) actor_id, actor_name')
+            ->orderBy('actor_id')
+            ->orderByDesc('occurred_at')
+            ->toBase()
+            ->pluck('actor_name', 'actor_id'));
+
+        return collect($ids)
+            ->map(fn (string $id) => ['id' => $id, 'name' => $names[$id] ?? null])
+            ->filter(fn (array $actor) => $actor['name'] !== null)
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+    }
+}

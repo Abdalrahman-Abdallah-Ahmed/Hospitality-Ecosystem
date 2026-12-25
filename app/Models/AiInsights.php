@@ -51,4 +51,12 @@ class AiInsights extends Model
     {
         return $this->morphTo();
     }
+
+    /**
+     * @return list<string>
+     */
+    public function eventHiddenFields(): array
+    {
+        return ['title', 'description'];
+    }
 }

@@ -6,7 +6,6 @@ use App\Enums\MeterFeature;
 use App\Exceptions\AiSpendCeilingExceededException;
 use App\Jobs\ExtractGuestMemoriesJob;
 use App\Jobs\RetryGuestMemoryExtractionsJob;
-use App\Models\AiActivity;
 use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\GuestMemory;
@@ -294,12 +293,12 @@ it('audits the extraction as an AI run and an AI change, without the memory\'s w
 
     memCheckOut($stay);
 
-    $run = AiActivity::withoutGlobalScope('hotel')->where('category', 'ai_run')->where('agent', 'guest_memory')->sole();
-    $change = AiActivity::withoutGlobalScope('hotel')->where('tool', 'ExtractGuestMemoriesJob')->sole();
+    $run = aiEntries()->where('ai_category', 'ai_run')->where('ai_agent', 'guest_memory')->sole();
+    $change = aiEntries()->where('ai_tool', 'ExtractGuestMemoriesJob')->sole();
     $event = EventLog::withoutGlobalScope('hotel')->where('event_type', 'guest_memory.created')->sole();
 
-    expect($run->trigger_kind)->toBe(AiTriggerKind::SCHEDULED_JOB)
-        ->and($change->agent->value)->toBe('guest_memory')
+    expect($run->ai_trigger_kind)->toBe(AiTriggerKind::SCHEDULED_JOB)
+        ->and($change->ai_agent->value)->toBe('guest_memory')
         ->and($change->result->value)->toBe('succeeded')
         ->and($change->ai_run_id)->toBe($run->id)
         ->and(memExtraction($guest)->ai_run_id)->toBe($run->id)

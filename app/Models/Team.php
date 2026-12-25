@@ -4,13 +4,13 @@ namespace App\Models;
 
 use App\Concerns\BelongsToHotel;
 use App\Models\Concerns\Filterable;
-use App\Models\Concerns\RecordsImpersonatedWrites;
+use App\Models\Concerns\RecordsHotelSideEvents;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class Team extends Model
 {
-    use BelongsToHotel, Filterable, HasUuids, RecordsImpersonatedWrites;
+    use BelongsToHotel, Filterable, HasUuids, RecordsHotelSideEvents;
 
     public $fillable = [
         'hotel_id',
@@ -40,5 +40,18 @@ class Team extends Model
     public function tasks()
     {
         return $this->hasMany(Task::class, 'assigned_to_team_id');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function eventLoggedAttributes(): array
+    {
+        return ['name', 'description', 'is_active'];
+    }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
     }
 }

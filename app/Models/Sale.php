@@ -127,4 +127,9 @@ class Sale extends Model
     {
         $query->whereNotNull('voided_at');
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->item;
+    }
 }

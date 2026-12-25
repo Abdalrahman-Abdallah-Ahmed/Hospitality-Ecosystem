@@ -14,7 +14,6 @@ use App\Notifications\AccessChangedNotification;
 use App\Services\Auth\TwoFactor;
 use App\Services\Notifications\StaffNotices;
 use App\Services\Superadmin\UserAdministration;
-use App\Support\Audit\EventLogger;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\JsonResponse;
@@ -93,7 +92,7 @@ class UserController extends Controller
 
         $user = User::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        $this->recordStaffRoleAssignment($user, from: null, notices: $notices, actor: $request->user());
+        $this->noticeStaffRoleChange($user, from: null, notices: $notices, actor: $request->user());
         $notices->adminAccessChanged($user, wasAdmin: false, groupRoleBefore: null);
 
         return apiResponse('User created successfully.', 201, UserResource::make($user->load(self::RELATIONS)));
@@ -159,7 +158,7 @@ class UserController extends Controller
 
         $user->update($validated);
 
-        $this->recordStaffRoleAssignment($user, from: $previousStaffRoleId, notices: $notices, actor: $request->user());
+        $this->noticeStaffRoleChange($user, from: $previousStaffRoleId, notices: $notices, actor: $request->user());
         $notices->adminAccessChanged($user, $wasAdmin, $groupRoleBefore);
 
         return apiResponse('User updated successfully.', 200, UserResource::make($user->load(self::RELATIONS)));
@@ -199,18 +198,13 @@ class UserController extends Controller
     }
 
     /**
-     * User is not an audited model, so a change of staff role — a change of
-     * what someone may do — is recorded here explicitly.
+     * Tell an employee that what they may do changed.
      */
-    private function recordStaffRoleAssignment(User $user, ?string $from, StaffNotices $notices, ?User $actor): void
+    private function noticeStaffRoleChange(User $user, ?string $from, StaffNotices $notices, ?User $actor): void
     {
         if ($user->staff_role_id === $from) {
             return;
         }
-
-        EventLogger::record($user, 'staff_role_assigned', [
-            'staff_role_id' => ['from' => $from, 'to' => $user->staff_role_id],
-        ]);
 
         // An existing employee is told what they may do now (spec 037, N15).
         if (! $user->wasRecentlyCreated) {

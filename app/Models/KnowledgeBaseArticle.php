@@ -51,4 +51,9 @@ class KnowledgeBaseArticle extends Model
     {
         return $this->morphMany(KnowledgeChunk::class, 'chunkable');
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->title;
+    }
 }

@@ -11,7 +11,6 @@ use App\Enums\SenderType;
 use App\Enums\UserRole;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
 use App\Models\ActivityCategory;
-use App\Models\AiActivity;
 use App\Models\AiInsights;
 use App\Models\AiUsageLog;
 use App\Models\Guest;
@@ -162,17 +161,11 @@ function cvSeed(): array
         'occurred_at' => now(),
     ]);
 
-    AiActivity::create([
+    aiRunRow($hotel->id, [
         'id' => $runId,
         'ai_run_id' => $runId,
-        'hotel_id' => $hotel->id,
-        'category' => 'ai_run',
-        'agent' => 'concierge',
-        'action' => 'run.completed',
-        'result' => 'succeeded',
-        'trigger_kind' => 'guest_message',
-        'usage' => ['requests' => 1, 'input_tokens' => 1200, 'output_tokens' => 80, 'cached_tokens' => 0],
-        'occurred_at' => now(),
+        'ai_trigger_kind' => 'guest_message',
+        'ai_usage' => ['requests' => 1, 'input_tokens' => 1200, 'output_tokens' => 80, 'cached_tokens' => 0],
     ]);
 
     $import = ReservationImport::create([
@@ -501,7 +494,7 @@ it('still shows super admins the cost and the model', function () {
     // Run cost is no longer shown on the hotel route, where a super admin's own
     // token is refused (spec 028); /api/superadmin/ai-cost is where it lives.
     assertSuperAdminRefused($this->withHeaders(['X-API-KEY' => 'test-api-key'])->actingAs($super, 'sanctum')
-        ->getJson('/api/ai-activity?hotel_id='.$seed['hotel']->id));
+        ->getJson('/api/event-log?hotel_id='.$seed['hotel']->id));
 });
 
 it('redacts ceiling amounts already stored on failed knowledge documents', function () {

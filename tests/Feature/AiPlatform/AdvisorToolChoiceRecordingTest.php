@@ -3,7 +3,6 @@
 use App\Ai\Agents\AdminAdvisorAgent;
 use App\Ai\Agents\AdvisorToolRouterAgent;
 use App\Enums\AiAgentName;
-use App\Models\AiActivity;
 use App\Models\AiUsageLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -33,9 +32,9 @@ it('keeps the chosen groups and their reason on the turn\'s run entry', function
 
     aatChat($this, $s, ['message' => 'What tasks are open?'])->assertOk();
 
-    $run = AiActivity::withoutGlobalScope('hotel')->where('category', 'ai_run')->latest('occurred_at')->first();
+    $run = aiEntries()->where('ai_category', 'ai_run')->latest('occurred_at')->first();
 
-    expect($run->usage['tool_choice'])->toBe([
+    expect($run->ai_usage['tool_choice'])->toBe([
         'groups' => ['core', 'tasks_maintenance'],
         'all' => false,
         'reason' => 'classified',
@@ -50,7 +49,7 @@ it('logs the classifier\'s call under the Advisor\'s run', function () {
 
     aatChat($this, $s, ['message' => 'Update Lina\'s phone'])->assertOk();
 
-    $run = AiActivity::withoutGlobalScope('hotel')->where('category', 'ai_run')->latest('occurred_at')->first();
+    $run = aiEntries()->where('ai_category', 'ai_run')->latest('occurred_at')->first();
     $classifier = AiUsageLog::withoutGlobalScopes()->where('agent', 'like', '%AdvisorToolRouterAgent')->first();
 
     expect($classifier)->not->toBeNull()

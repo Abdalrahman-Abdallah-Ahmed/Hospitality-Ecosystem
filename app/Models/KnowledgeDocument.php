@@ -174,4 +174,9 @@ class KnowledgeDocument extends Model
     {
         return $this->deleted_at?->copy()->addDays((int) config('knowledge.purge_after_days'));
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->title;
+    }
 }

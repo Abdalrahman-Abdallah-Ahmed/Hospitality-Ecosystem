@@ -7,7 +7,6 @@ use App\Enums\DeliveryChannel;
 use App\Enums\EvidenceLevel;
 use App\Enums\OutcomeType;
 use App\Enums\UserRole;
-use App\Models\AiActivity;
 use App\Models\RecommendationOutcome;
 use App\Models\User;
 use App\Services\BookingService;
@@ -374,7 +373,7 @@ it('keeps the booked outcome at the booking\'s value, without a second outreach 
         'expected_value' => null, 'pax' => 2,
     ]);
     $cruise = abActivity($hotel, ['price' => 90, 'price_basis' => 'per_booking', 'currency' => 'EUR']);
-    $entries = AiActivity::withoutGlobalScope('hotel')->count();
+    $entries = aiEntries()->count();
 
     expect(wp5Outcome($recommendation)->expected_value)->toBe('120.00');
 
@@ -383,5 +382,5 @@ it('keeps the booked outcome at the booking\'s value, without a second outreach 
 
     app(BookingService::class)->update($booking->fresh(), ['activity_id' => $cruise->id]);
     expect(wp5Outcome($recommendation))->expected_value->toBe('90.00')->currency->toBe('EUR')
-        ->and(AiActivity::withoutGlobalScope('hotel')->count())->toBe($entries);
+        ->and(aiEntries()->count())->toBe($entries);
 });

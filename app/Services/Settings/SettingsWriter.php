@@ -16,9 +16,11 @@ use App\Support\Settings\HotelSettings;
 use App\Support\Settings\SettingsCatalog;
 use App\Support\Settings\SettingsField;
 use App\Support\Settings\SettingsSection;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -73,7 +75,8 @@ class SettingsWriter
             }
 
             $this->store($subject, $section, $level, $fields, $values, $reset);
-            $subject->save();
+            // `settings_updated` below is the one entry, columns included.
+            EventLogger::withoutRecording(fn () => $subject->save());
 
             $to = $this->effective($subject, $section, $handler);
             $changes = [];
@@ -90,12 +93,38 @@ class SettingsWriter
 
             $handler?->after($subject, $changes);
 
-            EventLogger::record($subject, 'settings_updated', changes: $changes, context: [
+            $this->record($subject, $changes, [
                 'level' => $level,
                 'section' => $section->value,
                 'reset' => $reset !== [],
             ]);
         });
+    }
+
+    /**
+     * An account-wide change affects every hotel of the account, so each one's
+     * log gets an entry (spec 050, FR-018a), tied together by `change_id`.
+     *
+     * @param  array<string, array<string, mixed>>  $changes
+     * @param  array<string, scalar|null>  $context
+     */
+    private function record(Hotel|HotelGroup $subject, array $changes, array $context): void
+    {
+        $record = fn (array $context) => EventLogger::record($subject, 'settings_updated', changes: $changes, context: $context);
+
+        if ($subject instanceof Hotel) {
+            $record($context);
+
+            return;
+        }
+
+        $context['change_id'] = (string) Str::uuid7();
+        $hotelIds = $subject->hotels()->pluck('id');
+
+        // With no hotel there is still a row, one that no hotel sees.
+        foreach ($hotelIds->isEmpty() ? [null] : $hotelIds as $hotelId) {
+            TenantContext::runForHotel($hotelId, fn () => $record($context));
+        }
     }
 
     /**

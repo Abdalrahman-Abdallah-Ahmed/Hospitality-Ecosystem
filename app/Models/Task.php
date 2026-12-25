@@ -28,6 +28,9 @@ class Task extends Model
 {
     use BelongsToHotel, Filterable, HasUuids, RecordsEvents, SoftDeletes;
 
+    /** Text the AI or a guest may have written (spec 050, FR-019). */
+    public const HIDDEN_FIELDS = ['title', 'description', 'guest_signal'];
+
     protected $fillable = [
         'hotel_id',
         'room_id',
@@ -258,5 +261,20 @@ class Task extends Model
     public function isCancellationRequest(): bool
     {
         return $this->guest_signal === GuestSignal::CANCELLATION_REQUEST;
+    }
+
+    public function eventLogName(): ?string
+    {
+        return $this->eventHiddenFields() === [] ? $this->title : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function eventHiddenFields(): array
+    {
+        return in_array($this->created_by, [CreatedBy::AI, CreatedBy::GUEST], true)
+            ? self::HIDDEN_FIELDS
+            : [];
     }
 }

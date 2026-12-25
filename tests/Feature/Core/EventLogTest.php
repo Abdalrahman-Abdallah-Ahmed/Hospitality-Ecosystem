@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ActorKind;
+use App\Enums\CreatedBy;
 use App\Enums\EvidenceLevel;
 use App\Enums\ReservationStatus;
 use App\Enums\UserRole;
@@ -10,6 +11,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Stay;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\StayService;
 use App\Support\Audit\EventLogger;
@@ -203,4 +205,51 @@ it('rejects an unknown history type', function () {
     $this->withHeaders(elApiHeaders())->actingAs($admin, 'sanctum')
         ->getJson('/api/history/widgets/some-id')
         ->assertNotFound();
+});
+
+it('keeps the names of who and what after both are deleted', function () {
+    [$admin, $hotel] = elAdminWithHotel();
+    $this->actingAs($admin);
+    $guest = elGuest($hotel);
+    $guest->update(['first_name' => 'Mona', 'last_name' => 'Adel']);
+    $guest->delete();
+    $name = $admin->name;
+    $admin->delete();
+
+    $event = lastEvent('guest.deleted');
+
+    expect($event->subject_name)->toBe('Mona Adel')
+        ->and($event->actor_name)->toBe($name)
+        ->and($event->result->value)->toBe('succeeded')
+        ->and($event->ai_category)->toBeNull()
+        ->and($event->ai_agent)->toBeNull()
+        ->and($event->ai_run_id)->toBeNull();
+});
+
+it('stamps an AI write with its agent, tool and conversation', function () {
+    [$admin, $hotel] = elAdminWithHotel();
+
+    EventLogger::asAiAgent(fn () => elGuest($hotel), onBehalfOf: $admin, ai: [
+        'agent' => 'admin_advisor', 'tool' => 'CreateGuestTool', 'conversation_id' => 'conv-1',
+    ]);
+
+    $event = lastEvent('guest.created');
+
+    expect($event->ai_category->value)->toBe('data_change')
+        ->and($event->ai_agent->value)->toBe('admin_advisor')
+        ->and($event->ai_tool)->toBe('CreateGuestTool')
+        ->and($event->conversation_id)->toBe('conv-1')
+        ->and($event->actor_name)->toBe($admin->name);
+});
+
+it('never takes a name from text the AI wrote, even when staff edit the task', function () {
+    [$admin, $hotel] = elAdminWithHotel();
+    $task = Task::create(['hotel_id' => $hotel->id, 'title' => 'Guest says the sink leaks', 'status' => 'pending', 'created_by' => CreatedBy::AI]);
+    $this->actingAs($admin);
+    $task->update(['title' => 'Fix sink']);
+
+    $event = lastEvent('task.updated');
+
+    expect($event->subject_name)->toBeNull()
+        ->and($event->context['hidden_fields'])->toBe(['title', 'description', 'guest_signal']);
 });

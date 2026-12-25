@@ -138,4 +138,12 @@ class Recommendation extends Model
     {
         return $this->hasMany(Booking::class);
     }
+
+    /**
+     * @return list<string>
+     */
+    public function eventHiddenFields(): array
+    {
+        return ['reason'];
+    }
 }

@@ -5,7 +5,6 @@ use App\Enums\UserRole;
 use App\Exceptions\AiSpendCeilingExceededException;
 use App\Exceptions\DomainRuleException;
 use App\Jobs\Billing\AdvanceSubscriptionsJob;
-use App\Models\AiActivity;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\User;
@@ -238,7 +237,7 @@ it('deletes a chat softly: gone from the history and from every route, but still
     $other = achConversation($admin, ['title' => 'Other']);
     $id = cmaStaffConversation($admin, [['role' => 'user', 'content' => 'Cancel BK-1'], ['role' => 'assistant', 'content' => 'Please confirm']]);
     DB::table('agent_conversations')->where('id', $id)->update(['hotel_id' => $admin->hotel_id, 'channel' => 'web']);
-    $activity = AiActivity::create(['hotel_id' => $admin->hotel_id, 'category' => 'ai_run', 'agent' => 'admin_advisor', 'action' => 'run.completed', 'result' => 'succeeded', 'occurred_at' => now(), 'conversation_id' => $id]);
+    $activity = aiRunRow($admin->hotel_id, ['ai_agent' => 'admin_advisor', 'conversation_id' => $id]);
     $activityBefore = $activity->fresh()->getAttributes();
     AdminAdvisorAgent::fake()->preventStrayPrompts();
 
@@ -250,7 +249,7 @@ it('deletes a chat softly: gone from the history and from every route, but still
     expect(achHistoryIds($admin))->toBe([$other])
         ->and(achRow($id)->deleted_at)->not->toBeNull()
         ->and(DB::table('agent_conversation_messages')->where('conversation_id', $id)->count())->toBe(2)
-        ->and(AiActivity::withoutGlobalScope('hotel')->find($activity->id)->getAttributes())->toBe($activityBefore);
+        ->and(aiEntries()->find($activity->id)->getAttributes())->toBe($activityBefore);
 
     achSend($admin, 'PATCH', "/api/ai-advisor/conversations/{$id}", ['title' => 'Back'])->assertStatus(404);
     achSend($admin, 'DELETE', "/api/ai-advisor/conversations/{$id}")->assertStatus(404);

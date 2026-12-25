@@ -7,7 +7,6 @@ use App\Ai\Tools\CreateRecommendationTool;
 use App\Jobs\CreateAiInsightsJob;
 use App\Jobs\GenerateActivityRecommendationsJob;
 use App\Jobs\IndexKnowledgeDocumentJob;
-use App\Models\AiActivity;
 use App\Models\Recommendation;
 use App\Services\Metering\MeteringService;
 use App\Services\StayLifecycleService;
@@ -34,7 +33,7 @@ beforeEach(function () {
 
 function jobRows(string $category)
 {
-    return AiActivity::withoutGlobalScope('hotel')->where('category', $category)->get();
+    return aiEntries()->where('ai_category', $category)->get();
 }
 
 it('records the insights a job wrote, in the job\'s run', function () {
@@ -49,13 +48,13 @@ it('records the insights a job wrote, in the job\'s run', function () {
     $run = jobRows('ai_run')->sole();
     $change = jobRows('data_change')->sole();
 
-    expect($run->agent->value)->toBe('insights')
-        ->and($change->tool)->toBe('CreateAiInsightsJob')
-        ->and($change->agent->value)->toBe('insights')
-        ->and($change->action)->toBe('ai_insights.created')
+    expect($run->ai_agent->value)->toBe('insights')
+        ->and($change->ai_tool)->toBe('CreateAiInsightsJob')
+        ->and($change->ai_agent->value)->toBe('insights')
+        ->and($change->event_type)->toBe('ai_insights.created')
         ->and($change->result->value)->toBe('succeeded')
         ->and($change->ai_run_id)->toBe($run->id)
-        ->and($change->acted_for_id)->toBe($admin->id)
+        ->and($change->actor_id)->toBe($admin->id)
         ->and($change->hotel_id)->toBe($hotel->id);
 });
 
@@ -88,10 +87,10 @@ it('records each recommendation the generation job made once, by the tool, never
 
     expect(Recommendation::withoutGlobalScope('hotel')->where('reservation_id', $reservation->id)->count())->toBe(2)
         ->and($changes)->toHaveCount(2)
-        ->and($changes->pluck('tool')->unique()->all())->toBe(['CreateRecommendationTool'])
-        ->and($changes->pluck('agent')->map->value->unique()->all())->toBe(['recommendation'])
+        ->and($changes->pluck('ai_tool')->unique()->all())->toBe(['CreateRecommendationTool'])
+        ->and($changes->pluck('ai_agent')->map->value->unique()->all())->toBe(['recommendation'])
         ->and($changes->pluck('ai_run_id')->unique()->all())->toBe([$run->id])
-        ->and($run->agent->value)->toBe('recommendation');
+        ->and($run->ai_agent->value)->toBe('recommendation');
 });
 
 it('records the text a document extraction wrote', function () {
@@ -107,12 +106,12 @@ it('records the text a document extraction wrote', function () {
 
     app()->call([new IndexKnowledgeDocumentJob($id, 'extract'), 'handle']);
 
-    $change = jobRows('data_change')->firstWhere('tool', 'IndexKnowledgeDocumentJob');
+    $change = jobRows('data_change')->firstWhere('ai_tool', 'IndexKnowledgeDocumentJob');
 
     expect($change)->not->toBeNull()
-        ->and($change->agent->value)->toBe('document_vision')
+        ->and($change->ai_agent->value)->toBe('document_vision')
         ->and($change->result->value)->toBe('succeeded')
-        ->and($change->target_id)->toBe($id)
+        ->and($change->subject_id)->toBe($id)
         ->and($change->hotel_id)->toBe($hotel->id)
         ->and($change->ai_run_id)->not->toBeNull();
 });
@@ -127,12 +126,12 @@ it('records the memories an extraction wrote, in the extraction\'s run', functio
 
     app(StayLifecycleService::class)->checkOut($stay->fresh());
 
-    $run = jobRows('ai_run')->firstWhere('agent.value', 'guest_memory');
-    $change = jobRows('data_change')->firstWhere('tool', 'ExtractGuestMemoriesJob');
+    $run = jobRows('ai_run')->firstWhere('ai_agent.value', 'guest_memory');
+    $change = jobRows('data_change')->firstWhere('ai_tool', 'ExtractGuestMemoriesJob');
 
     expect($change)->not->toBeNull()
-        ->and($change->agent->value)->toBe('guest_memory')
-        ->and($change->action)->toBe('guest_memory.created')
+        ->and($change->ai_agent->value)->toBe('guest_memory')
+        ->and($change->event_type)->toBe('guest_memory.created')
         ->and($change->result->value)->toBe('succeeded')
         ->and($change->ai_run_id)->toBe($run->id)
         ->and($change->hotel_id)->toBe($hotel->id);

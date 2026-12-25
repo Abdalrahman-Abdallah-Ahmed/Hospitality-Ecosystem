@@ -289,4 +289,20 @@ class Booking extends Model
     {
         return $this->hasOne(RecommendationOutcome::class);
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->item_name;
+    }
+
+    /**
+     * A cancellation reason can be the guest's own request, or the AI's
+     * wording (spec 050, FR-019).
+     *
+     * @return list<string>
+     */
+    public function eventHiddenFields(): array
+    {
+        return ['cancellation_reason'];
+    }
 }

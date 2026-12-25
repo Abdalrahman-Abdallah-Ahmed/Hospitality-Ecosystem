@@ -218,4 +218,9 @@ class Room extends Model
         return $query->withoutGlobalScope('hotel')
             ->whereIn('hotel_id', Hotel::query()->where('hotel_group_id', $accountId)->select('id'));
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->room_number;
+    }
 }

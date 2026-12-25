@@ -45,29 +45,6 @@ beforeEach(function () {
  * Forget the last request's token, as a new request would. The test process
  * keeps that request, and User refuses to be written during a session.
  */
-function imLeaveSession(): void
-{
-    app('auth')->forgetGuards();
-}
-
-function imSuperAdmin(): User
-{
-    imLeaveSession();
-
-    return User::factory()->role(UserRole::SUPER_ADMIN)->create();
-}
-
-/**
- * @param  array<string, mixed>  $payload
- * @param  array<string, string>  $headers
- */
-function imRequest($test, string $token, string $method, string $uri, array $payload = [], array $headers = []): TestResponse
-{
-    app('auth')->forgetGuards();
-
-    return $test->json($method, $uri, $payload, [...apiHeaders(), 'Authorization' => 'Bearer '.$token, ...$headers]);
-}
-
 /**
  * A request as this user with their own login token.
  *
@@ -623,7 +600,7 @@ it('records a job\'s later write as the hotel user', function () {
         ->and($event->context ?? [])->not->toHaveKey('impersonated_user_id');
 });
 
-dataset('unaudited writes', [
+dataset('configuration writes', [
     'hotel settings' => ['PUT', fn (Hotel $h) => "/api/hotel/{$h->id}", ['name' => 'Renamed'], 'hotel.updated', ['name']],
     'team create' => ['POST', fn () => '/api/team', ['name' => 'Night team'], 'team.created', ['name']],
     'team update' => ['PUT', fn (Hotel $h) => '/api/team/'.Team::create(['hotel_id' => $h->id, 'name' => 'Old'])->id, ['name' => 'New'], 'team.updated', ['name']],
@@ -639,7 +616,7 @@ dataset('unaudited writes', [
     'hotel policy delete' => ['DELETE', fn (Hotel $h) => '/api/hotel-policy/'.HotelPolicy::create(['hotel_id' => $h->id, 'title' => 'Gone', 'content' => 'Old text', 'category' => 'hospitality_best_practices'])->id, [], 'hotel_policy.deleted', []],
 ]);
 
-it('records one event for a session write to an unaudited record type, by field name only', function (string $method, Closure $uri, array $payload, string $type, array $fields) {
+it('records one event for a session write to a configuration record, naming the super admin', function (string $method, Closure $uri, array $payload, string $type, array $fields) {
     Queue::fake();
     $hotel = makeHotel();
     $superAdmin = imSuperAdmin();
@@ -655,19 +632,20 @@ it('records one event for a session write to an unaudited record type, by field 
     expect($events)->toHaveCount(1)
         ->and($event->actor_id)->toBe($superAdmin->id)
         ->and($event->hotel_id)->toBe($hotel->id)
-        ->and($event->changes)->toBeNull()
         ->and($event->context['impersonated_user_id'])->toBe($target->id);
 
-    foreach ($fields as $field) {
-        expect($event->context['changed_fields'])->toContain($field);
+    // An update lists what changed; a create or delete has the record's name.
+    if (str_ends_with($type, '.updated')) {
+        foreach ($fields as $field) {
+            expect($event->changes)->toHaveKey($field);
+        }
     }
 
-    foreach ($payload as $value) {
-        expect(json_encode($event->getAttributes()))->not->toContain((string) $value);
-    }
-})->with('unaudited writes');
+    // The policy's text is never stored, whoever writes it.
+    expect(json_encode($event->getAttributes()))->not->toContain('Secret policy text')->not->toContain('Old text');
+})->with('configuration writes');
 
-it('records nothing new for the same write with the user\'s own token', function (string $method, Closure $uri, array $payload, string $type) {
+it('records the same write with the user\'s own token, naming the user', function (string $method, Closure $uri, array $payload, string $type) {
     Queue::fake();
     $hotel = makeHotel();
     $target = adminOfHotel($hotel);
@@ -675,8 +653,10 @@ it('records nothing new for the same write with the user\'s own token', function
 
     imOwnRequest($this, $target, $method, $path, $method === 'POST' ? ['hotel_id' => $hotel->id, ...$payload] : $payload)->assertSuccessful();
 
-    expect(imEvents($type))->toBe(0);
-})->with('unaudited writes');
+    expect(imEvents($type))->toBe(1)
+        ->and(imEvent($type)->actor_id)->toBe($target->id)
+        ->and(imEvent($type)->context ?? [])->not->toHaveKey('impersonated_user_id');
+})->with('configuration writes');
 
 it('keeps the guest memories event beside the settings event', function () {
     $hotel = makeHotel();
@@ -684,7 +664,7 @@ it('keeps the guest memories event beside the settings event', function () {
 
     imRequest($this, $token, 'PATCH', '/api/settings/hotel/operations', ['values' => ['guest_memories_enabled' => ! $hotel->fresh()->guest_memories_enabled]])->assertOk();
 
-    expect(imEvents('hotel.updated'))->toBe(1)
+    expect(imEvents('hotel.updated'))->toBe(0)
         ->and(imEvents('hotel.settings_updated'))->toBe(1)
         ->and(imEvents('hotel.guest_memories_toggled'))->toBe(1);
 });
@@ -1188,15 +1168,15 @@ it('records the hotel settings a session clears by deleting a team or category',
         ->and($event->subject_id)->toBe($hotel->id)
         ->and($event->hotel_id)->toBe($hotel->id)
         ->and($event->actor_id)->toBe($superAdmin->id)
-        ->and($event->changes)->toBeNull()
-        ->and($event->context['changed_fields'])->toBe([$column]);
+        ->and(array_keys($event->changes))->toBe([$column])
+        ->and($event->changes[$column]['to'])->toBeNull();
 })->with([
     'housekeeping team' => ['housekeeping_team_id', fn (Hotel $h) => Team::create(['hotel_id' => $h->id, 'name' => 'Cleared']), '/api/team'],
     'maintenance team' => ['maintenance_team_id', fn (Hotel $h) => Team::create(['hotel_id' => $h->id, 'name' => 'Cleared']), '/api/team'],
     'cleaning category' => ['cleaning_task_category_id', fn (Hotel $h) => TaskCategory::create(['hotel_id' => $h->id, 'name' => 'Cleared']), '/api/task-category'],
 ]);
 
-it('records no settings event when the deleted record is not a hotel default, or outside a session', function () {
+it('records a hotel change only when the deleted record was a hotel default', function () {
     $hotel = makeHotel();
     $unused = Team::create(['hotel_id' => $hotel->id, 'name' => 'Unused']);
     $used = Team::create(['hotel_id' => $hotel->id, 'name' => 'Used']);
@@ -1205,9 +1185,12 @@ it('records no settings event when the deleted record is not a hotel default, or
     $token = impersonationSessionFor($this, imSuperAdmin(), $target)['token'];
 
     imRequest($this, $token, 'DELETE', "/api/team/{$unused->id}")->assertSuccessful();
-    imOwnRequest($this, $target, 'DELETE', "/api/team/{$used->id}")->assertSuccessful();
 
     expect(imEvents('hotel.updated'))->toBe(0);
+
+    imOwnRequest($this, $target, 'DELETE', "/api/team/{$used->id}")->assertSuccessful();
+
+    expect(imEvents('hotel.updated'))->toBe(1);
 });
 
 it('names the super admin even if they are deleted during the request', function () {
@@ -1275,7 +1258,7 @@ it('lists the same writes in a capture with or without a session', function () {
 
     expect(collect($inside)->map(fn (array $write) => [$write['event_type'], $write['audited']])->all())
         ->toBe(collect($outside)->map(fn (array $write) => [$write['event_type'], $write['audited']])->all())
-        ->and(imEvents('team.created'))->toBe(1);
+        ->and(imEvents('team.created'))->toBe(2);
 });
 
 it('does not authenticate anyone just by checking for a session', function () {
@@ -1302,4 +1285,18 @@ it('shows a session the user\'s own device, and pairing stays refused', function
         ->assertOk()
         ->assertJsonPath('body.device.wa_user_id', 'wa-41');
     imRequest($this, $token, 'POST', '/api/connect')->assertForbidden();
+});
+
+it('keeps a super admin\'s platform change out of the hotel\'s log (spec 050)', function () {
+    $hotel = makeHotel();
+    $target = adminOfHotel($hotel);
+    $superAdmin = imSuperAdmin();
+
+    imAsSuperAdmin($this, $superAdmin, 'PUT', "/api/superadmin/hotels/{$hotel->id}", ['name' => 'Platform Rename'])->assertOk();
+    imAsSuperAdmin($this, $superAdmin, 'PUT', "/api/superadmin/users/{$target->id}", ['name' => 'Platform Name'])->assertOk();
+
+    expect(imEvents('platform.hotel.updated'))->toBe(1)
+        ->and(imEvents('platform.user.updated'))->toBe(1)
+        ->and(imEvents('hotel.updated'))->toBe(0)
+        ->and(imEvents('user.updated'))->toBe(0);
 });

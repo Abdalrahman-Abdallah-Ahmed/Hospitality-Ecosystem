@@ -517,7 +517,7 @@ it('lets an admin assign a staff role from their own hotel and records it', func
         ->first();
 
     expect($event)->not->toBeNull()
-        ->and($event->changes['staff_role_id'])->toBe(['from' => null, 'to' => $role->id]);
+        ->and($event->changes['staff_role_id'])->toEqual(['from' => null, 'to' => $role->id]);
 });
 
 it('creates an employee with a staff role', function () {

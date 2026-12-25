@@ -205,6 +205,7 @@ return [
             'GET api/dashboard' => 'Fixed-shape daily figures; its lists are one day of the hotel\'s arrivals, departures and VIPs',
             'GET api/analytics/conversion' => 'Fixed-shape report',
             'GET api/permissions' => 'The permission enum, a fixed list',
+            'GET api/event-log/filters' => 'The choices of each activity log filter: enums, and the distinct actions, tools and staff of one hotel (spec 050)',
             'GET api/hotel-setup' => 'One hotel\'s setup state (spec 033)',
             'GET api/hotel-setup/catalog' => 'The five fixed setup presets and their questions (spec 033)',
             'GET api/available-channels' => 'The booking channel enum, a fixed list',

@@ -62,4 +62,9 @@ class StaffRole extends Model
             $this->permissions ?? [],
         )));
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
 }

@@ -19,6 +19,16 @@ class EventLogPolicy
         return $this->allows($user, Permission::HISTORY_VIEW);
     }
 
+    /**
+     * The hotel-wide log (spec 050). Admins only, with no permission of its
+     * own, like users and staff roles: it shows security events and staff IP
+     * addresses, so a staff role must not be able to grant it.
+     */
+    public function browse(User $user): bool
+    {
+        return $user->isAdmin();
+    }
+
     public function view(User $user, EventLog $eventLog): bool
     {
         return $this->allows($user, Permission::HISTORY_VIEW, $eventLog);

@@ -4,6 +4,10 @@ namespace App\Models;
 
 use App\Concerns\BelongsToHotel;
 use App\Enums\ActorKind;
+use App\Enums\AiActivityCategory;
+use App\Enums\AiAgentName;
+use App\Enums\AiTriggerKind;
+use App\Enums\EventResult;
 use App\Enums\EvidenceLevel;
 use App\Models\Concerns\Filterable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -39,6 +43,16 @@ class EventLog extends Model
         'evidence_level',
         'reason',
         'occurred_at',
+        'subject_name',
+        'actor_name',
+        'result',
+        'ai_category',
+        'ai_agent',
+        'ai_tool',
+        'ai_run_id',
+        'conversation_id',
+        'ai_trigger_kind',
+        'ai_usage',
     ];
 
     protected $casts = [
@@ -47,6 +61,11 @@ class EventLog extends Model
         'evidence_level' => EvidenceLevel::class,
         'actor_kind' => ActorKind::class,
         'occurred_at' => 'datetime',
+        'result' => EventResult::class,
+        'ai_category' => AiActivityCategory::class,
+        'ai_agent' => AiAgentName::class,
+        'ai_trigger_kind' => AiTriggerKind::class,
+        'ai_usage' => 'array',
     ];
 
     protected static function booted(): void
@@ -58,6 +77,17 @@ class EventLog extends Model
         static::deleting(function (): void {
             throw new RuntimeException('The event log is append-only; entries cannot be deleted.');
         });
+    }
+
+    /**
+     * Whether hotel staff must not see the actor's contact details or IP: a
+     * super admin (spec 027 FR-019c), or a user who no longer exists, who
+     * can't be told apart from one.
+     */
+    public function actorIsPlatformOrGone(): bool
+    {
+        return $this->actor_type === (new User)->getMorphClass()
+            && ($this->actor === null || $this->actor->isSuperAdmin());
     }
 
     public function subject(): MorphTo

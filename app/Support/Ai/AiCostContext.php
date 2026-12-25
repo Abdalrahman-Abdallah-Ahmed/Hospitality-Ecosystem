@@ -2,10 +2,10 @@
 
 namespace App\Support\Ai;
 
-use App\Enums\AiActivityResult;
 use App\Enums\AiAgentName;
 use App\Enums\AiFeature;
 use App\Enums\AiTriggerKind;
+use App\Enums\EventResult;
 use App\Exceptions\AiSpendCeilingExceededException;
 use App\Exceptions\CreditsExhaustedException;
 use App\Exceptions\FeatureNotInPlanException;
@@ -161,7 +161,7 @@ class AiCostContext
             $result = $callback();
         } catch (Throwable $e) {
             if ($opensRun) {
-                AiRun::close(AiActivityResult::FAILED, class_basename($e));
+                AiRun::close(EventResult::FAILED, class_basename($e));
             }
 
             throw $e;
@@ -171,7 +171,7 @@ class AiCostContext
         }
 
         if ($opensRun) {
-            AiRun::close(AiActivityResult::SUCCEEDED);
+            AiRun::close(EventResult::SUCCEEDED);
         }
 
         return $result;

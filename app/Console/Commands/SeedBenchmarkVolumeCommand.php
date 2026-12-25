@@ -30,7 +30,8 @@ class SeedBenchmarkVolumeCommand extends Command
     protected $signature = 'hardening:seed-volume
         {--hotels=100 : How many hotels to create}
         {--years=3 : How many years of reservations each hotel gets}
-        {--rooms=60 : Rooms per hotel}';
+        {--rooms=60 : Rooms per hotel}
+        {--events=0 : Seed one hotel with this many activity log rows instead (spec 050 SC-004)}';
 
     protected $description = 'Seed the SC-005 benchmark volume into a *_bench database';
 
@@ -54,6 +55,12 @@ class SeedBenchmarkVolumeCommand extends Command
             return self::FAILURE;
         }
 
+        if (($events = (int) $this->option('events')) > 0) {
+            $this->seedActivityLog($events);
+
+            return self::SUCCESS;
+        }
+
         $hotels = (int) $this->option('hotels');
         $years = (int) $this->option('years');
         $rooms = (int) $this->option('rooms');
@@ -72,6 +79,54 @@ class SeedBenchmarkVolumeCommand extends Command
         $this->info('Reservations: '.DB::table('reservations')->count().', bookings: '.DB::table('bookings')->count().', passages: '.DB::table('knowledge_chunks')->count());
 
         return self::SUCCESS;
+    }
+
+    /**
+     * One hotel whose activity log holds `$events` rows over a year, written
+     * by one statement: a third by the AI, 40 staff, and a single row that is
+     * the only one with its action, tool and result.
+     */
+    private function seedActivityLog(int $events): void
+    {
+        $suffix = Str::lower(Str::random(6));
+        $hotel = Hotel::create(['name' => "Log bench {$suffix}", 'slug' => "log-bench-{$suffix}", 'currency' => 'USD']);
+        $admin = User::create([
+            'name' => 'Bench Admin', 'email' => "bench-{$suffix}@example.test", 'password' => Str::random(32),
+            'role' => UserRole::ADMIN, 'hotel_id' => $hotel->id,
+        ]);
+
+        DB::statement(<<<'SQL'
+            INSERT INTO event_log (
+                id, hotel_id, event_type, subject_type, subject_id, subject_name, actor_type, actor_id, actor_name, actor_kind,
+                result, ai_category, ai_agent, ai_tool, ai_run_id, conversation_id, evidence_level, occurred_at
+            )
+            SELECT
+                gen_random_uuid(), ?::uuid,
+                (ARRAY['reservation.updated','booking.created','guest.updated','task.created','stay.checked_in','room.updated','user.signed_in','sale.created'])[1 + n % 8],
+                (ARRAY['App\Models\Reservation','App\Models\Booking','App\Models\Guest','App\Models\Task','App\Models\Stay','App\Models\Room','App\Models\User','App\Models\Sale'])[1 + n % 8],
+                md5('record' || (n % 50000))::uuid, 'Record ' || (n % 50000),
+                'App\Models\User', md5('staff' || (n % 40))::uuid, 'Staff ' || (n % 40),
+                CASE WHEN n % 3 = 0 THEN 'ai_agent' ELSE 'user' END,
+                'succeeded',
+                CASE WHEN n % 3 = 0 THEN 'data_change' END,
+                CASE WHEN n % 3 = 0 THEN (ARRAY['concierge','admin_advisor','insights'])[1 + n % 3] END,
+                CASE WHEN n % 3 = 0 THEN 'Tool' || (n % 30) END,
+                CASE WHEN n % 3 = 0 THEN md5('run' || (n / 5))::uuid END,
+                CASE WHEN n % 3 = 0 THEN 'conv-' || (n % 5000) END,
+                'L1', NOW() - (n * INTERVAL '31 seconds')
+            FROM generate_series(1, ?) AS n
+        SQL, [$hotel->id, $events]);
+
+        // The row only one filter value matches, the oldest in the log.
+        DB::table('event_log')->insert([
+            'id' => (string) Str::uuid7(), 'hotel_id' => $hotel->id, 'event_type' => 'refused', 'actor_kind' => 'import', 'result' => 'failed',
+            'ai_category' => 'guest_outreach', 'ai_agent' => 'knowledge', 'ai_tool' => 'RareTool', 'conversation_id' => 'conv-rare',
+            'ai_run_id' => (string) Str::uuid7(), 'occurred_at' => now()->subYears(3),
+        ]);
+
+        DB::statement('ANALYZE event_log');
+
+        $this->info("Hotel {$hotel->id}, admin {$admin->id}, rows: ".DB::table('event_log')->where('hotel_id', $hotel->id)->count());
     }
 
     private function seedHotel(int $number, int $years, int $roomCount): void

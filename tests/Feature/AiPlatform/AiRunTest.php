@@ -9,7 +9,6 @@ use App\Enums\InboundMessageStatus;
 use App\Enums\SenderType;
 use App\Exceptions\AiSpendCeilingExceededException;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
-use App\Models\AiActivity;
 use App\Models\AiUsageLog;
 use App\Models\EventLog;
 use App\Models\Guest;
@@ -58,7 +57,7 @@ function runGuestTurn(Guest $guest, string $text = 'What time is breakfast?'): v
 
 function runRows(): Collection
 {
-    return AiActivity::withoutGlobalScope('hotel')->where('category', 'ai_run')->get();
+    return aiEntries()->where('ai_category', 'ai_run')->get();
 }
 
 it('writes one run row per Concierge turn, with its usage, conversation and guest', function () {
@@ -71,16 +70,16 @@ it('writes one run row per Concierge turn, with its usage, conversation and gues
     $run = runRows()->sole();
     $logs = AiUsageLog::where('ai_run_id', $run->id)->get();
 
-    expect($run->agent->value)->toBe('concierge')
-        ->and($run->trigger_kind)->toBe(AiTriggerKind::GUEST_MESSAGE)
+    expect($run->ai_agent->value)->toBe('concierge')
+        ->and($run->ai_trigger_kind)->toBe(AiTriggerKind::GUEST_MESSAGE)
         ->and($run->result->value)->toBe('succeeded')
-        ->and($run->action)->toBe('run.completed')
+        ->and($run->event_type)->toBe('run.completed')
         ->and($run->ai_run_id)->toBe($run->id)
         ->and($run->hotel_id)->toBe($hotel->id)
-        ->and($run->acted_for_id)->toBe($guest->id)
+        ->and($run->actor_id)->toBe($guest->id)
         ->and($run->conversation_id)->not->toBeNull()
         ->and($logs)->not->toBeEmpty()
-        ->and($run->usage)->toBe([
+        ->and($run->ai_usage)->toBe([
             'requests' => $logs->count(),
             'input_tokens' => (int) $logs->sum('input_tokens'),
             'output_tokens' => (int) $logs->sum('output_tokens'),
@@ -112,8 +111,8 @@ it('links a write made during the turn to the run, in both the activity list and
     runGuestTurn($guest, 'Can I get extra towels?');
 
     $run = runRows()->sole();
-    $change = AiActivity::withoutGlobalScope('hotel')->where('category', 'data_change')->sole();
-    $event = EventLog::withoutGlobalScope('hotel')->where('subject_id', $change->target_id)->where('event_type', 'task.created')->sole();
+    $change = aiEntries()->where('ai_category', 'data_change')->sole();
+    $event = EventLog::withoutGlobalScope('hotel')->where('subject_id', $change->subject_id)->where('event_type', 'task.created')->sole();
 
     expect($change->ai_run_id)->toBe($run->id)
         ->and($change->result->value)->toBe('succeeded')
@@ -149,7 +148,7 @@ it('fills in the conversation on a guest\'s very first message', function () {
     $run = runRows()->sole();
 
     expect($run->conversation_id)->toBe($conversationId)
-        ->and(AiActivity::withoutGlobalScope('hotel')->where('category', 'data_change')->sole()->conversation_id)->toBe($conversationId);
+        ->and(aiEntries()->where('ai_category', 'data_change')->sole()->conversation_id)->toBe($conversationId);
 });
 
 it('opens no extra run for nested AI calls', function () {
@@ -162,8 +161,8 @@ it('opens no extra run for nested AI calls', function () {
 
     $run = runRows()->sole();
 
-    expect($run->agent->value)->toBe('insights')
-        ->and($run->usage)->toBe(['requests' => 1, 'input_tokens' => 10, 'output_tokens' => 5, 'cached_tokens' => 0]);
+    expect($run->ai_agent->value)->toBe('insights')
+        ->and($run->ai_usage)->toBe(['requests' => 1, 'input_tokens' => 10, 'output_tokens' => 5, 'cached_tokens' => 0]);
 });
 
 it('records a run stopped by the spend ceiling as refused, with no usage', function () {
@@ -177,8 +176,8 @@ it('records a run stopped by the spend ceiling as refused, with no usage', funct
 
     expect($run->result->value)->toBe('refused')
         ->and($run->reason)->toBe('spend_ceiling')
-        ->and($run->agent->value)->toBe('guest_memory')
-        ->and($run->usage)->toBeNull();
+        ->and($run->ai_agent->value)->toBe('guest_memory')
+        ->and($run->ai_usage)->toBeNull();
 });
 
 it('records a run that threw as failed', function () {
@@ -200,9 +199,9 @@ it('names an advisor chat run admin_advisor, with its conversation', function ()
 
     $run = runRows()->sole();
 
-    expect($run->agent->value)->toBe('admin_advisor')
-        ->and($run->trigger_kind)->toBe(AiTriggerKind::STAFF_REQUEST)
-        ->and($run->acted_for_id)->toBe($s['admin']->id)
+    expect($run->ai_agent->value)->toBe('admin_advisor')
+        ->and($run->ai_trigger_kind)->toBe(AiTriggerKind::STAFF_REQUEST)
+        ->and($run->actor_id)->toBe($s['admin']->id)
         ->and($run->conversation_id)->toBe($response->json('body.conversation_id'));
 });
 
@@ -211,5 +210,5 @@ it('records a call that names no agent as unattributed, and reads it back', func
 
     AiCostContext::for(AiTriggerKind::SCHEDULED_JOB, $hotel, callback: fn () => null);
 
-    expect(runRows()->sole()->agent->value)->toBe('unattributed');
+    expect(runRows()->sole()->ai_agent->value)->toBe('unattributed');
 });

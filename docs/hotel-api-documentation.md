@@ -295,7 +295,7 @@ Same as [show](#2-get-a-single-hotel): `404` if the id doesn't exist, `403` if t
 
 ### While Impersonating
 
-An update through a super admin's [impersonation session](superadmin-impersonation-api-documentation.md) records one `hotel.updated` event naming the super admin, with the changed field names in `context.changed_fields` and no values. The same update from any other token records nothing new.
+Every update made on the hotel side records one `hotel.updated` event with each changed field's `from` and `to` *(since 2026-12-25)*, read in the [activity log](event-log-api-documentation.md). In a super admin's [impersonation session](superadmin-impersonation-api-documentation.md) it names the super admin.
 
 ## Validation Errors
 

@@ -2,9 +2,8 @@
 
 use App\Ai\Tools\Admin\AdminToolset;
 use App\Ai\Tools\Admin\GuardedTool;
-use App\Enums\AiActivityResult;
+use App\Enums\EventResult;
 use App\Enums\Permission;
-use App\Models\AiActivity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -134,10 +133,10 @@ it('records every refused write as refused, for the employee, without revealing 
     }
 
     // FR-012: each refused write is still an AI action the hotel can see.
-    $refused = AiActivity::withoutGlobalScope('hotel')
-        ->where('result', AiActivityResult::REFUSED->value)
+    $refused = aiEntries()
+        ->where('result', EventResult::REFUSED->value)
         ->get();
 
-    expect($refused->pluck('tool')->sort()->values()->all())->toBe($writes->sort()->values()->all())
-        ->and($refused->pluck('acted_for_id')->unique()->all())->toBe([$employee->id]);
+    expect($refused->pluck('ai_tool')->sort()->values()->all())->toBe($writes->sort()->values()->all())
+        ->and($refused->pluck('actor_id')->unique()->all())->toBe([$employee->id]);
 });

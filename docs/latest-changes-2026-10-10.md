@@ -110,7 +110,7 @@ Usage metering gains `proactive_messages_sent`.
 - **AI activity.** `GET /api/ai-activity` lists everything the AI did for the hotel: each run
   (with token usage), each change it made or attempted (succeeded, refused or failed), and
   each pitch and proactive message. Under `history.view`. Provider cost is shown to super
-  admins only. See [AI Activity API](ai-activity-api-documentation.md).
+  admins only. See AI Activity API (removed 2026-12-25; see [Activity Log API](event-log-api-documentation.md)).
 - **Record history** now covers `booking`, `room`, `room-type` and `guest-memory`.
 
 ### Breaking changes

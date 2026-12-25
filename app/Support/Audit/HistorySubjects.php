@@ -3,19 +3,35 @@
 namespace App\Support\Audit;
 
 use App\Models\Activity;
+use App\Models\ActivityCategory;
 use App\Models\AiInsights;
 use App\Models\Booking;
 use App\Models\Guest;
 use App\Models\GuestMemory;
+use App\Models\Hotel;
+use App\Models\HotelGroup;
+use App\Models\HotelPolicy;
+use App\Models\HotelSetup;
 use App\Models\KnowledgeBaseArticle;
+use App\Models\KnowledgeDocument;
+use App\Models\KnowledgeIndexRebuild;
 use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
+use App\Models\RecommendationOutcome;
 use App\Models\Reservation;
+use App\Models\ReservationGuest;
+use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Sale;
+use App\Models\StaffRole;
 use App\Models\Stay;
 use App\Models\Task;
+use App\Models\TaskCategory;
+use App\Models\Team;
+use App\Models\User;
+use App\Models\VoucherEmailRequest;
+use App\Models\VoucherTemplate;
 
 /**
  * The record types whose history can be read at /api/history/{type}/{id},
@@ -46,12 +62,28 @@ class HistorySubjects
     ];
 
     /**
-     * Named in the AI activity list, but with no history of their own.
+     * Named in the activity log, but with no history of their own.
      *
      * @var array<string, class-string>
      */
     private const NAMED_ONLY = [
         'proactive-message' => ProactiveMessage::class,
+        'user' => User::class,
+        'team' => Team::class,
+        'hotel' => Hotel::class,
+        'hotel-account' => HotelGroup::class,
+        'task-category' => TaskCategory::class,
+        'activity-category' => ActivityCategory::class,
+        'hotel-policy' => HotelPolicy::class,
+        'staff-role' => StaffRole::class,
+        'knowledge-document' => KnowledgeDocument::class,
+        'knowledge-rebuild' => KnowledgeIndexRebuild::class,
+        'voucher-template' => VoucherTemplate::class,
+        'voucher-email-request' => VoucherEmailRequest::class,
+        'reservation-guest' => ReservationGuest::class,
+        'reservation-room' => ReservationRoom::class,
+        'recommendation-outcome' => RecommendationOutcome::class,
+        'hotel-setup' => HotelSetup::class,
     ];
 
     /**

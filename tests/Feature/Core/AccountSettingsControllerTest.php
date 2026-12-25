@@ -71,3 +71,21 @@ it('refuses employees, and the owner of another account', function () {
     spRequest($this, $otherOwner, 'PATCH', '/api/settings/account/general', ['values' => ['language' => 'ar']])->assertOk();
     expect($hotel->hotelGroup->fresh()->settings['general']['language'] ?? null)->toBeNull();
 });
+
+it('puts an account-wide change in the log of each of its hotels, and no other (spec 050)', function () {
+    [$owner, $hotel] = astAccount();
+    $second = Hotel::create(['name' => 'Second', 'slug' => 'second-'.uniqid(), 'hotel_group_id' => $hotel->hotel_group_id]);
+    [, $elsewhere] = hsOwner('Elsewhere Hotel');
+
+    cmaRequest($this, $owner, 'PATCH', '/api/settings/account/general', ['values' => ['language' => 'ar']])->assertOk();
+
+    $rows = EventLog::withoutGlobalScope('hotel')->where('event_type', 'hotel_group.settings_updated')->get();
+
+    expect($rows->pluck('hotel_id')->sort()->values()->all())->toBe(collect([$hotel->id, $second->id])->sort()->values()->all())
+        ->and($rows->pluck('context.change_id')->unique())->toHaveCount(1)
+        ->and($rows->pluck('hotel_id'))->not->toContain($elsewhere->id);
+
+    $entry = cmaRequest($this, $owner, 'GET', '/api/event-log?event_type=hotel_group.settings_updated')->assertOk()->json('body.data.0');
+
+    expect($entry['account_wide'])->toBeTrue()->and($entry['subject']['type'])->toBe('hotel-account');
+});

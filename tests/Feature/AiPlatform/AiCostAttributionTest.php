@@ -845,6 +845,9 @@ it('backfills the capability of existing calls from their run, then from their a
         return $id;
     };
 
+    // The table the backfill reads went in spec 050, which recreates it on the way down.
+    (require database_path('migrations/2026_12_26_000002_move_ai_activities_to_event_log.php'))->down();
+
     DB::table('ai_activities')->insert([
         'id' => $runId,
         'ai_run_id' => $runId,

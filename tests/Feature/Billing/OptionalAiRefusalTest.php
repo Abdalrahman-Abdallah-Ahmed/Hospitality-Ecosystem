@@ -4,7 +4,6 @@ use App\Ai\Agents\GuestMemoryAgent;
 use App\Ai\Agents\InsightsAgent;
 use App\Enums\GuestMemoryExtractionStatus;
 use App\Jobs\CreateAiInsightsJob;
-use App\Models\AiActivity;
 use App\Models\GuestMemoryExtraction;
 use App\Services\StayLifecycleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,7 +33,7 @@ it('ends an insights run without prompting, recording credits_exhausted', functi
     Bus::dispatchSync(new CreateAiInsightsJob(['user' => $owner]));
 
     InsightsAgent::assertNeverPrompted();
-    expect(AiActivity::withoutGlobalScope('hotel')->latest('id')->first()?->reason)->toBe('credits_exhausted');
+    expect(aiEntries()->latest('id')->first()?->reason)->toBe('credits_exhausted');
 });
 
 it('stops a guest memory extraction as skipped for credits', function () {

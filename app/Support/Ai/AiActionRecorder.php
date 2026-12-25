@@ -2,8 +2,8 @@
 
 namespace App\Support\Ai;
 
-use App\Enums\AiActivityResult;
 use App\Enums\AiAgentName;
+use App\Enums\EventResult;
 use App\Support\Audit\EventLogger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -11,11 +11,11 @@ use Stringable;
 use Throwable;
 
 /**
- * Every AI write action goes through here, so each one leaves exactly one
- * data_change entry, whatever happened (SPEC-083 R3):
+ * Every AI write action goes through here, so each one is in the activity log,
+ * whatever happened (SPEC-083 R3, spec 050):
  *
- * - succeeded: something was written and committed. The target is the first
- *   audited record it changed (or the first record, if none is audited).
+ * - succeeded: something was written and committed. Each audited record it
+ *   changed has its own entry; if none is audited, one entry names the first.
  * - refused: the tool returned without writing anything — a permission,
  *   validation or business rule said no. Tools say no by returning a
  *   message, so that message (system-written, trimmed) is the reason.
@@ -61,7 +61,7 @@ class AiActionRecorder
         AiActivityRecorder::dataChange(
             agent: $agent,
             tool: $tool,
-            result: AiActivityResult::REFUSED,
+            result: EventResult::REFUSED,
             action: 'refused',
             actedFor: $actedFor,
             conversationId: $conversationId,
@@ -96,7 +96,7 @@ class AiActionRecorder
             AiActivityRecorder::dataChange(
                 agent: $agent,
                 tool: $tool,
-                result: AiActivityResult::FAILED,
+                result: EventResult::FAILED,
                 action: 'failed',
                 actedFor: $actedFor,
                 conversationId: $conversationId,
@@ -111,7 +111,7 @@ class AiActionRecorder
                 AiActivityRecorder::dataChange(
                     agent: $agent,
                     tool: $tool,
-                    result: AiActivityResult::REFUSED,
+                    result: EventResult::REFUSED,
                     action: 'refused',
                     actedFor: $actedFor,
                     conversationId: $conversationId,
@@ -122,18 +122,19 @@ class AiActionRecorder
             return $result;
         }
 
-        $first = collect($writes)->firstWhere('audited', true) ?? $writes[0];
-
-        AiActivityRecorder::dataChange(
-            agent: $agent,
-            tool: $tool,
-            result: AiActivityResult::SUCCEEDED,
-            action: $first['event_type'],
-            target: $first['subject'],
-            changesCount: collect($writes)->map(fn (array $write) => $write['subject']::class.':'.$write['subject']->getKey())->unique()->count(),
-            actedFor: $actedFor,
-            conversationId: $conversationId,
-        );
+        // An audited write already has its own entry, stamped as the AI's
+        // (spec 050): only a write nothing else records gets one here.
+        if (! collect($writes)->contains('audited', true)) {
+            AiActivityRecorder::dataChange(
+                agent: $agent,
+                tool: $tool,
+                result: EventResult::SUCCEEDED,
+                action: $writes[0]['event_type'],
+                target: $writes[0]['subject'],
+                actedFor: $actedFor,
+                conversationId: $conversationId,
+            );
+        }
 
         return $result;
     }

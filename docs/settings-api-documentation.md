@@ -84,7 +84,7 @@ Some sections add read-only keys:
 
 - `values` sets fields. An object field (`branding`, `proactive`, `kinds`) is **merged** over what applies: send only the keys you change.
 - `reset` removes the hotel's own value, so the account's (or the default) applies again. It takes a field key, or a dotted key inside an object field: `proactive.quiet_hours`, `kinds.task.completed`.
-- The answer is the updated section. Every change is recorded in the event log as `settings_updated`, with each changed field's `from` and `to`, the voucher section's `default_templates` included.
+- The answer is the updated section. Every change is recorded in the event log as `settings_updated` (an account-wide one once for each hotel of the account, *since 2026-12-25*), with each changed field's `from` and `to`, the voucher section's `default_templates` included.
 
 | Status | When |
 | --- | --- |

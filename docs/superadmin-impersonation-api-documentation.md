@@ -144,7 +144,7 @@ These two never appear on a hotel's history.
 During a session's request:
 
 - **Audited writes** have the super admin as actor, and `context.impersonated_user_id` set to the user. `actor_kind` doesn't change, so an AI write stays `ai_agent`.
-- **Writes to hotel settings, teams, task categories, activity categories and hotel policies**, which aren't audited otherwise, record one event each (for example `team.updated`), with `context.changed_fields` holding field names and never values. A guest memories toggle also keeps its own event. Deleting a team or task category that a hotel setting points at also records `hotel.updated`, naming the setting the database cleared. Other callers record nothing new.
+- **Teams, task categories, activity categories, hotel policies, users and the hotel record** are audited for every hotel-side caller *(since 2026-12-25)*, with changed values; a policy's `content` is named only. A guest memories toggle also keeps its own event. Deleting a team or task category that a hotel setting points at also records `hotel.updated`.
 
 Sentry events for these requests are tagged `impersonating = "true"` and `impersonator_id`.
 
@@ -157,5 +157,4 @@ Sentry events for these requests are tagged `impersonating = "true"` and `impers
 - **`expires_at` is the latest a session could have ended, not always when it did.** `revoke-tokens`, a password reset and deleting either user all end it with no end event.
 - **Running sessions can't be listed.** `token_id` is returned at start and stored on the events, but no endpoint shows it.
 - **Revoking a super admin's own tokens leaves their sessions running**, for up to 30 minutes. Deleting that super admin ends them.
-- **Stored event rows for the five record types above can't be read through the API yet**, because none of them is a history record type.
 - **Hotel staff can see who acted.** A history row shows a super admin's id and name, but not their email, phone or IP. See [history-api-documentation.md](history-api-documentation.md).

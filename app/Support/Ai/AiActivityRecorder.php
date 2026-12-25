@@ -3,44 +3,47 @@
 namespace App\Support\Ai;
 
 use App\Enums\AiActivityCategory;
-use App\Enums\AiActivityResult;
 use App\Enums\AiAgentName;
 use App\Enums\AiTriggerKind;
-use App\Models\AiActivity;
+use App\Enums\EventResult;
+use App\Models\EventLog;
+use App\Support\Audit\EventLogger;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 /**
- * The single writer of ai_activities (SPEC-083). Takes identifiers and short
- * system-written reasons only: no conversation text, prompt, model output or
- * memory content ever reaches it (FR-024).
+ * What the AI did that is not a record change of its own (SPEC-083), kept in
+ * the one activity log (spec 050). Takes identifiers and short system-written
+ * reasons only: no conversation text, prompt, model output or memory content
+ * ever reaches it (FR-024).
  */
 class AiActivityRecorder
 {
     public static function dataChange(
         AiAgentName|string $agent,
         string $tool,
-        AiActivityResult $result,
+        EventResult $result,
         string $action,
         ?Model $target = null,
-        int $changesCount = 0,
         ?Model $actedFor = null,
         ?string $conversationId = null,
         ?string $reason = null,
-    ): AiActivity {
+    ): EventLog {
         return self::write([
-            'category' => AiActivityCategory::DATA_CHANGE,
-            'agent' => self::agent($agent),
-            'tool' => self::toolName($tool),
-            'action' => $action,
+            'ai_category' => AiActivityCategory::DATA_CHANGE,
+            'ai_agent' => self::agent($agent),
+            'ai_tool' => self::toolName($tool),
+            'event_type' => $action,
             'result' => $result,
             'reason' => $reason,
-            'changes_count' => $changesCount,
             'conversation_id' => $conversationId ?? AiRun::conversationId(),
         ], $target, $actedFor);
     }
 
+    /**
+     * @param  array<string, mixed>|null  $changes
+     */
     public static function outreach(
         string $action,
         Model $target,
@@ -48,15 +51,17 @@ class AiActivityRecorder
         string $tool,
         ?string $reason = null,
         ?string $conversationId = null,
-    ): AiActivity {
+        ?array $changes = null,
+    ): EventLog {
         return self::write([
-            'category' => AiActivityCategory::GUEST_OUTREACH,
-            'agent' => AiAgentName::CONCIERGE,
-            'tool' => $tool,
-            'action' => $action,
-            'result' => AiActivityResult::SUCCEEDED,
+            'ai_category' => AiActivityCategory::GUEST_OUTREACH,
+            'ai_agent' => AiAgentName::CONCIERGE,
+            'ai_tool' => $tool,
+            'event_type' => $action,
+            'result' => EventResult::SUCCEEDED,
             'reason' => $reason,
             'conversation_id' => $conversationId ?? AiRun::conversationId(),
+            'changes' => $changes,
         ], $target, $actedFor);
     }
 
@@ -70,45 +75,34 @@ class AiActivityRecorder
         ?string $hotelId,
         ?Model $actedFor,
         ?string $conversationId,
-        AiActivityResult $result,
+        EventResult $result,
         ?string $reason,
         ?array $usage,
-    ): AiActivity {
+    ): EventLog {
         return self::write([
-            'id' => $id,
             'ai_run_id' => $id,
             'hotel_id' => $hotelId,
-            'category' => AiActivityCategory::AI_RUN,
-            'agent' => $agent,
-            'action' => 'run.completed',
+            'ai_category' => AiActivityCategory::AI_RUN,
+            'ai_agent' => $agent,
+            'event_type' => 'run.completed',
             'result' => $result,
             'reason' => $reason,
             'conversation_id' => $conversationId,
-            'trigger_kind' => $kind,
-            'usage' => $usage,
-        ], null, $actedFor);
+            'ai_trigger_kind' => $kind,
+            'ai_usage' => $usage,
+        ], null, $actedFor, $id);
     }
 
     /**
-     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>  $entry
      */
-    private static function write(array $attributes, ?Model $target, ?Model $actedFor): AiActivity
+    private static function write(array $entry, ?Model $target, ?Model $actedFor, ?string $id = null): EventLog
     {
-        $attributes['reason'] = isset($attributes['reason']) ? Str::limit($attributes['reason'], 200, '') : null;
-        $attributes['ai_run_id'] ??= AiRun::id();
-        $attributes['hotel_id'] ??= $target?->getAttribute('hotel_id') ?? AiRun::hotelId() ?? TenantContext::currentHotelId();
+        $entry['reason'] = isset($entry['reason']) ? Str::limit($entry['reason'], 200, '') : null;
+        $entry['ai_run_id'] ??= AiRun::id();
+        $entry['hotel_id'] ??= $target?->getAttribute('hotel_id') ?? AiRun::hotelId() ?? TenantContext::currentHotelId();
 
-        $activity = (new AiActivity)->forceFill([
-            ...$attributes,
-            'target_type' => $target?->getMorphClass(),
-            'target_id' => $target?->getKey(),
-            'acted_for_type' => $actedFor?->getMorphClass(),
-            'acted_for_id' => $actedFor?->getKey(),
-            'occurred_at' => now(),
-        ]);
-        $activity->save();
-
-        return $activity;
+        return EventLogger::recordAi($entry, $target, $actedFor, $id);
     }
 
     private static function agent(AiAgentName|string $agent): AiAgentName

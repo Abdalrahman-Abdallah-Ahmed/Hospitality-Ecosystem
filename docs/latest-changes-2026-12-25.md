@@ -33,3 +33,24 @@ removal of the old fields and endpoints.
 - Conversion analytics keeps `settlement_rate`, `settled_value` and `settled_value_by_currency`. They
   now count sales that are not voided, so a cancelled payment no longer counts as paid.
 - The usage code `transaction_rows_imported` keeps its name; its label is "Sale rows imported".
+
+## One activity log (spec 050)
+
+**Breaking**
+
+- `GET /api/ai-activity` is **removed**. Use `GET /api/event-log?actor_kind=ai_agent`
+  ([documentation](event-log-api-documentation.md)). `category`/`agent`/`tool` became
+  `ai_category`/`ai_agent`/`ai_tool`, `acted_for_id` became `actor_id`, `target_type` became
+  `subject_type`, and `changes_count` is gone.
+- Only **hotel admins** can read the new log. Employees with `history.view` keep record history but
+  lose the AI activity list.
+
+**Added**
+
+- `GET /api/event-log` and `GET /api/event-log/filters`.
+
+**Deploying**: stop the queue workers before `migrate`, and start them after. A worker still running
+the old code writes to `ai_activities`, which the migration removes.
+- Now recorded: users, teams, task and activity categories, hotel policies, the hotel record,
+  sign-ins, sign-outs, failed sign-ins and registrations. Account-wide settings appear in every hotel
+  of the account.

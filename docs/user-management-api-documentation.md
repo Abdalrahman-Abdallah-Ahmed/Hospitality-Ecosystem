@@ -281,7 +281,7 @@ A super admin creates users through [the super admin API](superadmin-accounts-ap
 - **Same hotel.** A role from another hotel, or any role when there is no hotel context, returns `403` `{ "message": "The selected staff role does not belong to you.", "code": 403, "body": null }`.
 - **`null` means the defaults.** An employee with no role gets the default employee permissions.
 - **Promotion clears it.** Updating an employee's `role` to `admin` sets `staff_role_id` to `null` automatically.
-- **Audited.** Every change is written to the event log as `user.staff_role_assigned`.
+- **Audited.** A change of role alone is written to the event log as `user.staff_role_assigned`; with other changes it is a field of `user.created` or `user.updated`. Creating, editing and deleting users, and password changes, are in the [activity log](event-log-api-documentation.md) *(since 2026-12-25)*; a password is named, never stored.
 
 ### Success Response
 

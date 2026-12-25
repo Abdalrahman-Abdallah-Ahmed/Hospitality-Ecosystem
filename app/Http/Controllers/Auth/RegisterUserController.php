@@ -11,6 +11,7 @@ use App\Http\Resources\UserResource;
 use App\Models\Hotel;
 use App\Models\User;
 use App\Notifications\WelcomeNotification;
+use App\Support\Audit\EventLogger;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -44,7 +45,9 @@ class RegisterUserController extends Controller
     {
         $validated = $request->validated();
 
-        [$user, $hotel] = DB::transaction(function () use ($validated) {
+        // One entry for the whole registration: the user has no hotel, and
+        // nobody is signed in, while the records are being created.
+        [$user, $hotel] = EventLogger::withoutRecording(fn () => DB::transaction(function () use ($validated) {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -74,7 +77,9 @@ class RegisterUserController extends Controller
             ]);
 
             return [$user, $hotel];
-        });
+        }));
+
+        EventLogger::actingAs($user, fn () => EventLogger::record($hotel, 'registered'));
 
         event(new Registered($user));
 

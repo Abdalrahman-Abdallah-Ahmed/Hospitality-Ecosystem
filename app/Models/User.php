@@ -8,6 +8,7 @@ use App\Enums\NotificationKind;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Concerns\Filterable;
+use App\Models\Concerns\RecordsHotelSideEvents;
 use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\Metering\MeteringService;
 use App\Services\Notifications\NotificationChannels;
@@ -37,6 +38,10 @@ class User extends Authenticatable implements HasLocalePreference
     /** @use HasFactory<UserFactory> */
     use Filterable, HasApiTokens, HasFactory, HasUuids, Notifiable, SavesFullPhoneNumbers {
         HasApiTokens::createToken as issueToken;
+    }
+
+    use RecordsHotelSideEvents {
+        loggedChangeSet as baseLoggedChangeSet;
     }
 
     protected $keyType = 'string';
@@ -202,6 +207,65 @@ class User extends Authenticatable implements HasLocalePreference
     protected function phoneColumns(): array
     {
         return ['phone_number'];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function eventLoggedAttributes(): array
+    {
+        return ['name', 'email', 'role', 'phone_number', 'team_id', 'staff_role_id'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function eventNameOnlyAttributes(): array
+    {
+        return ['password'];
+    }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
+
+    /**
+     * A super admin is the platform's own record, in no hotel's log.
+     */
+    public function skipsEventLog(string $verb): bool
+    {
+        return $this->isSuperAdmin() || $this->writtenFromPlatform();
+    }
+
+    /**
+     * A change of staff role or password on its own is named as such.
+     */
+    public function eventVerbFor(string $verb): string
+    {
+        if ($verb !== 'updated') {
+            return $verb;
+        }
+
+        return match (array_values(array_diff(array_keys($this->getChanges()), ['updated_at', 'remember_token']))) {
+            ['staff_role_id'] => 'staff_role_assigned',
+            ['password'] => 'password_changed',
+            default => $verb,
+        };
+    }
+
+    /**
+     * A new user's staff role is what they may do, so their creation keeps it.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function loggedChangeSet(bool $withFrom): array
+    {
+        if (! $withFrom && $this->staff_role_id !== null) {
+            return ['staff_role_id' => ['to' => $this->staff_role_id]];
+        }
+
+        return $this->baseLoggedChangeSet($withFrom);
     }
 
     /**

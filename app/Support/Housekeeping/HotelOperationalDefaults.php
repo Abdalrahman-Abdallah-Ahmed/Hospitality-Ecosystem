@@ -5,6 +5,7 @@ namespace App\Support\Housekeeping;
 use App\Models\Hotel;
 use App\Models\TaskCategory;
 use App\Models\Team;
+use App\Support\Audit\EventLogger;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +23,8 @@ class HotelOperationalDefaults
 {
     public static function ensure(Hotel $hotel): void
     {
-        DB::transaction(function () use ($hotel): void {
+        // Defaults nobody chose, so not an entry in the hotel's activity log.
+        EventLogger::withoutRecording(fn () => DB::transaction(function () use ($hotel): void {
             $changes = [];
 
             $housekeeping = self::team($hotel, $hotel->housekeeping_team_id, 'Housekeeping', $changes, 'housekeeping_team_id');
@@ -35,7 +37,7 @@ class HotelOperationalDefaults
             if ($changes !== []) {
                 $hotel->forceFill($changes)->saveQuietly();
             }
-        });
+        }));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\EventResult;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\Hotel;
@@ -10,6 +11,7 @@ use App\Services\Auth\LoginChallenge;
 use App\Services\Auth\SessionIssuer;
 use App\Services\Auth\TwoFactor;
 use App\Services\Superadmin\Impersonation;
+use App\Support\Audit\EventLogger;
 use App\Support\Impersonation\CurrentImpersonation;
 use App\Support\Suspension\HotelAccess;
 use App\Support\Suspension\SuspendedResponse;
@@ -51,13 +53,18 @@ class AuthenticatedSessionController extends Controller
         // For this request only: a token API keeps no session (spec 039).
         $guard = Auth::guard('web');
 
-        if (! $guard->once(Arr::only($credentials, ['email', 'password']))) {
+        // Signing in can re-hash the password, which is not a change anyone made.
+        if (! EventLogger::withoutRecording(fn () => $guard->once(Arr::only($credentials, ['email', 'password'])))) {
+            $this->recordFailedSignIn($guard->getLastAttempted(), 'password');
+
             return apiResponse('Invalid credentials.', 401);
         }
 
         $user = $guard->user();
 
         if ($refusal = $this->refusedAsSuspended($user)) {
+            $this->recordFailedSignIn($user, 'suspended', EventResult::REFUSED);
+
             return $refusal;
         }
 
@@ -85,11 +92,15 @@ class AuthenticatedSessionController extends Controller
             'recovery_code' => ['required_without:code', 'nullable', 'string', 'max:64'],
         ]);
 
-        $result = $challenges->attempt($validated['challenge'], fn (User $user) => $twoFactor->verify(
-            $user,
-            $validated['code'] ?? null,
-            $validated['recovery_code'] ?? null,
-        ));
+        $result = $challenges->attempt($validated['challenge'], function (User $user) use ($twoFactor, $validated): bool {
+            $passed = $twoFactor->verify($user, $validated['code'] ?? null, $validated['recovery_code'] ?? null);
+
+            if (! $passed) {
+                $this->recordFailedSignIn($user, 'two_factor');
+            }
+
+            return $passed;
+        });
 
         if (! $result) {
             throw ValidationException::withMessages(['code' => __('settings.errors.two_factor_failed')]);
@@ -97,7 +108,13 @@ class AuthenticatedSessionController extends Controller
 
         [$user, $deviceName] = $result;
 
-        return $this->refusedAsSuspended($user) ?? $this->signedIn($user, $request, $deviceName);
+        if ($refusal = $this->refusedAsSuspended($user)) {
+            $this->recordFailedSignIn($user, 'suspended', EventResult::REFUSED);
+
+            return $refusal;
+        }
+
+        return $this->signedIn($user, $request, $deviceName);
     }
 
     /**
@@ -132,6 +149,7 @@ class AuthenticatedSessionController extends Controller
     {
         $enrolOnly = app(TwoFactor::class)->required($user) && ! $user->hasTwoFactor();
         $token = app(SessionIssuer::class)->issue($user, $request, $deviceName, $enrolOnly);
+        $this->recordSignIn($user, 'signed_in', actor: $user);
 
         return apiResponse('Authenticated successfully.', 200, [
             'token' => $token,
@@ -149,9 +167,30 @@ class AuthenticatedSessionController extends Controller
             $impersonation->endCurrent($token);
         } else {
             $request->user()->currentAccessToken()->delete();
+            $this->recordSignIn($request->user(), 'signed_out', actor: $request->user());
         }
 
         return apiResponse('Logged out successfully.');
+    }
+
+    private function recordFailedSignIn(?User $user, string $reason, EventResult $result = EventResult::FAILED): void
+    {
+        $this->recordSignIn($user, 'sign_in_failed', result: $result, reason: $reason);
+    }
+
+    /**
+     * Written after the response, so an email with an account answers no more
+     * slowly than one without, and a failure to record never fails a sign-in.
+     * `always`, because deferred work is otherwise skipped on an error answer.
+     * A super admin belongs to no hotel, and an unknown email to no one.
+     */
+    private function recordSignIn(?User $user, string $verb, ?User $actor = null, EventResult $result = EventResult::SUCCEEDED, ?string $reason = null): void
+    {
+        if (! $user || $user->isSuperAdmin()) {
+            return;
+        }
+
+        defer(fn () => EventLogger::recordSignIn($user, $verb, $actor, $result, $reason), always: true);
     }
 
     public function whatsappVerify(Request $request)

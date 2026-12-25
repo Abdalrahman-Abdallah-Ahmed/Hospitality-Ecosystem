@@ -4,7 +4,6 @@ use App\Ai\Agents\AdminAdvisorAgent;
 use App\Enums\CreditGrantSource;
 use App\Enums\MeterFeature;
 use App\Exceptions\AiSpendCeilingExceededException;
-use App\Models\AiActivity;
 use App\Models\HotelGroup;
 use App\Services\AiCost\AiSpendCeiling;
 use App\Services\Billing\CreditLedger;
@@ -33,7 +32,7 @@ it('refuses the advisor at 0 credits with 402 credits_exhausted and no prompt (F
         ->assertJsonPath('body.reason', 'credits_exhausted')
         ->assertJsonPath('message', __('billing.credits_exhausted'));
 
-    expect(AiActivity::withoutGlobalScope('hotel')->latest('id')->first()?->reason)->toBe('credits_exhausted');
+    expect(aiEntries()->latest('id')->first()?->reason)->toBe('credits_exhausted');
     AdminAdvisorAgent::assertNeverPrompted();
 });
 

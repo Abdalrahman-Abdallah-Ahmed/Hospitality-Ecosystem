@@ -62,4 +62,9 @@ class VoucherTemplate extends Model
     {
         return $query->where('language', $language->value)->where('is_default', true);
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
 }

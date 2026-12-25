@@ -200,7 +200,7 @@ Writes go through the same services as the staff endpoints, with the same rules 
 
 Every AI write is in the audit trail as `actor_kind: ai_agent` with the admin as the actor — also on WhatsApp, where no one is signed in — and `context.ai = {agent, tool, tool_call_id, conversation_id, run_id}`. Reads are not audited. Confirmations, declines and expiries are not audited either: nothing changed.
 
-*Since 2026-10-10 (SPEC-083):* every advisor turn and every write call — including one refused for lack of permission (`reason: permission`) or rolled back after an error — is also an entry in the [AI activity list](ai-activity-api-documentation.md).
+*Since 2026-10-10 (SPEC-083):* every advisor turn and every write call — including one refused for lack of permission (`reason: permission`) or rolled back after an error — is also an entry in the [activity log](event-log-api-documentation.md).
 
 ### Emails
 
