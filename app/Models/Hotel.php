@@ -8,6 +8,7 @@ use App\Models\Concerns\RecordsHotelSideEvents;
 use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\Metering\MeteringService;
 use App\Support\Housekeeping\HotelOperationalDefaults;
+use App\Support\Money\Currencies;
 use App\Support\Proactive\ProactiveSettings;
 use App\Support\Settings\HotelSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class Hotel extends Model
 {
@@ -34,6 +36,7 @@ class Hotel extends Model
         'slug',
         'timezone',
         'currency',
+        'accepted_currencies',
         'country_code',
         'city',
         'address',
@@ -53,7 +56,12 @@ class Hotel extends Model
         'guest_memories_enabled',
     ];
 
+    protected $attributes = [
+        'accepted_currencies' => '[]',
+    ];
+
     protected $casts = [
+        'accepted_currencies' => 'array',
         'is_active' => 'boolean',
         'inspection_required' => 'boolean',
         'inspection_required_since' => 'datetime',
@@ -62,6 +70,41 @@ class Hotel extends Model
         'guest_memories_enabled' => 'boolean',
         'suspended_at' => 'datetime',
     ];
+
+    /** The one new records are in unless another is chosen. */
+    public function mainCurrency(): string
+    {
+        return strtoupper($this->currency ?? 'USD');
+    }
+
+    /**
+     * Every currency money can be taken in here, the hotel's own first
+     * (spec 052). The only such list; the writers check it.
+     *
+     * @return list<string>
+     */
+    public function currencies(): array
+    {
+        return array_values(array_unique([$this->mainCurrency(), ...($this->accepted_currencies ?? [])]));
+    }
+
+    public function acceptsCurrency(string $code): bool
+    {
+        return in_array(strtoupper($code), $this->currencies(), true);
+    }
+
+    /**
+     * For a writer that was given a currency: refused on the `currency` field
+     * when the hotel does not take it.
+     *
+     * @throws ValidationException
+     */
+    public function assertAcceptsCurrency(string $code): void
+    {
+        if (! $this->acceptsCurrency($code)) {
+            throw ValidationException::withMessages(['currency' => Currencies::message($code)]);
+        }
+    }
 
     protected static function booted(): void
     {

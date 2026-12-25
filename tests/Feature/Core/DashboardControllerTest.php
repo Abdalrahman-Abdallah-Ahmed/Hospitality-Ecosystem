@@ -3,11 +3,13 @@
 use App\Enums\UserRole;
 use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Stay;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 
 uses(RefreshDatabase::class);
 
@@ -120,6 +122,7 @@ it('sums room_revenue_today from stays currently in house', function () {
         'planned_departure_date' => now()->addDays(3)->toDateString(),
         'status' => 'in_house',
         'room_revenue' => 300,
+        'currency' => 'USD',
     ]);
 
     // Not in house — must not count.
@@ -136,7 +139,7 @@ it('sums room_revenue_today from stays currently in house', function () {
         ->getJson('/api/dashboard');
 
     $response->assertOk();
-    expect((float) $response->json('body.room_revenue_today'))->toBe(300.0);
+    expect($response->json('body.room_revenue_today'))->toBe([['currency' => 'USD', 'amount' => '300.00']]);
 });
 
 // VIP guests
@@ -229,4 +232,24 @@ it('never lists another hotel\'s VIP guests on the dashboard', function () {
         ->assertOk();
 
     expect($response->json('body.vip_guests.*.id'))->toBe([$ownVip->id]);
+});
+
+it('shows money per currency, the hotel\'s own first, never added together', function () {
+    [$admin, $hotel] = userWithOwnHotel();
+    $hotel->update(['currency' => 'EGP', 'accepted_currencies' => ['USD']]);
+    $book = fn (float $value, string $currency) => Reservation::create([
+        'hotel_id' => $hotel->id, 'guest_id' => abGuest($hotel)->id, 'reservation_id' => 'RES-'.uniqid(),
+        'arrival_date' => '2026-09-01', 'departure_date' => '2026-09-04', 'reservation_value' => $value, 'currency' => $currency,
+    ]);
+    $figures = fn () => fdGet($this, $admin, '/api/dashboard')->assertOk()->json('body.booking_value_today');
+
+    expect($figures())->toBe([['currency' => 'EGP', 'amount' => '0.00']]);
+
+    Cache::flush();
+    $book(100, 'USD');
+    expect($figures())->toBe([['currency' => 'USD', 'amount' => '100.00']]);
+
+    Cache::flush();
+    $book(5000, 'EGP');
+    expect($figures())->toBe([['currency' => 'EGP', 'amount' => '5000.00'], ['currency' => 'USD', 'amount' => '100.00']]);
 });

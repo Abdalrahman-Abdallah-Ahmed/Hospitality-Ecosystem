@@ -458,7 +458,7 @@ Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the se
 | `notes` | optional, up to 2000 characters. |
 | `capacity_override` | optional; see [Availability at booking time](#availability-at-booking-time). |
 | `expected_value` | optional. Send it only for an amount entered by hand; left out, it is [calculated](#the-value-of-a-booking). |
-| `currency` | optional, only for an amount entered by hand or a booking with no activity. A calculated value is always in the activity's currency. |
+| `currency` | **refused** (`422`, spec 052). A booking is in its activity's currency, or the hotel's when it has no activity. |
 | `channel` | optional. |
 
 `201` with the booking, including its `reference` — give that code to the guest.

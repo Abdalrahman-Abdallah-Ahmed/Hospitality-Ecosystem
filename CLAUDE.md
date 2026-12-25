@@ -169,6 +169,10 @@ other's fallback. Only `BookingService` decides whether a chat booking is confir
 staff (`Booking::isAwaitingApproval()`); a waiting booking never expires. An email address typed
 in chat (`guests.email_from_chat`) never identifies a guest.
 
+Currencies (spec 052): a hotel's `Hotel::currencies()` is the only list of what it takes money in,
+checked by the writers (`ReservationCreator`, `SaleService`, the importers); a record keeps the one it
+has, activities and bookings never take one, and no total adds two currencies together.
+
 Sales (spec 049): a sale is money the hotel received, written only by
 `App\Services\Sales\SaleService` and never edited or deleted, only voided once with a reason. A booking
 is paid when it has a sale that is not voided (`Booking::isPaid()`, one at most by a partial unique

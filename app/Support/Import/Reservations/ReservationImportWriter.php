@@ -92,7 +92,8 @@ class ReservationImportWriter
                 'source' => $attributes['source'] ?? 'import',
                 'special_requests' => $attributes['special_requests'],
                 'reservation_value' => $attributes['reservation_value'] ?? 0,
-                'currency' => $attributes['currency'] ?? $hotel->currency,
+                // Left to the creator: the hotel's, or a restored reservation's own.
+                'currency' => $attributes['currency'] ?? null,
                 'guests' => array_map(fn (array $guest) => ['guest_id' => $guest['guest_id'], 'is_primary' => $guest['is_primary']], $guests),
             ], array_map(fn (array $unit) => [
                 'room_type_id' => $unit['room_type_id'],

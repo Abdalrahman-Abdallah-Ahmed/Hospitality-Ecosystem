@@ -150,7 +150,7 @@ it('keeps a calculated value in the currency of its price', function () {
     $hotel = avHotel();
     $tour = bvTour($hotel, ['currency' => 'EUR']);
 
-    bvDesk($this, $hotel, $tour, ['currency' => 'USD'])->assertCreated()->assertJsonPath('body.currency', 'EUR');
-    bvDesk($this, $hotel, $tour, ['currency' => 'USD', 'expected_value' => 100])->assertCreated()->assertJsonPath('body.currency', 'USD');
+    bvDesk($this, $hotel, $tour)->assertCreated()->assertJsonPath('body.currency', 'EUR');
+    bvDesk($this, $hotel, $tour, ['expected_value' => 100])->assertCreated()->assertJsonPath('body.currency', 'EUR');
     bvDesk($this, $hotel, null, ['item_name' => 'Private dinner'])->assertCreated()->assertJsonPath('body.currency', $hotel->currency);
 });

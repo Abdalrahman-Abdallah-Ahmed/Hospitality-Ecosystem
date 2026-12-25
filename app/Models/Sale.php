@@ -40,6 +40,8 @@ class Sale extends Model
         'room_id',
         'booking_id',
         'reservation_id',
+        'covered_amount',
+        'covered_currency',
         'receipt_number',
         'source',
         'created_by_user_id',
@@ -49,6 +51,7 @@ class Sale extends Model
         'category' => SaleCategory::class,
         'source' => SaleSource::class,
         'amount' => 'decimal:2',
+        'covered_amount' => 'decimal:2',
         'sold_at' => 'datetime',
         'voided_at' => 'datetime',
     ];
@@ -73,7 +76,7 @@ class Sale extends Model
     {
         return [
             'item', 'category', 'amount', 'currency', 'sold_at', 'stay_id',
-            'guest_id', 'room_id', 'booking_id', 'reservation_id', 'receipt_number', 'source',
+            'guest_id', 'room_id', 'booking_id', 'reservation_id', 'covered_amount', 'covered_currency', 'receipt_number', 'source',
         ];
     }
 

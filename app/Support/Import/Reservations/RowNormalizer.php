@@ -10,6 +10,7 @@ use App\Models\Hotel;
 use App\Support\Import\AmountParser;
 use App\Support\Import\DateParser;
 use App\Support\Import\Digits;
+use App\Support\Money\Currencies;
 use App\Support\PhoneNormalizer;
 use Carbon\CarbonImmutable;
 use JsonException;
@@ -46,7 +47,7 @@ class RowNormalizer
         $row->childrenAges = $this->ages($row, $values);
         $row->specialRequests = $this->text($values, 'special_requests');
         $row->reservationValue = $this->money($row, $values, $decimalMark);
-        $row->currency = $this->currency($row, $values);
+        $row->currency = $this->currency($row, $values, $hotel);
         $row->roomNumber = $this->text($values, 'room_number');
         $row->roomType = $this->text($values, 'room_type');
         $row->floor = $this->text($values, 'floor');
@@ -255,7 +256,7 @@ class RowNormalizer
     }
 
     /** @param array<string, mixed> $values */
-    private function currency(NormalizedRow $row, array $values): ?string
+    private function currency(NormalizedRow $row, array $values, Hotel $hotel): ?string
     {
         $raw = $this->text($values, 'currency');
         if ($raw === null) {
@@ -265,6 +266,12 @@ class RowNormalizer
         $currency = strtoupper($raw);
         if (! preg_match('/^[A-Z]{3}$/', $currency)) {
             $row->error('currency', "currency must be a three-letter code such as USD or EGP; the file has \"{$raw}\".");
+
+            return null;
+        }
+
+        if (! $hotel->acceptsCurrency($currency)) {
+            $row->error('currency', Currencies::message($currency));
 
             return null;
         }

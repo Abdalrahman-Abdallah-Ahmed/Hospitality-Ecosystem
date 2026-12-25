@@ -148,7 +148,7 @@ it('pays the last of a reservation once when two desks do it at the same moment'
     $b = DB::connection('pgsql_b');
     $b->beginTransaction();
     $b->select('select id from reservations where id = ? for update', [$reservation->id]);
-    slInsertAtOtherDesk($hotel, ['reservation_id' => $reservation->id, 'category' => 'rooms', 'amount' => 400]);
+    slInsertAtOtherDesk($hotel, ['reservation_id' => $reservation->id, 'category' => 'rooms', 'amount' => 400, 'covered_amount' => 400, 'covered_currency' => 'USD']);
 
     expect(slWaits(fn () => app(SaleService::class)->payReservation($reservation, $user)))->toBeTrue();
     $b->commit();
@@ -173,3 +173,21 @@ it('decides a payment on what was committed while it waited', function (array $c
     'cancelled' => [['status' => 'cancelled'], 'cancelled'],
     'value lowered' => [['reservation_value' => 300], 'Only 100.00 USD is left to pay.'],
 ]);
+
+it('never covers more than the value when two currencies are paid at once', function () {
+    [$hotel, $reservation] = slPartlyPaid();
+    $hotel->update(['accepted_currencies' => ['EUR']]);
+    $user = adminOfHotel($hotel);
+    $reservation = $reservation->fresh();
+    $b = DB::connection('pgsql_b');
+    $b->beginTransaction();
+    $b->select('select id from reservations where id = ? for update', [$reservation->id]);
+    slInsertAtOtherDesk($hotel, ['reservation_id' => $reservation->id, 'category' => 'rooms', 'amount' => 360, 'currency' => 'EUR', 'covered_amount' => 400, 'covered_currency' => 'USD']);
+    $pay = fn () => app(SaleService::class)->payReservation($reservation, $user, amount: 100, currency: 'EUR', covered: 100);
+
+    expect(slWaits($pay))->toBeTrue();
+    $b->commit();
+
+    expect($pay)->toThrow(DomainRuleException::class, 'Nothing is left')
+        ->and((float) Sale::withoutGlobalScopes()->sum('covered_amount'))->toBe(600.0);
+});

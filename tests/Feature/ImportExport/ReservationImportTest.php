@@ -390,3 +390,17 @@ it('lists the rows a failed run never wrote in the report', function () {
     expect($import->imported + $import->invalid)->toBe($import->total_rows)
         ->and((new ImportReportExport($import))->query()->pluck('row_number')->all())->toBe([3]);
 });
+
+it('rejects a row in a currency the hotel does not take (052)', function () {
+    [$admin, $hotel] = imHotel();
+    $hotel->update(['accepted_currencies' => ['EUR']]);
+    $header = [...IM_HEADER, 'currency'];
+
+    $import = imImport($this, $admin, imCsv($header, [
+        ['+20 100 555 0100', 'Ann', 'Lee', '', '2026-09-01', '2026-09-04', 'EUR'],
+        ['+20 100 555 0101', 'Omar', 'Ali', '', '2026-09-01', '2026-09-04', 'GBP'],
+    ]));
+
+    expect(imRows($import)->get(3)->toJson())->toContain('GBP is not one of this hotel')
+        ->and(Reservation::withoutGlobalScopes()->where('hotel_id', $hotel->id)->pluck('currency')->all())->toBe(['EUR']);
+});

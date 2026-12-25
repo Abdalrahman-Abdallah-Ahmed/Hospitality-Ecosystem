@@ -117,8 +117,8 @@ HTTP `200 OK`:
       "as_of": "2026-08-26T14:03:11+00:00",
       "historical_supported": true
     },
-    "booking_value_today": "1250.75",
-    "room_revenue_today": "450.00"
+    "booking_value_today": [{ "currency": "EGP", "amount": "5000.00" }, { "currency": "USD", "amount": "100.00" }],
+    "room_revenue_today": [{ "currency": "EGP", "amount": "450.00" }]
   }
 }
 ```
@@ -136,8 +136,8 @@ HTTP `200 OK`:
 | `vip_guests_count` | Number of entries in `vip_guests`. |
 | `vip_guests` | Guests flagged `is_vip` at the caller's hotel who are checked in now (a stay with `status: in_house`) or due to arrive today (`status: expected` with `planned_arrival_date` today), ordered by first name. Each entry has `id`, `first_name`, `last_name`, `preferred_language` and `stays`. `stays` holds only those matching stays, each with `room` loaded; `room` can be `null`. **No email or phone number:** this endpoint is open to every hotel user, and guest contact details are admin-only. Not affected by `?date=`. For every VIP guest, use `GET /api/guest?filter[is_vip]=true`. |
 | `occupancy` | See [Occupancy Object](#occupancy-object) below. **Replaces** the old flat `occupancy_percentage` field. |
-| `booking_value_today` | Sum of `reservation_value` across all reservations in the caller's hotel **created today** (`created_at`, not `arrival_date`). **Renamed from `revenue_today`** — the old name was misleading: this is the value of bookings *made* today, not revenue for stays happening today (see `room_revenue_today` below). This is a raw SQL `SUM()`, not a hydrated model field, so its type is inconsistent: when there's at least one matching reservation it comes back as a **numeric string** (e.g. `"1250.75"`) — but when there are **no** matching reservations it comes back as the **plain number `0`**, not `"0.00"` or `null`. Handle both shapes (`Number(booking_value_today)` works for either in JS). This total is also **not** filtered by `status` — a reservation created today and immediately cancelled still counts toward it. |
-| `room_revenue_today` | **Now a real number** (Phase 1 WP-2 shipped) — the sum of `room_revenue` across every `stay` currently `in_house` at the caller's hotel. A stay's `room_revenue` is set from its reservation's `reservation_value` when the stay is created (Phase 1 has no per-night rate breakdown yet, so the whole reservation value stands in for room revenue). Same numeric-string-or-`0` typing caveat as `booking_value_today`. |
+| `booking_value_today` | Sum of `reservation_value` of the reservations **created today** (`created_at`, not `arrival_date`), cancelled ones included, **one entry per currency** and never added together: the hotel's own first, then by code. With nothing to count, one `"0.00"` entry in the hotel's currency. |
+| `room_revenue_today` | Sum of `room_revenue` of the stays currently `in_house`, in the same per-currency shape. A stay's `room_revenue` comes from its reservation's `reservation_value`. |
 
 #### Occupancy Object
 
@@ -205,7 +205,7 @@ curl -X GET http://your-domain.com/api/dashboard \
 - Rooms on a reservation are in `rooms[]`; a line's `room` can be `null` (unassigned) — null-check before reading `rooms[i].room.room_number`.
 - **New:** `vip_guests` / `vip_guests_count` list VIP guests checked in now or arriving today, with their current stay and room, for a VIP widget. They carry no contact details.
 - **Breaking change:** the old flat `occupancy_percentage` and `revenue_today` fields are gone. `occupancy_percentage` is now `occupancy.percentage`. `revenue_today` is renamed `booking_value_today` (same value, honest name) — the old name implied stay revenue, which is what `room_revenue_today` is for.
-- `booking_value_today` sums `reservation_value` for reservations **created** today (not arriving today), includes cancelled ones, and switches type between a numeric string and plain `0` depending on whether any rows matched — coerce with `Number(...)` rather than assuming one type.
+- *2026-12-27 (spec 052), breaking:* `booking_value_today` and `room_revenue_today` are lists of `{ currency, amount }`, not single numbers. Show one figure per entry, in its own currency.
 - **`occupancy` and `room_revenue_today` now work for any date** (Phase 1 WP-2 shipped): `occupancy.occupied_rooms`/`percentage` are real numbers for a past/future `?date=` too (computed from `stays`, `basis: "stay_events"`), not `null` like they briefly were. `room_revenue_today` is a real sum of in-house stays' room revenue, not always `null` anymore.
 - A user with no hotel gets a `403`, not an empty dashboard. So does a super admin's own token, with `Super admins use /api/superadmin.`
 

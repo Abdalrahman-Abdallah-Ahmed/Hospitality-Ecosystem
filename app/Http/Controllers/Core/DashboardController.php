@@ -46,11 +46,11 @@ class DashboardController extends Controller
         // resolve() only converts the outer level, nested resources (a
         // reservation's rooms, a VIP's stays) stay objects, and with
         // `cache.serializable_classes` off they come back from the cache as
-        // incomplete classes that encode as `{}`. plain() removes them. `v2`
-        // retires entries cached before that fix.
+        // incomplete classes that encode as `{}`. plain() removes them. `v3`
+        // retires entries with the money figures as single numbers.
         $hotelIds = TenantContext::hotelIds();
         $scope = $hotelIds === null ? 'all' : md5(implode(',', collect($hotelIds)->sort()->all()));
-        $key = "dashboard:v2:{$scope}:".now()->toDateString().':'.($date?->toDateString() ?? 'today');
+        $key = "dashboard:v3:{$scope}:".now()->toDateString().':'.($date?->toDateString() ?? 'today');
 
         $data = Cache::remember($key, self::CACHE_SECONDS, function () use ($summary, $hotel, $date, $request) {
             // The figures live in DashboardSummary, shared with the Admin AI.

@@ -6,6 +6,7 @@ use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Services\Settings\Sections\AiConciergeSection;
 use App\Services\Settings\Sections\CreditBudgetSection;
+use App\Services\Settings\Sections\GeneralSection;
 use App\Services\Settings\Sections\NotificationsSection;
 use App\Services\Settings\Sections\OperationsSection;
 use App\Services\Settings\Sections\SecuritySection;
@@ -34,6 +35,7 @@ class SettingsWriter
 {
     /** @var array<string, class-string<SettingsSectionHandler>> */
     private const HANDLERS = [
+        'general' => GeneralSection::class,
         'operations' => OperationsSection::class,
         'ai_concierge' => AiConciergeSection::class,
         'credit_budget' => CreditBudgetSection::class,

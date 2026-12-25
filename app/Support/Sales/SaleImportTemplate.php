@@ -27,7 +27,7 @@ class SaleImportTemplate implements WithMultipleSheets
         'category' => 'One of: :categories. Spa, trips and transfers are activities; restaurant, bar and room service are food_drinks.',
         'amount' => 'The amount received, like 1200.50 or 1,200.50.',
         'time' => 'Date and time of sale in hotel time, like 2026-12-25 14:30.',
-        'currency' => 'Three letters, like USD. Your hotel\'s currency if empty.',
+        'currency' => 'Three letters, like USD: one of your hotel\'s currencies. The hotel\'s main currency if empty.',
         'room_number' => 'The room it was charged to. The guest who was there at that time gets the sale.',
         'booking_code' => 'The code of the activity booking it pays. If staff already marked a booking as paid, leave its sale out of this file; without the code it is counted twice.',
     ];

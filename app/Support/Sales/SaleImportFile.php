@@ -11,6 +11,7 @@ use App\Support\Import\AmountParser;
 use App\Support\Import\DateParser;
 use App\Support\Import\Digits;
 use App\Support\Import\Reservations\ImportFileReader;
+use App\Support\Money\Currencies;
 use App\Support\Stays\RoomOccupancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -199,6 +200,9 @@ class SaleImportFile
         $currency = strtoupper(trim((string) ($values['currency'] ?? ''))) ?: null;
         if ($currency !== null && ! preg_match('/^[A-Z]{3}$/', $currency)) {
             $this->error($row, 'currency', 'The currency must be three letters, like USD.');
+        } elseif ($currency !== null && blank($values['booking_code'] ?? null) && ! $this->hotel->acceptsCurrency($currency)) {
+            // A booking's own currency is checked against the booking instead.
+            $this->error($row, 'currency', Currencies::message($currency));
         }
 
         return [

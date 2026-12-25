@@ -22,6 +22,8 @@ class HotelResource extends JsonResource
             'slug' => $this->slug,
             'timezone' => $this->timezone,
             'currency' => $this->currency,
+            // The hotel's own first: what a form offers (spec 052).
+            'currencies' => $this->resource->currencies(),
             'country_code' => $this->country_code,
             'city' => $this->city,
             'address' => $this->address,

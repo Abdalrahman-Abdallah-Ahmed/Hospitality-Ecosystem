@@ -16,7 +16,7 @@ The hotel routes act on **the hotel the request works in**: the `X-Hotel-Id` hea
 
 | Section | Levels | Fields |
 | --- | --- | --- |
-| `general` | account, hotel | `branding` (`primary_color`, `secondary_color`, `logo_path`), `language` (`en`/`ar`, the default language of staff notices); hotel only: `currency`, `timezone`; account only: `default_currency`, `default_timezone` |
+| `general` | account, hotel | `branding` (`primary_color`, `secondary_color`, `logo_path`), `language` (`en`/`ar`, the default language of staff notices); hotel only: `currency`, `accepted_currencies`, `timezone`; account only: `default_currency`, `default_timezone` |
 | `operations` | hotel | `housekeeping_team_id`, `cleaning_task_category_id`, `inspection_task_category_id`, `maintenance_team_id`, `maintenance_task_category_id`, `inspection_required`, `guest_memories_enabled` |
 | `ai_concierge` | account, hotel | `assistant_name`, `tone`, `greeting`, `sign_off`, `reply_languages`, `working_hours`, `after_hours_message`, `cap_holding_message`, `daily_message_cap`, `proactive`; hotel only: `handoff_team_id` |
 | `bookings` | hotel | `confirmation_mode`, `guest_whatsapp_updates`, `guest_email_updates` |
@@ -44,6 +44,9 @@ Every field comes back as:
 
 A hotel-only field (`currency`, `timezone`, the operations fields, `handoff_team_id`, `next_number`, `auto_send_on_confirmation`) has `source: "hotel"`, or `default` when never set, and no `account_value`. Changing an account value changes every hotel that has no value of its own, and no other.
 
+`accepted_currencies` (spec 052) is a list of the other currencies the hotel takes money in, `[]`
+by default; the hotel's own `currency` is dropped from it on save. `currency`, `accepted_currencies`
+and `default_currency` must be codes from [`GET /api/currencies`](hotel-api-documentation.md#currencies).
 `currency` and `timezone` are always the hotel's own. The account's `default_currency` and `default_timezone` only pre-fill a hotel when it is created; changing them never changes an existing hotel.
 
 ## Hotel level

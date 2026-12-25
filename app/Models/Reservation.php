@@ -229,11 +229,12 @@ class Reservation extends Model
     }
 
     /**
-     * Loads `paid_amount`, the total of the payments that are not voided.
+     * Loads `paid_amount`: what the payments that are not voided cover, in the
+     * reservation's currency.
      */
     public function loadPaidAmount(): static
     {
-        return $this->loadSum(self::paidAmount(), 'amount');
+        return $this->loadSum(self::paidAmount(), 'covered_amount');
     }
 
     /**
@@ -243,7 +244,7 @@ class Reservation extends Model
     public function scopeWithBalance(Builder $query): void
     {
         if (Features::enabled(Features::SALES)) {
-            $query->withSum(self::paidAmount(), 'amount');
+            $query->withSum(self::paidAmount(), 'covered_amount');
         }
     }
 

@@ -29,7 +29,7 @@ class GetHotelSettingsTool implements ReadsData, Tool
 
     public function description(): Stringable|string
     {
-        return 'Read-only: this hotel\'s settings: name, timezone, currency, location, contact details, WhatsApp number, '
+        return 'Read-only: this hotel\'s settings: name, timezone, currency and accepted currencies, location, contact details, WhatsApp number, '
             .'whether inspection after cleaning is required, the default Housekeeping and Maintenance teams and task '
             .'categories, and AI preferences. You cannot change settings; the admin does that on the settings screens.';
     }
@@ -42,6 +42,8 @@ class GetHotelSettingsTool implements ReadsData, Tool
             'name' => $hotel->name,
             'timezone' => $hotel->timezone,
             'currency' => $hotel->currency,
+            // Every currency money is taken in here, the main one first (spec 052).
+            'currencies' => $hotel->currencies(),
             'country_code' => $hotel->country_code,
             'city' => $hotel->city,
             'address' => $hotel->address,

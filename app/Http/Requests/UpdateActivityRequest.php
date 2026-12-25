@@ -15,6 +15,9 @@ class UpdateActivityRequest extends GenericUpdateRequest
      */
     public function rules(): array
     {
-        return $this->withPitchingAttributeRules($this->withTimeframeRules(parent::rules()));
+        return [
+            ...$this->withPitchingAttributeRules($this->withTimeframeRules(parent::rules())),
+            'currency' => ['prohibited'],
+        ];
     }
 }

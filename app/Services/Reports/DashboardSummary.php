@@ -14,6 +14,7 @@ use App\Models\Stay;
 use App\Models\Task;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The dashboard's figures, for the dashboard endpoint and the Admin AI
@@ -63,9 +64,29 @@ class DashboardSummary
             'today_departures' => $todayDepartures,
             'vip_guests' => $vipGuests,
             'occupancy' => $this->occupancyOn($hotel, $date, $today),
-            'booking_value_today' => Reservation::whereDate('created_at', $today)->sum('reservation_value'),
-            'room_revenue_today' => Stay::where('status', StayStatus::IN_HOUSE)->sum('room_revenue'),
+            'booking_value_today' => $this->perCurrency($hotel, Reservation::whereDate('created_at', $today), 'reservation_value'),
+            'room_revenue_today' => $this->perCurrency($hotel, Stay::where('status', StayStatus::IN_HOUSE), 'room_revenue'),
         ];
+    }
+
+    /**
+     * A money column added up per currency, never across them (spec 052): the
+     * hotel's own first, and only it, at zero, when there is nothing.
+     *
+     * @return list<array{currency: string, amount: string}>
+     */
+    private function perCurrency(Hotel $hotel, Builder $query, string $column): array
+    {
+        $main = $hotel->mainCurrency();
+
+        return $query->toBase()
+            ->selectRaw("currency, sum({$column}) as total")
+            ->groupBy('currency')
+            ->havingRaw("sum({$column}) <> 0")
+            ->orderByRaw('currency <> ?, currency', [$main])
+            ->get()
+            ->map(fn (object $row) => ['currency' => $row->currency, 'amount' => number_format((float) $row->total, 2, '.', '')])
+            ->all() ?: [['currency' => $main, 'amount' => '0.00']];
     }
 
     /**

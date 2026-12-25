@@ -120,7 +120,7 @@ Field notes for the UI:
 - **There is no `owner_id` or `owner`** (*removed 2026-11-07*). A hotel belongs to its account, and the account has at most one owner: the user whose `group_role` is `owner`.
 - `email` is only validated as a plain string (max length), not with an email-format rule. Validate format client-side.
 - `phone` and `whatsapp_number` are saved with their country code (`+20221234567`), completed with the hotel's own `country_code`, or its account's; `422` when they cannot be. `phone` may also be a 3 to 6 digit hotline, saved as typed. See [Phone numbers](guest-api-documentation.md#phone-numbers).
-- `currency` is capped at 3 characters, `country_code` at 2 — these are not validated against ISO lists server-side; constrain input client-side (e.g. a currency/country picker).
+- `currency` and `currencies` are real ISO 4217 codes; see [Currencies](#currencies). `country_code` is capped at 2 characters and not validated against a list.
 - `is_active` defaults to `true` at the database level when omitted on create.
 - **Operational defaults** (*2026-09-24, completed 2026-10-04*): where automatic
   housekeeping and maintenance tasks go.
@@ -163,6 +163,23 @@ Field notes for the UI:
 - Hotels use `SoftDeletes`: a super admin's delete does **not** permanently erase the row, and creating a hotel with the same `slug` in the same account restores it.
 - No relations are eager-loaded on this object.
 - `setup` (spec 033) is the setup wizard's state: `{ "status": "not_completed" | "completed", "preset", "reminder_dismissed", "applied_at" }`. It is present on `GET /api/hotel/{id}` (and on the hotel in register, login and `GET /api/user`), **not** in the `GET /api/hotel` list. See [hotel-setup-api-documentation.md](hotel-setup-api-documentation.md).
+
+## Currencies
+
+*Added 2026-12-27 (spec 052).* A hotel works in `currency` and may take money in others, set in
+[General settings](settings-api-documentation.md). Both hotel bodies, the employee's short one
+included, carry them together, the hotel's own first:
+
+```json
+"currency": "EGP", "currencies": ["EGP", "USD"]
+```
+
+A form offers a choice only when `currencies` has more than one. `GET /api/currencies` (API key
+only) returns every code there is: `["AED", "AFN", …]`.
+
+A new record may only use one of the hotel's `currencies`: otherwise `422` on `currency`, "GBP is not
+one of this hotel's currencies. Add it in Settings." A record keeps, and may still be edited and paid
+in, the currency it already has. Nothing is ever converted.
 
 ## 1. List Hotels
 
@@ -252,6 +269,7 @@ Send only the fields you want to change — every field is optional on update:
 ### Validation Rules
 
 **Settings are refused here** (spec 039, *2026-12-09*): sending any of `branding`, `currency`,
+`accepted_currencies`,
 `timezone`, `ai_preferences`, `proactive_settings`, `guest_memories_enabled`,
 `inspection_required` or the five operational default ids answers `422`, one error per field
 naming its settings section (for example `"proactive_settings has moved to the AI concierge

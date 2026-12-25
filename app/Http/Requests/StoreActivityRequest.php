@@ -22,6 +22,8 @@ class StoreActivityRequest extends GenericStoreRequest
             // Never null: an activity's price always covers something. Left
             // out, a new activity is priced per person.
             'price_basis' => ['sometimes', Rule::enum(PriceBasis::class)],
+            // Always the hotel's (spec 052); the model sets it.
+            'currency' => ['prohibited'],
         ];
     }
 }

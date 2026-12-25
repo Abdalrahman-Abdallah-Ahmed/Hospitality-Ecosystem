@@ -25,6 +25,9 @@ class SaleResource extends JsonResource
             'category' => $this->category,
             'amount' => $this->amount,
             'currency' => $this->currency,
+            // What a room payment covers, in the reservation's currency (spec 052).
+            'covered_amount' => $this->covered_amount,
+            'covered_currency' => $this->covered_currency,
             'sold_at' => $this->sold_at,
             'guest' => $this->guest ? [
                 'id' => $this->guest->id,

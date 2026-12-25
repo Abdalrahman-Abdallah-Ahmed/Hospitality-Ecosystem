@@ -44,7 +44,8 @@ class StoreBookingRequest extends FormRequest
             // ever move and the booking is still a complete success.
             'charge_model' => ['required', Rule::enum(ChargeModel::class)],
             'expected_value' => ['nullable', 'numeric', 'min:0'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            // The activity's, else the hotel's (spec 052).
+            'currency' => ['prohibited'],
 
             // 'recommendation' is not accepted here — it is derived from
             // recommendation_id, so origin can never claim a credit the link

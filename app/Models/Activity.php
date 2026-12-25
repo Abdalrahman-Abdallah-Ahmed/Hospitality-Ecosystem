@@ -71,6 +71,20 @@ class Activity extends Model
         ];
     }
 
+    /**
+     * An activity is priced in the hotel's currency, which nobody chooses
+     * (spec 052). One priced before the hotel changed currency keeps it until
+     * its price is changed.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $activity): void {
+            if ($activity->exists ? $activity->isDirty('price') : blank($activity->currency)) {
+                $activity->currency = Hotel::withoutGlobalScopes()->findOrFail($activity->hotel_id)->mainCurrency();
+            }
+        });
+    }
+
     public function category(): BelongsTo
     {
         return $this->belongsTo(ActivityCategory::class, 'category_id');

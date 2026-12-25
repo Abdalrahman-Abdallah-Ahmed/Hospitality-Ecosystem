@@ -124,7 +124,7 @@ class CreateReservationTool implements Tool, WritesData
                     'source' => 'whatsapp',
                     'special_requests' => $request->string('special_requests')->toString() ?: null,
                     'reservation_value' => $request->float('reservation_value', 0),
-                    'currency' => $request->string('currency')->toString() ?: $this->hotel->currency,
+                    'currency' => $request->string('currency')->toString() ?: null,
                     'guests' => $guests !== [] ? $guests : [['guest_id' => $guest->id, 'is_primary' => true]],
                 ], $lines);
             }));
@@ -264,7 +264,7 @@ class CreateReservationTool implements Tool, WritesData
             ]))->description('All reservation guests. Exactly one entry must be primary.'),
             'special_requests' => $schema->string()->description('Any special requests the guest mentioned.'),
             'reservation_value' => $schema->number()->description('The total value of the reservation, if known.'),
-            'currency' => $schema->string()->description("3-letter currency code. Defaults to the hotel's own currency."),
+            'currency' => $schema->string()->description("One of the hotel's currencies, a 3-letter code (see the hotel settings). Defaults to the hotel's main currency."),
         ];
     }
 }

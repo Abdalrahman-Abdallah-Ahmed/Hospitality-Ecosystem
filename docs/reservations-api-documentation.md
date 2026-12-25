@@ -327,7 +327,7 @@ assignment carry the balance:
 | Field | Meaning |
 | --- | --- |
 | `status` | `not_paid`, `partly_paid` or `paid` (the value is above 0 and covered) |
-| `paid` | the payments that are not voided, in the reservation's `currency` |
+| `paid` | what the payments that are not voided cover, in the reservation's `currency` |
 | `left` | value minus paid, never below 0; `null` when `reservation_value` is 0, which has no limit and is never `paid` |
 | `can_be_paid` | not cancelled, and something is left or there is no value |
 
@@ -538,7 +538,7 @@ This books three rooms: two unassigned Deluxe rooms and Suite room 501.
 | `source` | optional, string, max 255 (e.g. `walk_in`, `booking_com`, `phone`). |
 | `special_requests` | optional, string. |
 | `reservation_value` | optional, numeric. |
-| `currency` | optional, string, exactly 3 characters (e.g. `USD`). |
+| `currency` | optional; one of the hotel's [`currencies`](hotel-api-documentation.md#currencies), the hotel's own when left out. A reservation keeps the one it has. |
 
 **Capacity.** The party must fit the booked rooms as a whole: `adults + children` ≤ the sum of the lines' room-type `max_occupancy`, and `adults` ≤ the sum of their `adult_capacity`. Otherwise `422` on `rooms`, e.g. "The party (5 adults, 0 children) is larger than the booked rooms hold (4 guests, 4 adults). Add rooms, or send capacity_override to save it anyway." Staff can resend with `capacity_override: true` to save it anyway; each override is recorded in the audit log (`reservation.capacity_overridden`). The AI can never override.
 
@@ -993,7 +993,7 @@ reports show it as `external_reference`.
 | `room_number`, `room_type`, `floor`, `room_count` | See "How rows become reservations" below |
 | `status` | See "Statuses" below. Empty means `pending` |
 | `adults`, `children`, `children_ages` | Whole numbers; ages as a comma list, each 0–17. With ages and no `children`, the count is the number of ages |
-| `source`, `special_requests`, `reservation_value`, `currency` | `source` defaults to `import` and `currency` to the hotel's. Amounts are read by `decimal_mark` (below) |
+| `source`, `special_requests`, `reservation_value`, `currency` | `source` defaults to `import` and `currency` to the hotel's; a currency the hotel does not take is a row error. Amounts are read by `decimal_mark` (below) |
 | `activity_name`, `activity_date`, `activity_time`, `activity_pax` | One activity booking per row |
 
 **Amounts** ignore currency text (`EGP 3,600` is `3,600`). Numeric cells are read as they

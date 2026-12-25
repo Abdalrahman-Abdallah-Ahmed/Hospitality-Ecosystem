@@ -3,8 +3,10 @@
 namespace App\Http\Requests;
 
 use App\Rules\FullPhoneNumber;
+use App\Support\Money\Currencies;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class RegisterUserRequest extends FormRequest
 {
@@ -34,7 +36,7 @@ class RegisterUserRequest extends FormRequest
             'hotel.country_code' => ['nullable', 'string', 'size:2'],
             'hotel.address' => ['nullable', 'string', 'max:255'],
             'hotel.timezone' => ['nullable', 'string', 'max:255'],
-            'hotel.currency' => ['nullable', 'string', 'size:3'],
+            'hotel.currency' => ['nullable', 'string', Rule::in(Currencies::codes())],
             'hotel.email' => ['nullable', 'string', 'email', 'max:255', 'unique:hotels,email'],
             'hotel.phone' => ['nullable', 'string', 'max:255', new FullPhoneNumber($country, allowShort: true)],
             'hotel.whatsapp_number' => ['nullable', 'string', 'max:255', new FullPhoneNumber($country)],

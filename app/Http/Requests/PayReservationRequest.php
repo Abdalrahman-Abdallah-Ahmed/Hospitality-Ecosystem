@@ -17,8 +17,13 @@ class PayReservationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // What is left to pay when left out.
+            // Received, in `currency`. What is left to pay when left out, in
+            // the reservation's own currency only.
             'amount' => ['nullable', ...StoreSaleRequest::AMOUNT],
+            // The reservation's when left out (spec 052).
+            'currency' => ['nullable', 'string', 'alpha:ascii', 'size:3'],
+            // What it covers, in the reservation's currency: with another only.
+            'covered_amount' => ['nullable', ...StoreSaleRequest::AMOUNT],
             'sold_at' => ['nullable', 'date'],
         ];
     }

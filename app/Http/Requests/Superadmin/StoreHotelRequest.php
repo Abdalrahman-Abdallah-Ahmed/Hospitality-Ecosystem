@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Superadmin;
 
+use App\Support\Money\Currencies;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,7 @@ class StoreHotelRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['required', 'string', 'max:255', Rule::unique('hotels', 'slug')->withoutTrashed()],
             'timezone' => ['sometimes', 'string', 'timezone'],
-            'currency' => ['sometimes', 'string', 'size:3'],
+            'currency' => ['sometimes', 'string', Rule::in(Currencies::codes())],
             'country_code' => ['sometimes', 'nullable', 'string', 'size:2'],
             'city' => ['sometimes', 'nullable', 'string', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],

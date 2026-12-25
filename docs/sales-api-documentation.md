@@ -53,7 +53,8 @@ Employees without a staff role have none of these permissions.
 ```json
 {
   "id": "0199…", "item": "Massage", "category": "activities",
-  "amount": "40.00", "currency": "USD", "sold_at": "2026-12-25T12:30:00.000000Z",
+  "amount": "40.00", "currency": "USD", "covered_amount": null, "covered_currency": null,
+  "sold_at": "2026-12-25T12:30:00.000000Z",
   "guest": { "id": "0199…", "name": "Sara Ali" },
   "room": { "id": "0199…", "room_number": "204" },
   "booking": { "id": "0199…", "reference": "DCB-4K2P" },
@@ -112,7 +113,7 @@ Currencies are never added together. `currencies` is empty when nothing was sold
 | `item` | required, max 255 |
 | `category` | required; `rooms` is refused: "Record room payments on the reservation, with Mark as paid." |
 | `amount` | required, above 0, at most two decimals |
-| `currency` | three letters; the hotel's by default |
+| `currency` | one of the hotel's [`currencies`](hotel-api-documentation.md#currencies); the hotel's own by default |
 | `sold_at` | default now; hotel time when it has no offset; not in the future |
 | `stay_id` | the guest; must have been staying at `sold_at` |
 
@@ -142,13 +143,23 @@ category `rooms`, for the primary guest, in the reservation's currency, with the
 
 | Field | Rule |
 | --- | --- |
-| `amount` | above 0, at most two decimals. Default: what is left. Required when the reservation has no value |
+| `currency` | what the money was received in; the reservation's by default, or one of the hotel's currencies |
+| `amount` | received, in `currency`; above 0, at most two decimals. In the reservation's currency it defaults to what is left |
+| `covered_amount` | how much of the reservation it covers, in the reservation's currency. **Required** when `currency` differs, **refused** when it does not |
 | `sold_at` | default now; hotel time when it has no offset; not in the future |
 
-- `422` on `amount`: more than what is left ("Only 400.00 USD is left to pay."), or missing when the
-  reservation has no value (`reservation_value` 0).
-- `422`: the reservation is cancelled. Every other status can be paid, and paying changes none.
+Nothing is converted: staff say both amounts. For example
+`{ "currency": "EGP", "amount": "15000", "covered_amount": "300" }` leaves 300 of a 600 USD
+reservation, and Sales totals count 15,000 EGP. A room sale always carries `covered_amount` and
+`covered_currency`; in one currency they equal `amount` and `currency`.
+
+- `422` on `covered_amount`, or on `amount` in the reservation's currency: more than what is left
+  ("Only 300.00 USD is left to pay.").
+- `422`: an amount is missing, the currency is not one of the hotel's, or the reservation is
+  cancelled. Every other status can be paid, and paying changes none.
 - `409`: nothing is left to pay.
+
+A booking is paid only in its own currency.
 
 To correct a payment, void its sale. Cancelling or deleting a reservation keeps its payments, because
 the money was received. See the [balance on a reservation](reservations-api-documentation.md#payments).
@@ -171,7 +182,7 @@ Download `GET /api/sales/import/template` (`.xlsx`), fill it in, and send it as 
 | `category` | yes | `activities`, `food_drinks` or `other`; `rooms` is refused |
 | `amount` | yes | `1200.50` or `1,200.50` |
 | `time` | yes | `2026-12-25 14:30` in hotel time, or a date cell with a time |
-| `currency` | no | the booking's, then the hotel's |
+| `currency` | no | the booking's, then the hotel's; otherwise one of the hotel's currencies |
 | `room_number` | no | must exist; the guest who was there then gets the sale |
 | `booking_code` | no | pays that booking; decides the guest |
 

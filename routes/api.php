@@ -29,6 +29,7 @@ use App\Http\Controllers\Concierge\GuestController;
 use App\Http\Controllers\Concierge\GuestMemoryController;
 use App\Http\Controllers\Concierge\WhatsAppController;
 use App\Http\Controllers\Core\AccountSettingsController;
+use App\Http\Controllers\Core\CurrencyController;
 use App\Http\Controllers\Core\DashboardController;
 use App\Http\Controllers\Core\EventLogController;
 use App\Http\Controllers\Core\HealthController;
@@ -89,6 +90,8 @@ Route::get('/health', HealthController::class)->middleware('throttle:30,1');
 
 Route::middleware('api.key')->group(function () {
     Route::post('/register', [RegisterUserController::class, 'apiStore'])->middleware('throttle:register');
+    // The codes a picker offers; registration needs them before anyone is signed in (spec 052).
+    Route::get('/currencies', CurrencyController::class);
     Route::post('/login', [AuthenticatedSessionController::class, 'apiLogin'])->middleware('throttle:login')->name('login');
     // The second step of a two-factor login (spec 039).
     Route::post('/login/two-factor', [AuthenticatedSessionController::class, 'apiLoginTwoFactor'])->middleware('throttle:login');

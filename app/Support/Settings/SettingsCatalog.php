@@ -4,6 +4,7 @@ namespace App\Support\Settings;
 
 use App\Enums\BookingConfirmationMode;
 use App\Enums\ConciergeTone;
+use App\Support\Money\Currencies;
 use App\Support\Proactive\ProactiveSettings;
 use Illuminate\Validation\Rule;
 
@@ -75,11 +76,16 @@ final class SettingsCatalog
                 'logo_path' => ['nullable', 'string', 'max:255'],
             ], default: [], mergeable: true, serverOnly: 'logo_path'),
             new SettingsField('language', ['' => ['required', 'string', 'in:en,ar']], default: 'en'),
-            new SettingsField('currency', ['' => ['required', 'string', 'size:3', 'uppercase']], levels: ['hotel'], inheritable: false, column: 'currency'),
+            new SettingsField('currency', ['' => ['required', 'string', Rule::in(Currencies::codes())]], levels: ['hotel'], inheritable: false, column: 'currency'),
+            // Beside the hotel's own (spec 052): Hotel::currencies().
+            new SettingsField('accepted_currencies', [
+                '' => ['present', 'array'],
+                '*' => ['required', 'string', 'distinct', Rule::in(Currencies::codes())],
+            ], levels: ['hotel'], inheritable: false, default: [], column: 'accepted_currencies'),
             new SettingsField('timezone', ['' => ['required', 'string', 'timezone']], levels: ['hotel'], inheritable: false, column: 'timezone'),
             // The account's own values: they pre-fill a new hotel and never
             // change an existing one (FR-005a).
-            new SettingsField('default_currency', ['' => ['required', 'string', 'size:3', 'uppercase']], levels: ['account'], inheritable: false, accountColumn: 'default_currency'),
+            new SettingsField('default_currency', ['' => ['required', 'string', Rule::in(Currencies::codes())]], levels: ['account'], inheritable: false, accountColumn: 'default_currency'),
             new SettingsField('default_timezone', ['' => ['required', 'string', 'timezone']], levels: ['account'], inheritable: false, accountColumn: 'default_timezone'),
         ];
     }

@@ -50,13 +50,16 @@ class SaleService
     public function add(Hotel $hotel, User $user, array $data): Sale
     {
         $soldAt = $this->soldAt($hotel, $data['sold_at'] ?? null);
+        $currency = strtoupper($data['currency'] ?? $hotel->currency);
+
+        $hotel->assertAcceptsCurrency($currency);
 
         return Sale::create([
             'hotel_id' => $hotel->id,
             'item' => $data['item'],
             'category' => $data['category'],
             'amount' => $data['amount'],
-            'currency' => strtoupper($data['currency'] ?? $hotel->currency),
+            'currency' => $currency,
             'sold_at' => $soldAt->utc(),
             'source' => SaleSource::MANUAL,
             'created_by_user_id' => $user->id,
@@ -108,33 +111,34 @@ class SaleService
 
     /**
      * Records part or all of what a reservation is worth, never more than what
-     * is left. Its row is locked first, as every reservation edit does, so two
-     * payments, or a payment and a change of value or status, are decided one
-     * after the other. The payments are read after the lock, in a statement of
-     * their own: one that was committed while waiting is counted.
+     * is left. The money may arrive in another of the hotel's currencies (spec
+     * 052): then both what was received and what it covers are given, and the
+     * limit is on what it covers. Nothing is converted.
+     *
+     * The reservation's row is locked first, as every reservation edit does, so
+     * two payments, or a payment and a change of value or status, are decided
+     * one after the other. The payments are read after the lock, in a statement
+     * of their own: one that was committed while waiting is counted.
      *
      * @throws DomainRuleException|ValidationException
      */
-    public function payReservation(Reservation $reservation, User $user, mixed $amount = null, ?string $soldAt = null): Sale
+    public function payReservation(Reservation $reservation, User $user, mixed $amount = null, ?string $soldAt = null, ?string $currency = null, mixed $covered = null): Sale
     {
         $hotel = $reservation->hotel;
         $soldAt = $this->soldAt($hotel, $soldAt);
 
-        return DB::transaction(function () use ($reservation, $user, $amount, $soldAt, $hotel) {
+        return DB::transaction(function () use ($reservation, $user, $amount, $soldAt, $hotel, $currency, $covered) {
             $reservation = Reservation::withoutGlobalScope('hotel')
                 ->where('hotel_id', $hotel->id)
                 ->lockForUpdate()
                 ->findOrFail($reservation->id);
             $reservation->loadPaidAmount();
-            $currency = strtoupper($reservation->currency ?? $hotel->currency);
-            $amount = $this->reservationAmount(ReservationBalance::for($reservation), $reservation->status, $currency, $amount);
 
             return Sale::create([
                 'hotel_id' => $hotel->id,
                 'item' => "Reservation {$reservation->reservation_id}",
                 'category' => SaleCategory::ROOMS,
-                'amount' => $amount,
-                'currency' => $currency,
+                ...$this->reservationMoney($hotel, $reservation, $currency, $amount, $covered),
                 'sold_at' => $soldAt->utc(),
                 'source' => SaleSource::RESERVATION,
                 'created_by_user_id' => $user->id,
@@ -260,13 +264,21 @@ class SaleService
     }
 
     /**
-     * The amount to record: the one given, or what is left.
+     * What was received and what it covers. In the reservation's own currency
+     * they are the same, and left out means what is left.
+     *
+     * @return array{amount: mixed, currency: string, covered_amount: mixed, covered_currency: string}
      *
      * @throws DomainRuleException|ValidationException
      */
-    private function reservationAmount(ReservationBalance $balance, ReservationStatus $status, string $currency, mixed $amount): mixed
+    private function reservationMoney(Hotel $hotel, Reservation $reservation, ?string $currency, mixed $amount, mixed $covered): array
     {
-        if ($status === ReservationStatus::CANCELLED) {
+        $balance = ReservationBalance::for($reservation);
+        $priced = strtoupper($reservation->currency ?? $hotel->currency);
+        $received = strtoupper($currency ?? $priced);
+        $other = $received !== $priced;
+
+        if ($reservation->status === ReservationStatus::CANCELLED) {
             throw new DomainRuleException('This reservation cannot be paid: it is cancelled.', 422);
         }
 
@@ -274,16 +286,32 @@ class SaleService
             throw new DomainRuleException('Nothing is left to pay on this reservation.', 409);
         }
 
-        if ($amount === null) {
-            return $balance->left
+        if ($other) {
+            $hotel->assertAcceptsCurrency($received);
+
+            $missing = array_filter([
+                'amount' => $amount === null ? "Enter the amount received in {$received}." : null,
+                'covered_amount' => $covered === null ? "Enter how much of the reservation it covers, in {$priced}." : null,
+            ]);
+
+            if ($missing !== []) {
+                throw ValidationException::withMessages($missing);
+            }
+        } else {
+            if ($covered !== null) {
+                throw ValidationException::withMessages(['covered_amount' => 'Only for a payment in another currency.']);
+            }
+
+            $amount ??= $balance->left
                 ?? throw ValidationException::withMessages(['amount' => 'This reservation has no value. Enter the amount received.']);
+            $covered = $amount;
         }
 
-        if ($balance->left !== null && ReservationBalance::cents($amount) > ReservationBalance::cents($balance->left)) {
-            throw ValidationException::withMessages(['amount' => "Only {$balance->left} {$currency} is left to pay."]);
+        if ($balance->left !== null && ReservationBalance::cents($covered) > ReservationBalance::cents($balance->left)) {
+            throw ValidationException::withMessages([$other ? 'covered_amount' : 'amount' => "Only {$balance->left} {$priced} is left to pay."]);
         }
 
-        return $amount;
+        return ['amount' => $amount, 'currency' => $received, 'covered_amount' => $covered, 'covered_currency' => $priced];
     }
 
     private function soldAt(Hotel $hotel, ?string $soldAt): CarbonImmutable

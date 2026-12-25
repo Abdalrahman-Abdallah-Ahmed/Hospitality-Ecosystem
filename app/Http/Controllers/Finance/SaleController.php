@@ -138,6 +138,8 @@ class SaleController extends Controller
             $request->user(),
             $request->validated('amount'),
             $request->validated('sold_at'),
+            $request->validated('currency'),
+            $request->validated('covered_amount'),
         ));
     }
 

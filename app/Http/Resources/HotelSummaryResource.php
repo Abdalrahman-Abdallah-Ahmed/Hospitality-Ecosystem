@@ -22,6 +22,7 @@ class HotelSummaryResource extends JsonResource
             'slug' => $this->slug,
             'timezone' => $this->timezone,
             'currency' => $this->currency,
+            'currencies' => $this->resource->currencies(),
             'city' => $this->city,
         ];
     }

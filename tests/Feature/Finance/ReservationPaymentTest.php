@@ -22,6 +22,8 @@ beforeEach(function () {
 function rpSetup(array $attributes = [], string $timezone = 'UTC'): array
 {
     [$hotel, $type] = fdHotel(1, $timezone);
+    // Beside USD, for the tests that use a second currency.
+    $hotel->update(['accepted_currencies' => ['EUR']]);
 
     return [$hotel, adminOfHotel($hotel), fdBook($hotel, $type, [null], ['reservation_value' => 600, ...$attributes])];
 }
@@ -268,4 +270,64 @@ it('keeps a deposit after the reservation is cancelled or deleted', function () 
     fdGet($this, $admin, "/api/sales/{$sale}")->assertOk()
         ->assertJsonPath('body.voided', false)
         ->assertJsonPath('body.reservation.code', $reservation->reservation_id);
+});
+
+// Another currency (spec 052). rpSetup's hotel is in USD and also takes EUR.
+
+it('records what was received in another currency and what it covers', function () {
+    [, $admin, $reservation] = rpSetup();
+
+    $sale = rpPay($this, $admin, $reservation, ['currency' => 'EUR', 'amount' => 270, 'covered_amount' => 300])
+        ->assertCreated()
+        ->assertJsonPath('body.currency', 'EUR')
+        ->assertJsonPath('body.amount', '270.00')
+        ->assertJsonPath('body.covered_amount', '300.00')
+        ->assertJsonPath('body.covered_currency', 'USD')
+        ->json('body.id');
+    $balance = fn () => fdGet($this, $admin, "/api/reservation/{$reservation->id}")->json('body.payment');
+
+    expect($balance())->toBe(['status' => 'partly_paid', 'paid' => '300.00', 'left' => '300.00', 'can_be_paid' => true])
+        ->and(fdGet($this, $admin, '/api/sales/summary')->json('body.currencies.0'))->toMatchArray(['currency' => 'EUR', 'total' => '270.00']);
+
+    fdPost($this, $admin, "/api/sales/{$sale}/void", ['reason' => 'Wrong'])->assertOk();
+
+    expect($balance()['left'])->toBe('600.00')
+        ->and(fdGet($this, $admin, '/api/sales/summary')->json('body.currencies'))->toBe([]);
+});
+
+it('stores the same pair twice for a payment in the reservation currency', function () {
+    [, $admin, $reservation] = rpSetup();
+
+    rpPay($this, $admin, $reservation, ['amount' => 200, 'currency' => 'usd'])
+        ->assertCreated()
+        ->assertJsonPath('body.covered_amount', '200.00')
+        ->assertJsonPath('body.covered_currency', 'USD');
+});
+
+it('never guesses either amount of another currency', function (array $payload, string $field) {
+    [, $admin, $reservation] = rpSetup();
+
+    rpPay($this, $admin, $reservation, $payload)->assertUnprocessable()->assertJsonValidationErrors($field);
+
+    expect(Sale::withoutGlobalScopes()->count())->toBe(0);
+})->with([
+    'no covered amount' => [['currency' => 'EUR', 'amount' => 270], 'covered_amount'],
+    'no received amount' => [['currency' => 'EUR', 'covered_amount' => 300], 'amount'],
+    'covered amount in the same currency' => [['amount' => 100, 'covered_amount' => 100], 'covered_amount'],
+    'a currency the hotel does not take' => [['currency' => 'GBP', 'amount' => 100, 'covered_amount' => 100], 'currency'],
+    'covering more than is left' => [['currency' => 'EUR', 'amount' => 1, 'covered_amount' => 601], 'covered_amount'],
+]);
+
+it('limits what is covered, not what was received', function () {
+    [, $admin, $reservation] = rpSetup();
+
+    rpPay($this, $admin, $reservation, ['currency' => 'EUR', 'amount' => 5000, 'covered_amount' => 300])->assertCreated();
+    rpPay($this, $admin, $reservation, ['currency' => 'EUR', 'amount' => 1, 'covered_amount' => 400])
+        ->assertJsonPath('errors.covered_amount.0', 'Only 300.00 USD is left to pay.');
+});
+
+it('sets no limit on another currency when the reservation has no value', function () {
+    [, $admin, $reservation] = rpSetup(['reservation_value' => 0]);
+
+    rpPay($this, $admin, $reservation, ['currency' => 'EUR', 'amount' => 900, 'covered_amount' => 1000])->assertCreated();
 });

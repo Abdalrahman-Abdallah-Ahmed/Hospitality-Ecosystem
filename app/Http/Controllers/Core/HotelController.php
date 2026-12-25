@@ -32,6 +32,7 @@ class HotelController extends Controller
     private const MOVED_TO_SETTINGS = [
         'branding' => SettingsSection::GENERAL,
         'currency' => SettingsSection::GENERAL,
+        'accepted_currencies' => SettingsSection::GENERAL,
         'timezone' => SettingsSection::GENERAL,
         'ai_preferences' => SettingsSection::AI_CONCIERGE,
         'proactive_settings' => SettingsSection::AI_CONCIERGE,

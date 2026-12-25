@@ -118,8 +118,9 @@ class GetReportTool implements ReadsData, Tool
             'departures_today' => $figures['today_departures']->map(fn (Reservation $r) => $r->reservation_id)->values()->all(),
             'vip_guests_in_house' => $figures['vip_guests']->map(fn ($guest) => trim($guest->first_name.' '.$guest->last_name))->values()->all(),
             'occupancy' => $figures['occupancy'],
-            'booking_value_today' => (float) $figures['booking_value_today'],
-            'room_revenue_today' => (float) $figures['room_revenue_today'],
+            // One figure per currency; never add them together.
+            'booking_value_today' => $figures['booking_value_today'],
+            'room_revenue_today' => $figures['room_revenue_today'],
         ];
     }
 

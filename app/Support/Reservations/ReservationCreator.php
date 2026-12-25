@@ -157,6 +157,8 @@ class ReservationCreator
                 self::assertNewRoomsFree($attributes, $units, $reservation?->id);
             }
 
+            $attributes = self::withCurrency($attributes, $reservation);
+
             $previousRoomIds = [];
 
             if ($reservation) {
@@ -257,6 +259,7 @@ class ReservationCreator
             }
 
             self::assertCurrencyKept($reservation, $attributes);
+            self::assertCurrencyAccepted($reservation->hotel_id, $attributes['currency'] ?? null, $reservation->currency);
 
             $footprintBefore = $availability->footprint($reservation);
 
@@ -304,6 +307,43 @@ class ReservationCreator
 
             return $reservation;
         });
+    }
+
+    /**
+     * A new reservation is in the hotel's currency unless one of its others is
+     * named (spec 052). A restored one keeps its own when none is given.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private static function withCurrency(array $attributes, ?Reservation $restored): array
+    {
+        if (filled($attributes['currency'] ?? null)) {
+            self::assertCurrencyAccepted($attributes['hotel_id'], $attributes['currency'], $restored?->currency);
+
+            return [...$attributes, 'currency' => strtoupper($attributes['currency'])];
+        }
+
+        unset($attributes['currency']);
+
+        if (! $restored) {
+            $attributes['currency'] = Hotel::withoutGlobalScopes()->findOrFail($attributes['hotel_id'])->mainCurrency();
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * The one currency a reservation may keep outside the hotel's list is the
+     * one it already has.
+     */
+    private static function assertCurrencyAccepted(string $hotelId, ?string $currency, ?string $current): void
+    {
+        if ($currency === null || strcasecmp($currency, (string) $current) === 0) {
+            return;
+        }
+
+        Hotel::withoutGlobalScopes()->findOrFail($hotelId)->assertAcceptsCurrency($currency);
     }
 
     /**

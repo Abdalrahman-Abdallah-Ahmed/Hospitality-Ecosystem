@@ -47,7 +47,6 @@ class CreateActivityTool implements Tool, WritesData
             'description' => $request->string('description')->toString() ?: null,
             'price' => $request->float('price', 0),
             'price_basis' => $basis,
-            'currency' => $request->string('currency')->toString() ?: $this->hotel->currency,
             'is_active' => $request->boolean('is_active', true),
         ]);
 
@@ -63,7 +62,6 @@ class CreateActivityTool implements Tool, WritesData
             'price_basis' => $schema->string()->enum(PriceBasis::class)
                 ->description('What the price covers: per_person (multiplied by the party) or per_booking (one price for the group). Defaults to per_person; ask if the admin\'s words leave it open.')
                 ->default(PriceBasis::PER_PERSON->value),
-            'currency' => $schema->string()->description("3-letter currency code. Defaults to the hotel's own currency."),
             'category_id' => $schema->string()
                 ->description('The id of the activity category this belongs to, if one clearly fits. Look the categories up first rather than guessing an id.'),
             'is_active' => $schema->boolean()

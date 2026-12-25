@@ -352,8 +352,9 @@ class BookingService
             'price_basis' => $activity?->price_basis,
             'value_entered' => $typed !== null,
             'expected_value' => $this->value($typed, $activity?->price, $activity?->price_basis, (int) ($data['pax'] ?? 1)),
-            // A calculated value is in the currency of the price it came from.
-            'currency' => ($typed === null ? $activity?->currency : null) ?? $data['currency'] ?? $activity?->currency ?? $hotel->currency,
+            // The activity's (spec 052). Only a booking with no activity can
+            // be given one, and no request may give it.
+            'currency' => $activity?->currency ?? $data['currency'] ?? $hotel->currency,
         ];
     }
 
@@ -969,7 +970,6 @@ class BookingService
             'charge_model' => $validated['charge_model'],
             // Only an amount staff entered; otherwise create() calculates it.
             'expected_value' => $validated['expected_value'] ?? null,
-            'currency' => $validated['currency'] ?? null,
             // Derived, never taken from the request: a booking may only claim
             // recommendation origin when it actually carries the link.
             'origin' => $recommendation

@@ -86,7 +86,7 @@ it('gives an employee with hotels.view a short record of their own hotels', func
 
     expect($rows->pluck('id')->sort()->values()->all())->toBe(collect([$a->id, $b->id])->sort()->values()->all())
         ->and($rows->pluck('id')->all())->not->toContain($other->id)
-        ->and(array_keys($rows->first()))->toBe(['id', 'name', 'slug', 'timezone', 'currency', 'city']);
+        ->and(array_keys($rows->first()))->toBe(['id', 'name', 'slug', 'timezone', 'currency', 'currencies', 'city']);
 });
 
 it('lets an employee search, filter and sort only on the short record', function () {

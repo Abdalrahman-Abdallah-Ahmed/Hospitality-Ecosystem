@@ -120,7 +120,7 @@ Field notes for the UI:
 - `id`, `hotel_id`, and `category_id` are UUID strings, not integers.
 - `price_basis` says what `price` covers: `per_person` (multiplied by the party) or `per_booking` (one price for the whole party). *Added 2026-12-21*; activities made before are `per_person`. Show it next to every price.
 - `price` is cast as `decimal:2` — it comes back as a **string** (e.g. `"35.50"`), not a JSON number. Parse it before doing math on it.
-- `currency` is a free-text 3-character string, not a restricted enum server-side — the frontend should constrain it to real currency codes.
+- `currency` is set by the server (spec 052): the hotel's currency when the activity is created, and again when its `price` changes. It cannot be sent.
 - **Activities use `SoftDeletes`** — `DELETE` sets `deleted_at`, it does not remove the row (unlike rooms, which hard-delete). A deleted activity simply stops showing up in `index`/`show`. `deleted_at` is not part of the response body (`ActivityResource` doesn't output it).
 - `category_id` is nullable — an activity can exist with no category, in which case **`category` comes back as `null`**, not an object. Always null-check `activity.category` before reading `activity.category.name`. Populate the category picker itself from [`GET /api/activity-category`](#activity-category-api) (this embedded object is read-only convenience, not a substitute for the picker list).
 - `available_from`, `available_until`, `operating_hours`, and `unavailable_periods` describe when the activity can be done. Each one is `null` when not set, and `null` means no restriction. See [Activity Timeframe](#activity-timeframe).
@@ -347,7 +347,7 @@ Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the se
 | `description` | optional, string. |
 | `price` | optional, numeric. Defaults to `0` at the database level if omitted. |
 | `price_basis` | optional, `per_person` (default) or `per_booking`; never `null`. Changing it does not change bookings already taken. |
-| `currency` | optional, string, max 3. Defaults to `USD` if omitted. |
+| `currency` | **refused** (`422`): an activity is priced in the hotel's currency (spec 052). |
 | `is_active` | optional, boolean. Defaults to `true` if omitted. |
 | `available_from`, `available_until` | optional, `Y-m-d` date or `null`. `available_until` must be on or after `available_from`. |
 | `operating_hours` | optional, object keyed by weekday, or `null`. See [Activity Timeframe](#activity-timeframe). |
@@ -735,7 +735,7 @@ curl -X POST http://your-domain.com/api/activity-category \
 - List with `GET /api/activity`, filter with `filter[column]=value`, free-text search with `search=` (matches `name`/`description`/`currency` only), sort with `sort=column` / `sort=-column`, paginate with `page`/`per_page`.
 - Every activity response embeds its `category` object (`null` if it has none) — no separate lookup needed to show the category name. Build the category *picker* itself from [`GET /api/activity-category`](#activity-category-api).
 - `price` comes back as a **string** (`"35.50"`), not a number, due to the `decimal:2` cast — parse before doing math.
-- `currency` is free-text server-side — enforce a real currency-code list client-side.
+- There is no currency field on the activity form; show the record's `currency` beside its price.
 - Deleting an activity is a **soft delete** (`deleted_at`); it simply disappears from list/show results.
 - The optional timeframe fields (`available_from`, `available_until`, `operating_hours`, `unavailable_periods`) set the season, weekly working hours in hotel local time, and closed date ranges. `null` means no restriction. `operating_hours` and `unavailable_periods` are replaced whole on update. See [Activity Timeframe](#activity-timeframe).
 - Treat `403` on `show`/`update`/`destroy` the same as `404` in the UI — it means "not yours" (or you're not an admin).
