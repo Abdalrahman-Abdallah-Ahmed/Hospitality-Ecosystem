@@ -66,7 +66,7 @@ it('offers no way to edit or delete a sale', function () {
 it('keeps who added and voided a sale in its history', function () {
     $hotel = avHotel();
     $admin = adminOfHotel($hotel);
-    $id = fdPost($this, $admin, '/api/sales', ['item' => 'Tea', 'category' => 'bar', 'amount' => 3])->assertCreated()->json('body.id');
+    $id = fdPost($this, $admin, '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3])->assertCreated()->json('body.id');
     fdPost($this, $admin, "/api/sales/{$id}/void", ['reason' => 'Entered twice'])->assertOk();
 
     $events = EventLog::withoutGlobalScopes()->where('subject_id', $id)->orderBy('id')->get();

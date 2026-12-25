@@ -18,7 +18,7 @@ it('adds a sale with no guest, at the hotel time now and in the hotel currency',
     $admin = adminOfHotel($hotel);
     $this->travelTo('2026-09-10 12:00:00');
 
-    fdPost($this, $admin, '/api/sales', ['item' => 'Massage', 'category' => 'spa', 'amount' => 40, 'hotel_id' => avHotel()->id])
+    fdPost($this, $admin, '/api/sales', ['item' => 'Massage', 'category' => 'activities', 'amount' => 40, 'hotel_id' => avHotel()->id])
         ->assertCreated()
         ->assertJsonPath('body.item', 'Massage')
         ->assertJsonPath('body.amount', '40.00')
@@ -35,7 +35,7 @@ it('adds a sale with no guest, at the hotel time now and in the hotel currency',
 it('reads a time with no offset as the hotel local time', function () {
     $hotel = avHotel('Asia/Riyadh');
 
-    fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Tea', 'category' => 'bar', 'amount' => '3.5', 'sold_at' => '2026-09-10 15:00'])
+    fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => '3.5', 'sold_at' => '2026-09-10 15:00'])
         ->assertCreated()
         ->assertJsonPath('body.sold_at', '2026-09-10T12:00:00.000000Z');
 });
@@ -45,7 +45,7 @@ it('gives the sale to the guest staying then, in the room they had then', functi
     $stay = slStay($hotel, $type, $rooms[0], '2026-09-08 14:00');
     slMove($stay, $rooms[0], $rooms[1], '2026-09-10 10:00');
     $add = fn (string $at) => fdPost($this, adminOfHotel($hotel), '/api/sales', [
-        'item' => 'Massage', 'category' => 'spa', 'amount' => 40, 'stay_id' => $stay->id, 'sold_at' => $at,
+        'item' => 'Massage', 'category' => 'activities', 'amount' => 40, 'stay_id' => $stay->id, 'sold_at' => $at,
     ])->assertCreated();
 
     $add('2026-09-09 10:00')->assertJsonPath('body.guest.name', 'Sara Ali')->assertJsonPath('body.room.room_number', $rooms[0]->room_number);
@@ -59,7 +59,7 @@ it('refuses a guest who was not staying at the time of sale, or is another hotel
     $foreign = slStay($other, $otherType, $otherRooms[0], '2026-09-08 14:00');
 
     foreach ([[$stay->id, '2026-09-10 12:00'], [$stay->id, '2026-09-08 13:00'], [$foreign->id, '2026-09-09 12:00']] as [$id, $at]) {
-        fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Tea', 'category' => 'bar', 'amount' => 3, 'stay_id' => $id, 'sold_at' => $at])
+        fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3, 'stay_id' => $id, 'sold_at' => $at])
             ->assertUnprocessable()->assertJsonValidationErrors('stay_id');
     }
 
@@ -69,7 +69,7 @@ it('refuses a guest who was not staying at the time of sale, or is another hotel
 it('names the field that is wrong and saves nothing', function (string $field, mixed $value) {
     $hotel = avHotel();
 
-    fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Tea', 'category' => 'bar', 'amount' => 3, $field => $value])
+    fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3, $field => $value])
         ->assertUnprocessable()->assertJsonValidationErrors($field);
 
     expect(Sale::withoutGlobalScopes()->count())->toBe(0);
@@ -105,14 +105,14 @@ it('lists this month by default, newest first, and any dates asked for', functio
 it('filters and searches the list', function () {
     [$hotel, $type, $rooms] = fdHotel(1);
     $stay = slStay($hotel, $type, $rooms[0], now()->subDay()->toDateTimeString());
-    $spa = makeSale($hotel, ['item' => 'Massage', 'category' => 'spa', 'guest_id' => $stay->guest_id, 'stay_id' => $stay->id]);
-    $bar = makeSale($hotel, ['item' => 'Tea 100%', 'category' => 'bar', 'receipt_number' => 'POS-77', 'source' => 'import']);
-    $void = makeSale($hotel, ['item' => 'Mistake', 'category' => 'shop', 'voided' => true]);
+    $spa = makeSale($hotel, ['item' => 'Massage', 'category' => 'activities', 'guest_id' => $stay->guest_id, 'stay_id' => $stay->id]);
+    $bar = makeSale($hotel, ['item' => 'Tea 100%', 'category' => 'food_drinks', 'receipt_number' => 'POS-77', 'source' => 'import']);
+    $void = makeSale($hotel, ['item' => 'Mistake', 'category' => 'other', 'voided' => true]);
     $ids = fn (string $query) => collect(fdGet($this, adminOfHotel($hotel), "/api/sales?{$query}")->assertOk()->json('body.data'))->pluck('id')->sort()->values()->all();
     $sorted = fn (Sale ...$sales) => collect($sales)->pluck('id')->sort()->values()->all();
 
     expect($ids(''))->toBe($sorted($spa, $bar, $void))
-        ->and($ids('category=spa'))->toBe([$spa->id])
+        ->and($ids('category=activities'))->toBe([$spa->id])
         ->and($ids("guest_id={$stay->guest_id}"))->toBe([$spa->id])
         ->and($ids('no_guest=1'))->toBe($sorted($bar, $void))
         ->and($ids('voided=1'))->toBe([$void->id])
@@ -199,7 +199,7 @@ it('asks for the permission each action needs', function () {
         [Permission::SALES_VIEW, fn ($user) => fdGet($this, $user, "/api/sales/{$sale->id}")],
         [Permission::SALES_ADD, fn ($user) => fdGet($this, $user, '/api/sales/stay-options')],
         [Permission::SALES_ADD, fn ($user) => fdGet($this, $user, '/api/sales/import/template')],
-        [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, '/api/sales', ['item' => 'Tea', 'category' => 'bar', 'amount' => 3])],
+        [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3])],
         [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, '/api/sales/import', ['file' => slCsv([slRow('R-1')])])],
         [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, "/api/booking/{$booking->id}/pay")],
         [Permission::SALES_VOID, fn ($user) => fdPost($this, $user, "/api/sales/{$sale->id}/void", ['reason' => 'Mistake'])],

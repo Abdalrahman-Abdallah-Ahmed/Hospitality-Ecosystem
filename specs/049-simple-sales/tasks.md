@@ -33,7 +33,7 @@ Rules for every task: only `SaleService` writes sales; name the hotel in every q
 
 **Purpose**: Replace the ledger with an empty `sales` table, with the application still working and the switch off.
 
-- [X] T003 [P] Create `app/Enums/SaleCategory.php` (`activities`, `spa`, `restaurant`, `bar`, `room_service`, `shop`, `transport`, `laundry`, `other`) and `app/Enums/SaleSource.php` (`manual`, `booking`, `import`)
+- [X] T003 [P] Create `app/Enums/SaleCategory.php` (`activities`, `food_drinks`, `other`) and `app/Enums/SaleSource.php` (`manual`, `booking`, `import`)
 - [X] T004 [P] In `app/Enums/Permission.php`, replace the three `TRANSACTIONS_*` cases with `SALES_VIEW = 'sales.view'`, `SALES_ADD = 'sales.add'` and `SALES_VOID = 'sales.void'`, in alphabetical group order and not in `employeeDefaults()`. In `app/Support/Setup/PresetCatalog.php` give the Supervisor preset `SALES_VIEW` in place of `TRANSACTIONS_VIEW`
 - [X] T005 Create `database/migrations/2026_12_25_000001_replace_transactions_with_sales.php`: drop `transactions`, create `sales` with every column, check and index in data-model.md. Checks: `amount > 0`; `void_reason` set exactly when `voided_at` is. Unique `(booking_id) where voided_at is null`; unique `(hotel_id, receipt_number)` including voided rows. `down()` drops `sales` only and says so
 - [X] T006 Create `app/Models/Sale.php` (`BelongsToHotel`, `HasUuids`, `Filterable`, `RecordsEvents`; no `SoftDeletes`): casts, relations to stay, guest, room, booking, creator and voider, scopes `active()` and `voided()`. An update may only set `voided_at`, `voided_by_user_id` and `void_reason`, and only once; a delete is refused. Voiding is logged as `sale.voided`

@@ -36,7 +36,7 @@ Tenant-owned (`BelongsToHotel`), UUID key, no soft deletes.
 
 ## Enums
 
-- `SaleCategory`: `activities`, `spa`, `restaurant`, `bar`, `room_service`, `shop`, `transport`, `laundry`, `other`
+- `SaleCategory`: `activities`, `food_drinks`, `other`
 - `SaleSource`: `manual`, `booking`, `import`
 
 ## States

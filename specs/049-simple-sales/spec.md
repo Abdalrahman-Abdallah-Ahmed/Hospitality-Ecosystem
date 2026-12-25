@@ -77,7 +77,7 @@ and that one linked sale exists.
 ### User Story 3 - See what the hotel earned (Priority: P1)
 
 The admin opens Sales, chooses dates, and sees total sales and totals by category, for example
-Spa 2,400 USD and Activities 5,100 USD. They click a category to see its
+Food & drinks 2,400 USD and Activities 5,100 USD. They click a category to see its
 sales, then a sale to see its guest, booking and who added it.
 
 **Why this priority**: This is the second half of the main purpose, and the old module never
@@ -194,8 +194,10 @@ compare the results with the sales list.
   always entered and shown in the hotel's time zone and MUST NOT be in the future.
 - **FR-003**: The amount MUST be the amount received, greater than zero, with at most two decimal
   places. There is no separate quantity, unit price or discount.
-- **FR-004**: The category MUST be one of a fixed list: Activities, Spa, Restaurant, Bar, Room
-  service, Shop, Transport, Laundry, Other.
+- **FR-004**: The category MUST be one of a fixed list: Activities (anything the hotel
+  offers as an activity: spa, trips, transfers), Food & drinks (everyday restaurant, bar and room
+  service), Other. *Changed 2026-12-25*: nine categories split spa and transfer income between
+  booked and walk-in sales.
 - **FR-005**: Every sale MUST record how it was added (by hand, from a booking or by import), by
   whom and when.
 

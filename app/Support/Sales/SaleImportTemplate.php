@@ -24,7 +24,7 @@ class SaleImportTemplate implements WithMultipleSheets
     private const COLUMNS = [
         'receipt_number' => 'The receipt or check number from your system. A number already imported is skipped.',
         'item' => 'What was sold.',
-        'category' => 'One of: :categories.',
+        'category' => 'One of: :categories. Spa, trips and transfers are activities; restaurant, bar and room service are food_drinks.',
         'amount' => 'The amount received, like 1200.50 or 1,200.50.',
         'time' => 'Date and time of sale in hotel time, like 2026-12-25 14:30.',
         'currency' => 'Three letters, like USD. Your hotel\'s currency if empty.',

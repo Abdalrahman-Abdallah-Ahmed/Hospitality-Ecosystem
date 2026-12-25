@@ -19,7 +19,7 @@ off. Bodies are `{ message, code, body }`. Writes answer `402` for a read-only a
 
 ```json
 {
-  "id": "uuid", "item": "Massage", "category": "spa",
+  "id": "uuid", "item": "Massage", "category": "activities",
   "amount": "40.00", "currency": "USD", "sold_at": "2026-12-25T14:30:00Z",
   "guest": { "id": "uuid", "name": "Sara Ali" },
   "room": { "id": "uuid", "room_number": "204" },

@@ -88,7 +88,7 @@ it('reads spreadsheet cells: dates with a time, numbers, and receipts kept as te
     $sheet = $book->getActiveSheet();
     $sheet->fromArray(['Receipt Number', 'Item', 'Category', 'Amount', 'Time']);
     $sheet->setCellValueExplicit('A2', '000123', 's');
-    $sheet->fromArray(['Dinner', 'Room Service', 1200.5, Date::PHPToExcel(new DateTime('2026-09-10 15:00', new DateTimeZone('UTC')))], null, 'B2');
+    $sheet->fromArray(['Dinner', 'Food & drinks', 1200.5, Date::PHPToExcel(new DateTime('2026-09-10 15:00', new DateTimeZone('UTC')))], null, 'B2');
     $path = tempnam(sys_get_temp_dir(), 'sales').'.xlsx';
     IOFactory::createWriter($book, 'Xlsx')->save($path);
 
@@ -96,7 +96,7 @@ it('reads spreadsheet cells: dates with a time, numbers, and receipts kept as te
 
     expect(Sale::withoutGlobalScopes()->sole())
         ->receipt_number->toBe('000123')
-        ->category->value->toBe('room_service')
+        ->category->value->toBe('food_drinks')
         ->amount->toBe('1200.50')
         ->and(Sale::withoutGlobalScopes()->sole()->sold_at->toDateTimeString())->toBe('2026-09-10 12:00:00');
 });
@@ -110,7 +110,7 @@ it('keeps a CSV receipt exactly as written', function () {
 it('refuses a file it cannot use', function (array $rows, string $error) {
     expect(slErrors(slImport(avHotel(), $rows)))->toBe([$error]);
 })->with([
-    'missing column' => [[['receipt_number' => 'R-1', 'item' => 'Tea', 'category' => 'bar', 'time' => '2026-09-10 13:00']], ' amount'],
+    'missing column' => [[['receipt_number' => 'R-1', 'item' => 'Tea', 'category' => 'food_drinks', 'time' => '2026-09-10 13:00']], ' amount'],
     'no rows' => [[slRow('', ['item' => '', 'category' => '', 'amount' => '', 'time' => ''])], ' '],
 ]);
 

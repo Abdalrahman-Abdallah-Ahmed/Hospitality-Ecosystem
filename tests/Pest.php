@@ -2941,7 +2941,7 @@ function slRow(string $receipt, array $overrides = []): array
     return [
         'receipt_number' => $receipt,
         'item' => 'Lunch',
-        'category' => 'restaurant',
+        'category' => 'food_drinks',
         'amount' => '12.50',
         'time' => '2026-09-10 13:00',
         'currency' => '',

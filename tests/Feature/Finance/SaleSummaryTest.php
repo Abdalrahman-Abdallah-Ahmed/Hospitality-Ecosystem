@@ -12,20 +12,20 @@ beforeEach(function () {
 it('adds up sales by currency and category, leaving voided ones out', function () {
     $hotel = avHotel();
     $this->travelTo('2026-09-15 12:00:00');
-    foreach ([['spa', '40.10', 'USD'], ['spa', '19.95', 'USD'], ['bar', '0.05', 'USD'], ['shop', '7', 'EUR']] as [$category, $amount, $currency]) {
+    foreach ([['activities', '40.10', 'USD'], ['activities', '19.95', 'USD'], ['food_drinks', '0.05', 'USD'], ['other', '7', 'EUR']] as [$category, $amount, $currency]) {
         makeSale($hotel, ['category' => $category, 'amount' => $amount, 'currency' => $currency]);
     }
-    makeSale($hotel, ['category' => 'spa', 'amount' => 500, 'voided' => true]);
-    makeSale(avHotel(), ['category' => 'spa', 'amount' => 900]);
+    makeSale($hotel, ['category' => 'activities', 'amount' => 500, 'voided' => true]);
+    makeSale(avHotel(), ['category' => 'activities', 'amount' => 900]);
 
     expect(fdGet($this, adminOfHotel($hotel), '/api/sales/summary')->assertOk()->json('body'))->toBe([
         'from' => '2026-09-01',
         'to' => '2026-09-30',
         'currencies' => [
-            ['currency' => 'EUR', 'total' => '7.00', 'count' => 1, 'categories' => [['category' => 'shop', 'total' => '7.00', 'count' => 1]]],
+            ['currency' => 'EUR', 'total' => '7.00', 'count' => 1, 'categories' => [['category' => 'other', 'total' => '7.00', 'count' => 1]]],
             ['currency' => 'USD', 'total' => '60.10', 'count' => 3, 'categories' => [
-                ['category' => 'spa', 'total' => '60.05', 'count' => 2],
-                ['category' => 'bar', 'total' => '0.05', 'count' => 1],
+                ['category' => 'activities', 'total' => '60.05', 'count' => 2],
+                ['category' => 'food_drinks', 'total' => '0.05', 'count' => 1],
             ]],
         ],
     ]);
@@ -34,10 +34,10 @@ it('adds up sales by currency and category, leaving voided ones out', function (
 it('always equals the listed sales that are not voided, whatever the filter', function (string $filter) {
     [$hotel, $type, $rooms] = fdHotel(1);
     $stay = slStay($hotel, $type, $rooms[0], now()->subDay()->toDateTimeString());
-    makeSale($hotel, ['item' => 'Massage', 'category' => 'spa', 'amount' => 40, 'guest_id' => $stay->guest_id]);
-    makeSale($hotel, ['item' => 'Tea', 'category' => 'bar', 'amount' => 3]);
-    makeSale($hotel, ['item' => 'Tea', 'category' => 'bar', 'amount' => 5, 'voided' => true]);
-    makeSale($hotel, ['item' => 'Old', 'category' => 'bar', 'amount' => 9, 'sold_at' => now()->subMonths(3)]);
+    makeSale($hotel, ['item' => 'Massage', 'category' => 'activities', 'amount' => 40, 'guest_id' => $stay->guest_id]);
+    makeSale($hotel, ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3]);
+    makeSale($hotel, ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 5, 'voided' => true]);
+    makeSale($hotel, ['item' => 'Old', 'category' => 'food_drinks', 'amount' => 9, 'sold_at' => now()->subMonths(3)]);
     $query = str_replace('GUEST', $stay->guest_id, $filter);
     $admin = adminOfHotel($hotel);
 
@@ -47,7 +47,7 @@ it('always equals the listed sales that are not voided, whatever the filter', fu
     expect($listed)->not->toBeEmpty()
         ->and((float) $total['total'])->toBe((float) $listed->sum('amount'))
         ->and($total['count'])->toBe($listed->count());
-})->with(['', 'category=bar', 'guest_id=GUEST', 'no_guest=1', 'search=tea', 'search=sara', fn () => 'from='.now()->subYear()->toDateString()]);
+})->with(['', 'category=food_drinks', 'guest_id=GUEST', 'no_guest=1', 'search=tea', 'search=sara', fn () => 'from='.now()->subYear()->toDateString()]);
 
 it('counts by the hotel day, not the UTC day', function () {
     $hotel = avHotel('Asia/Riyadh');   // three hours ahead

@@ -31,7 +31,7 @@ it('refuses every sales endpoint to every role while sales are off', function (s
     }
 
     foreach ([
-        '/api/sales' => ['item' => 'Tea', 'category' => 'bar', 'amount' => 3],
+        '/api/sales' => ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3],
         '/api/sales/import' => ['file' => slCsv([slRow('R-1')])],
         "/api/sales/{$sale->id}/void" => ['reason' => 'x'],
         "/api/booking/{$booking->id}/pay" => [],

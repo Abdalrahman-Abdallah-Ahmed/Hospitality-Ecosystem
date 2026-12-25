@@ -50,7 +50,7 @@ Employees without a staff role have none of these permissions.
 
 ```json
 {
-  "id": "0199…", "item": "Massage", "category": "spa",
+  "id": "0199…", "item": "Massage", "category": "activities",
   "amount": "40.00", "currency": "USD", "sold_at": "2026-12-25T12:30:00.000000Z",
   "guest": { "id": "0199…", "name": "Sara Ali" },
   "room": { "id": "0199…", "room_number": "204" },
@@ -61,8 +61,8 @@ Employees without a staff role have none of these permissions.
 }
 ```
 
-- `category`: `activities`, `spa`, `restaurant`, `bar`, `room_service`, `shop`, `transport`,
-  `laundry`, `other`.
+- `category`: `activities` (anything the hotel offers as an activity: spa, trips, transfers),
+  `food_drinks` (everyday restaurant, bar and room service) or `other` (shop, laundry and the rest).
 - `source`: `manual`, `booking`, `import`.
 - `guest`, `room`, `booking`, `created_by` and `voided_by` can be null, and so can `guest.name`.
 - `room` is the room the guest had **at the time of sale**, even if they moved later.
@@ -89,7 +89,7 @@ match the listed sales that are not voided.
     { "currency": "USD", "total": "7500.00", "count": 91,
       "categories": [
         { "category": "activities", "total": "5100.00", "count": 60 },
-        { "category": "spa", "total": "2400.00", "count": 31 }
+        { "category": "food_drinks", "total": "2400.00", "count": 31 }
       ] }
   ]
 }
