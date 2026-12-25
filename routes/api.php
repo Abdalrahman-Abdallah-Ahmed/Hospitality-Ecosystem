@@ -270,6 +270,7 @@ Route::middleware('api.key')->group(function () {
             Route::get('/sales/{sale}', [SaleController::class, 'show']);
             Route::post('/sales/{sale}/void', [SaleController::class, 'void']);
             Route::post('/booking/{booking}/pay', [SaleController::class, 'pay']);
+            Route::post('/reservation/{reservation}/payments', [SaleController::class, 'payReservation']);
         });
         // Creating and deleting a hotel is a platform action: routes/superadmin.php.
         // The list keeps every hotel, because it is how a client chooses one.

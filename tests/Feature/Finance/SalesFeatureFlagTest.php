@@ -111,3 +111,24 @@ it('mentions settlement in the notes only while sales are on', function () {
 it('refuses to read a feature that is not configured', function () {
     Features::enabled('transactions');
 })->throws(InvalidArgumentException::class, 'Unknown feature [transactions]');
+
+it('leaves reservations as they were while sales are off', function () {
+    [$hotel, $type, $rooms] = fdHotel(1);
+    $admin = adminOfHotel($hotel);
+    $reservation = fdBook($hotel, $type, [$rooms[0]->id]);
+    makeSale($hotel, ['reservation_id' => $reservation->id]);
+
+    fdPost($this, $admin, "/api/reservation/{$reservation->id}/payments")->assertNotFound()->assertJsonPath('message', 'The sales feature is not enabled.');
+
+    $answers = [
+        fdGet($this, $admin, "/api/reservation/{$reservation->id}")->assertOk()->json('body'),
+        fdGet($this, $admin, '/api/reservation')->assertOk()->json('body.data.0'),
+        abPatch($this, $admin, "/api/reservation/{$reservation->id}", ['special_requests' => 'Late'])->assertOk()->json('body'),
+        fdPost($this, $admin, "/api/reservation/{$reservation->id}/check-in")->assertOk()->json('body.reservation'),
+        fdPost($this, $admin, "/api/reservation/{$reservation->id}/check-out")->assertOk()->json('body.reservation'),
+    ];
+
+    foreach ($answers as $answer) {
+        expect($answer)->toHaveKey('id')->not->toHaveKey('payment')->not->toHaveKey('payments');
+    }
+});

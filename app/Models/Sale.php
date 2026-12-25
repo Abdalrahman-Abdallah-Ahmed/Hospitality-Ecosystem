@@ -39,6 +39,7 @@ class Sale extends Model
         'guest_id',
         'room_id',
         'booking_id',
+        'reservation_id',
         'receipt_number',
         'source',
         'created_by_user_id',
@@ -72,7 +73,7 @@ class Sale extends Model
     {
         return [
             'item', 'category', 'amount', 'currency', 'sold_at', 'stay_id',
-            'guest_id', 'room_id', 'booking_id', 'receipt_number', 'source',
+            'guest_id', 'room_id', 'booking_id', 'reservation_id', 'receipt_number', 'source',
         ];
     }
 
@@ -89,6 +90,12 @@ class Sale extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** A deleted reservation's code is still shown on what it paid. */
+    public function reservation(): BelongsTo
+    {
+        return $this->belongsTo(Reservation::class)->withTrashed();
     }
 
     public function createdBy(): BelongsTo

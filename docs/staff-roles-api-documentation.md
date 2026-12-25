@@ -142,8 +142,8 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `teams.create` | `POST /api/team` |
 | `teams.update` | `PUT /api/team/{id}`, `POST /api/team/{id}/members` |
 | `teams.delete` | `DELETE /api/team/{id}` |
-| `sales.view` | `GET /api/sales`, `GET /api/sales/summary`, `GET /api/sales/{id}`, and `sale_id` on bookings |
-| `sales.add` | `POST /api/sales`, `GET /api/sales/stay-options`, `GET /api/sales/import/template`, `POST /api/sales/import`, and with `bookings.view` `POST /api/booking/{id}/pay` |
+| `sales.view` | `GET /api/sales`, `GET /api/sales/summary`, `GET /api/sales/{id}`, `sale_id` on bookings, and `payments` on a reservation's detail |
+| `sales.add` | `POST /api/sales`, `GET /api/sales/stay-options`, `GET /api/sales/import/template`, `POST /api/sales/import`, and with `bookings.view` `POST /api/booking/{id}/pay`, and with `reservations.view` `POST /api/reservation/{id}/payments` |
 | `sales.void` | `POST /api/sales/{id}/void` |
 | `voucher_templates.view` | `GET /api/voucher-templates`, `GET /api/voucher-templates/fields`, `GET /api/voucher-templates/{id}`, `GET /api/voucher-templates/{id}/image`, `POST /api/voucher-templates/{id}/preview` (with a real `reservation_id`, also `reservations.voucher`; not a default) |
 | `voucher_templates.create` | `POST /api/voucher-templates` (not a default) |

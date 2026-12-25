@@ -9,6 +9,9 @@ use App\Enums\StayStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
 use App\Support\Bookings\AffectedBookings;
+use App\Support\Features;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -215,6 +218,46 @@ class Reservation extends Model
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * The sales that paid it, newest first, voided ones included (spec 051).
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Sale::class)->orderByDesc('sold_at')->orderByDesc('id');
+    }
+
+    /**
+     * Loads `paid_amount`, the total of the payments that are not voided.
+     */
+    public function loadPaidAmount(): static
+    {
+        return $this->loadSum(self::paidAmount(), 'amount');
+    }
+
+    /**
+     * For an API answer: the balance is shown only while sales are on, read
+     * with one subquery however many reservations there are.
+     */
+    public function scopeWithBalance(Builder $query): void
+    {
+        if (Features::enabled(Features::SALES)) {
+            $query->withSum(self::paidAmount(), 'amount');
+        }
+    }
+
+    public function loadBalance(): static
+    {
+        return Features::enabled(Features::SALES) ? $this->loadPaidAmount() : $this;
+    }
+
+    /**
+     * @return array<string, Closure>
+     */
+    private static function paidAmount(): array
+    {
+        return ['payments as paid_amount' => fn (Builder $payments) => $payments->active()];
     }
 
     public function recommendations(): HasMany

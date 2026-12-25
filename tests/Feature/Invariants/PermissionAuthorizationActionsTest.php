@@ -361,3 +361,13 @@ it('lets an employee upload, map and discard import previews only with the impor
     'confirm' => ['POST', '/api/reservation/import-previews/{id}/confirm', 202],
     'discard' => ['DELETE', '/api/reservation/import-previews/{id}', 200],
 ]);
+
+it('lets an employee record a reservation payment only with sales.add and reservations.view', function () {
+    [$hotel, $type] = fdHotel(1);
+    $reservation = fdBook($hotel, $type, [null]);
+    $pay = fn (User $user) => fdPost($this, $user, "/api/reservation/{$reservation->id}/payments", ['amount' => 10]);
+
+    $pay(employeeWithPermissions($hotel))->assertForbidden();
+    $pay(employeeWithPermissions($hotel, [Permission::SALES_ADD]))->assertForbidden();
+    $pay(employeeWithPermissions($hotel, [Permission::SALES_ADD, Permission::RESERVATIONS_VIEW]))->assertCreated();
+});

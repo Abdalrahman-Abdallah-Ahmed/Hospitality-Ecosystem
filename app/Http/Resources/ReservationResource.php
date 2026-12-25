@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ReservationPaymentStatus;
 use App\Enums\ReservationRoomStatus;
+use App\Support\Sales\ReservationBalance;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,6 +33,9 @@ class ReservationResource extends JsonResource
             'special_requests' => $this->special_requests,
             'reservation_value' => $this->reservation_value,
             'currency' => $this->currency,
+            // Only where the paid amount was loaded: never on a nested reservation (spec 051).
+            'payment' => $this->whenHas('paid_amount', fn () => $this->payment()),
+            'payments' => SaleResource::collection($this->whenLoaded('payments')),
             'hotel' => HotelResource::make($this->whenLoaded('hotel')),
             'guest' => GuestResource::make($this->whenLoaded('guest')),
             'guest_count' => $this->whenLoaded('reservationGuests', fn () => $this->reservationGuests
@@ -52,6 +57,21 @@ class ReservationResource extends JsonResource
             'activity_bookings' => $this->when($this->resource->activityBookings !== null, fn () => AffectedBookingsResource::make($this->resource->activityBookings)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
+        ];
+    }
+
+    /**
+     * @return array{status: ReservationPaymentStatus, paid: string, left: ?string, can_be_paid: bool}
+     */
+    private function payment(): array
+    {
+        $balance = ReservationBalance::for($this->resource);
+
+        return [
+            'status' => $balance->status,
+            'paid' => $balance->paid,
+            'left' => $balance->left,
+            'can_be_paid' => $balance->canBePaid,
         ];
     }
 

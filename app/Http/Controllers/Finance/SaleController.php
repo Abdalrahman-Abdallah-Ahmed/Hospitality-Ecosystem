@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ImportSalesRequest;
 use App\Http\Requests\PayBookingRequest;
+use App\Http\Requests\PayReservationRequest;
 use App\Http\Requests\SaleIndexRequest;
 use App\Http\Requests\SaleStayOptionsRequest;
 use App\Http\Requests\StoreSaleRequest;
@@ -12,6 +13,7 @@ use App\Http\Requests\VoidSaleRequest;
 use App\Http\Resources\SaleResource;
 use App\Models\Booking;
 use App\Models\Hotel;
+use App\Models\Reservation;
 use App\Models\Sale;
 use App\Models\Stay;
 use App\Services\Sales\SaleService;
@@ -117,6 +119,22 @@ class SaleController extends Controller
 
         return $this->respond('Booking marked as paid.', 201, $this->sales->payBooking(
             $booking,
+            $request->user(),
+            $request->validated('amount'),
+            $request->validated('sold_at'),
+        ));
+    }
+
+    /**
+     * Records a payment on a reservation: part of its value, or what is left.
+     */
+    public function payReservation(PayReservationRequest $request, Reservation $reservation): JsonResponse
+    {
+        $this->authorize('create', Sale::class);
+        $this->authorize('view', $reservation);
+
+        return $this->respond('Payment recorded.', 201, $this->sales->payReservation(
+            $reservation,
             $request->user(),
             $request->validated('amount'),
             $request->validated('sold_at'),

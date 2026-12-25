@@ -216,3 +216,16 @@ it('gives a template that imports once it is filled in', function () {
 
     slImport($hotel, new UploadedFile($path, 'sales-template.xlsx', null, null, true))->assertOk()->assertJsonPath('body.added', 1);
 });
+
+it('refuses a rooms row, and does not offer the category', function () {
+    $hotel = avHotel();
+
+    $errors = slImport($hotel, [slRow('R-1', ['category' => 'rooms']), slRow('R-2', ['category' => 'casino'])])
+        ->assertStatus(422)->json('body.errors');
+
+    expect(array_column($errors, 'message', 'row'))->toBe([
+        2 => 'Record room payments on the reservation, with Mark as paid.',
+        3 => 'The category must be one of: activities, food_drinks, other.',
+    ])->and(json_encode((new SaleImportTemplate)->sheets()[1]->array()))->not->toContain('rooms')
+        ->and(Sale::withoutGlobalScopes()->count())->toBe(0);
+});

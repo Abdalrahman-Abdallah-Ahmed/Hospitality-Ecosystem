@@ -302,6 +302,8 @@ function makeSale(Hotel $hotel, array $overrides = []): Sale
         'currency' => 'USD',
         'sold_at' => now(),
         'source' => 'manual',
+        // A reservation is only ever paid under Rooms (spec 051).
+        ...(isset($overrides['reservation_id']) ? ['category' => 'rooms', 'source' => 'reservation'] : []),
         ...$overrides,
     ]);
 

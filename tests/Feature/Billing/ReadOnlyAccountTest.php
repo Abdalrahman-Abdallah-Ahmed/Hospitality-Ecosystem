@@ -69,12 +69,16 @@ it('shows sales but records none while read-only (spec 049)', function () {
     [$owner, $account, [$hotel]] = blAccount();
     $sale = makeSale($hotel);
     $booking = slBooking($hotel);
+    $type = avType($hotel, 'Deluxe');
+    avRooms($hotel, $type, 1);
+    $reservation = fdBook($hotel, $type, [null]);
     roExpire($account);
 
     blCall($owner, 'GET', '/api/sales')->assertOk();
     blCall($owner, 'GET', '/api/sales/summary')->assertOk();
     blCall($owner, 'POST', '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3])->assertStatus(402);
     blCall($owner, 'POST', "/api/booking/{$booking->id}/pay")->assertStatus(402);
+    blCall($owner, 'POST', "/api/reservation/{$reservation->id}/payments")->assertStatus(402);
     blCall($owner, 'POST', '/api/sales/import')->assertStatus(402);
     blCall($owner, 'POST', "/api/sales/{$sale->id}/void", ['reason' => 'Mistake'])->assertStatus(402);
 });

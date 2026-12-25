@@ -217,3 +217,13 @@ it('asks for the permission each action needs', function () {
         expect(Permission::employeeDefaults())->not->toContain($permission);
     }
 });
+
+it('records room payments only on the reservation', function () {
+    $hotel = avHotel();
+
+    fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Room', 'category' => 'rooms', 'amount' => 100])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.category.0', 'Record room payments on the reservation, with Mark as paid.');
+
+    expect(Sale::withoutGlobalScopes()->count())->toBe(0);
+});

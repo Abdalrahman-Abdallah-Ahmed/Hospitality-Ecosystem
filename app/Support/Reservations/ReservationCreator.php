@@ -160,6 +160,7 @@ class ReservationCreator
             $previousRoomIds = [];
 
             if ($reservation) {
+                self::assertCurrencyKept($reservation, $attributes);
                 $previousRoomIds = self::roomIdsOf($reservation);
                 // Before restoring: a restored reservation would make its old
                 // lines hold their rooms again, clashing with today's bookings.
@@ -255,6 +256,8 @@ class ReservationCreator
                 throw ValidationException::withMessages(['status' => "The reservation changed while it was being edited (it is now {$lockedStatus->value}); reload it and try again."]);
             }
 
+            self::assertCurrencyKept($reservation, $attributes);
+
             $footprintBefore = $availability->footprint($reservation);
 
             $roomIdsBefore = self::roomIdsOf($reservation);
@@ -301,6 +304,23 @@ class ReservationCreator
 
             return $reservation;
         });
+    }
+
+    /**
+     * A balance across two currencies has no meaning, so the currency stays
+     * while a payment is not voided (spec 051).
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private static function assertCurrencyKept(Reservation $reservation, array $attributes): void
+    {
+        if (! isset($attributes['currency']) || strcasecmp($attributes['currency'], (string) $reservation->currency) === 0) {
+            return;
+        }
+
+        if ($reservation->payments()->withoutGlobalScope('hotel')->active()->exists()) {
+            throw ValidationException::withMessages(['currency' => "The currency cannot change while the reservation has a payment in {$reservation->currency}. Void the payment first."]);
+        }
     }
 
     /**

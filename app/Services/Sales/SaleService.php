@@ -4,11 +4,13 @@ namespace App\Services\Sales;
 
 use App\Enums\ActorKind;
 use App\Enums\MeterFeature;
+use App\Enums\ReservationStatus;
 use App\Enums\SaleCategory;
 use App\Enums\SaleSource;
 use App\Exceptions\DomainRuleException;
 use App\Models\Booking;
 use App\Models\Hotel;
+use App\Models\Reservation;
 use App\Models\Sale;
 use App\Models\Stay;
 use App\Models\User;
@@ -16,6 +18,7 @@ use App\Services\BookingService;
 use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
 use App\Support\HotelTime;
+use App\Support\Sales\ReservationBalance;
 use App\Support\Stays\RoomOccupancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,10 +27,11 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The only writer of sales (spec 049): add one by hand, mark a booking as
- * paid, import a file, void a mistake.
+ * paid, record a payment on a reservation (spec 051), import a file, void a
+ * mistake.
  *
- * Payment and booking status are independent, in both directions. Nothing
- * here changes a booking, and no booking change writes or voids a sale.
+ * Payment and status are independent, in both directions. Nothing here changes
+ * a booking or a reservation, and no change to one writes or voids a sale.
  */
 class SaleService
 {
@@ -100,6 +104,44 @@ class SaleService
         } catch (UniqueConstraintViolationException) {
             throw new DomainRuleException('This booking was just paid by someone else.', 409);
         }
+    }
+
+    /**
+     * Records part or all of what a reservation is worth, never more than what
+     * is left. Its row is locked first, as every reservation edit does, so two
+     * payments, or a payment and a change of value or status, are decided one
+     * after the other. The payments are read after the lock, in a statement of
+     * their own: one that was committed while waiting is counted.
+     *
+     * @throws DomainRuleException|ValidationException
+     */
+    public function payReservation(Reservation $reservation, User $user, mixed $amount = null, ?string $soldAt = null): Sale
+    {
+        $hotel = $reservation->hotel;
+        $soldAt = $this->soldAt($hotel, $soldAt);
+
+        return DB::transaction(function () use ($reservation, $user, $amount, $soldAt, $hotel) {
+            $reservation = Reservation::withoutGlobalScope('hotel')
+                ->where('hotel_id', $hotel->id)
+                ->lockForUpdate()
+                ->findOrFail($reservation->id);
+            $reservation->loadPaidAmount();
+            $currency = strtoupper($reservation->currency ?? $hotel->currency);
+            $amount = $this->reservationAmount(ReservationBalance::for($reservation), $reservation->status, $currency, $amount);
+
+            return Sale::create([
+                'hotel_id' => $hotel->id,
+                'item' => "Reservation {$reservation->reservation_id}",
+                'category' => SaleCategory::ROOMS,
+                'amount' => $amount,
+                'currency' => $currency,
+                'sold_at' => $soldAt->utc(),
+                'source' => SaleSource::RESERVATION,
+                'created_by_user_id' => $user->id,
+                'reservation_id' => $reservation->id,
+                'guest_id' => $reservation->primaryGuest()?->id,
+            ]);
+        });
     }
 
     /**
@@ -215,6 +257,33 @@ class SaleService
         if ($why = $booking->paymentRefusal()) {
             throw new DomainRuleException("This booking cannot be paid: it is {$why}.", $booking->isPaid() ? 409 : 422);
         }
+    }
+
+    /**
+     * The amount to record: the one given, or what is left.
+     *
+     * @throws DomainRuleException|ValidationException
+     */
+    private function reservationAmount(ReservationBalance $balance, ReservationStatus $status, string $currency, mixed $amount): mixed
+    {
+        if ($status === ReservationStatus::CANCELLED) {
+            throw new DomainRuleException('This reservation cannot be paid: it is cancelled.', 422);
+        }
+
+        if (! $balance->canBePaid) {
+            throw new DomainRuleException('Nothing is left to pay on this reservation.', 409);
+        }
+
+        if ($amount === null) {
+            return $balance->left
+                ?? throw ValidationException::withMessages(['amount' => 'This reservation has no value. Enter the amount received.']);
+        }
+
+        if ($balance->left !== null && ReservationBalance::cents($amount) > ReservationBalance::cents($balance->left)) {
+            throw ValidationException::withMessages(['amount' => "Only {$balance->left} {$currency} is left to pay."]);
+        }
+
+        return $amount;
     }
 
     private function soldAt(Hotel $hotel, ?string $soldAt): CarbonImmutable

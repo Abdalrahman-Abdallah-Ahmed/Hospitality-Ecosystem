@@ -1,0 +1,26 @@
+# Latest changes: 2026-12-26
+
+## Reservation payments (spec 051)
+
+Staff record what guests pay for a reservation, in parts, as sales in a new `rooms` category.
+Everything is behind `FEATURE_SALES`, which stays **off by default**. There is no breaking change.
+
+### New
+
+- `POST /api/reservation/{id}/payments` (`sales.add` and `reservations.view`).
+- Reservations carry `payment` (`status`, `paid`, `left`, `can_be_paid`), and the detail carries
+  `payments` for users with `sales.view`.
+- Sales carry `reservation` (`id`, `code`) or null; `category` can be `rooms` and `source`
+  `reservation`.
+
+### Changed
+
+- `POST /api/sales` and the sales import refuse the category `rooms`.
+- A reservation's `currency` cannot change while it has a payment that is not voided (`422`).
+
+### Deploy
+
+One migration adds `sales.reservation_id`.
+
+See [sales-api-documentation.md](sales-api-documentation.md) and
+[reservations-api-documentation.md](reservations-api-documentation.md#payments).

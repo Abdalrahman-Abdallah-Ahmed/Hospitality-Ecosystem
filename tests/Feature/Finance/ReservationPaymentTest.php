@@ -1,0 +1,271 @@
+<?php
+
+use App\Enums\Permission;
+use App\Enums\ReservationStatus;
+use App\Models\Hotel;
+use App\Models\Reservation;
+use App\Models\Sale;
+use App\Models\User;
+use App\Support\Reservations\ReservationCreator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    putenv('API_KEY=test-api-key');
+    config(['app.api_key' => 'test-api-key', 'features.sales' => true]);
+});
+
+/** @return array{0: Hotel, 1: User, 2: Reservation} */
+function rpSetup(array $attributes = [], string $timezone = 'UTC'): array
+{
+    [$hotel, $type] = fdHotel(1, $timezone);
+
+    return [$hotel, adminOfHotel($hotel), fdBook($hotel, $type, [null], ['reservation_value' => 600, ...$attributes])];
+}
+
+function rpPay($test, $user, Reservation $reservation, array $payload = [])
+{
+    return fdPost($test, $user, "/api/reservation/{$reservation->id}/payments", $payload);
+}
+
+// Recording
+
+it('records a deposit and then the rest, each as a Rooms sale', function () {
+    [$hotel, $admin, $reservation] = rpSetup(['currency' => 'EUR'], 'Asia/Riyadh');
+    $this->travelTo('2026-09-10 12:00:00');
+
+    rpPay($this, $admin, $reservation, ['amount' => 200])
+        ->assertCreated()
+        ->assertJsonPath('body.item', "Reservation {$reservation->reservation_id}")
+        ->assertJsonPath('body.category', 'rooms')
+        ->assertJsonPath('body.source', 'reservation')
+        ->assertJsonPath('body.amount', '200.00')
+        ->assertJsonPath('body.currency', 'EUR')
+        ->assertJsonPath('body.sold_at', '2026-09-10T12:00:00.000000Z')
+        ->assertJsonPath('body.guest.id', $reservation->guest_id)
+        ->assertJsonPath('body.reservation', ['id' => $reservation->id, 'code' => $reservation->reservation_id])
+        ->assertJsonPath('body.booking', null)
+        ->assertJsonPath('body.room', null)
+        ->assertJsonPath('body.created_by.id', $admin->id);
+
+    rpPay($this, $admin, $reservation)->assertCreated()->assertJsonPath('body.amount', '400.00');
+
+    expect(Sale::withoutGlobalScopes()->where('reservation_id', $reservation->id)->count())->toBe(2)
+        ->and($reservation->fresh()->status)->toBe(ReservationStatus::CONFIRMED);
+});
+
+it('refuses more than what is left, and anything once nothing is left', function () {
+    [, $admin, $reservation] = rpSetup();
+    rpPay($this, $admin, $reservation, ['amount' => 200])->assertCreated();
+
+    rpPay($this, $admin, $reservation, ['amount' => 500])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.amount.0', 'Only 400.00 USD is left to pay.');
+    rpPay($this, $admin, $reservation)->assertCreated();
+    rpPay($this, $admin, $reservation, ['amount' => 1])->assertStatus(409);
+
+    expect(Sale::withoutGlobalScopes()->count())->toBe(2);
+});
+
+it('needs an amount and sets no limit when the reservation has no value', function () {
+    [, $admin, $reservation] = rpSetup(['reservation_value' => 0]);
+
+    rpPay($this, $admin, $reservation)->assertJsonValidationErrors('amount');
+    rpPay($this, $admin, $reservation, ['amount' => 5000])->assertCreated();
+    rpPay($this, $admin, $reservation, ['amount' => 5000])->assertCreated();
+});
+
+it('accepts every status but cancelled, and changes none', function (ReservationStatus $status) {
+    [, $admin, $reservation] = rpSetup();
+    $reservation->forceFill(['status' => $status])->saveQuietly();
+
+    $response = rpPay($this, $admin, $reservation, ['amount' => 100]);
+
+    $status === ReservationStatus::CANCELLED ? $response->assertStatus(422) : $response->assertCreated();
+    expect($reservation->fresh()->status)->toBe($status)
+        ->and(Sale::withoutGlobalScopes()->count())->toBe($status === ReservationStatus::CANCELLED ? 0 : 1);
+})->with(ReservationStatus::cases());
+
+it('reads a time with no offset as hotel time, and refuses a future one', function () {
+    [, $admin, $reservation] = rpSetup(timezone: 'Asia/Riyadh');
+    $this->travelTo('2026-09-10 12:00:00');
+
+    rpPay($this, $admin, $reservation, ['amount' => 1, 'sold_at' => '2026-09-10 14:00'])
+        ->assertCreated()
+        ->assertJsonPath('body.sold_at', '2026-09-10T11:00:00.000000Z');
+    rpPay($this, $admin, $reservation, ['amount' => 1, 'sold_at' => '2026-09-10 16:00'])
+        ->assertJsonValidationErrors('sold_at');
+});
+
+it('refuses an amount that is not above zero in whole cents', function (mixed $amount) {
+    [, $admin, $reservation] = rpSetup();
+
+    rpPay($this, $admin, $reservation, ['amount' => $amount])->assertJsonValidationErrors('amount');
+})->with([0, -5, '10.005', 'ten']);
+
+// Access
+
+it('needs both sales.add and reservations.view', function (array $permissions, int $status) {
+    [$hotel, , $reservation] = rpSetup();
+
+    rpPay($this, fdEmployee($hotel, $permissions), $reservation)->assertStatus($status);
+})->with([
+    'both' => [[Permission::SALES_ADD, Permission::RESERVATIONS_VIEW], 201],
+    'no sales.add' => [[Permission::SALES_VIEW, Permission::RESERVATIONS_VIEW], 403],
+    'no reservations.view' => [[Permission::SALES_ADD], 403],
+]);
+
+it('does not find another hotel\'s reservation', function () {
+    [, , $reservation] = rpSetup();
+
+    rpPay($this, adminOfHotel(avHotel()), $reservation)->assertNotFound();
+
+    expect(Sale::withoutGlobalScopes()->count())->toBe(0);
+});
+
+// Currency
+
+it('keeps the currency while a payment exists, and lets it change once voided', function () {
+    [, $admin, $reservation] = rpSetup();
+    rpPay($this, $admin, $reservation, ['amount' => 200])->assertCreated();
+    $change = fn (string $currency) => abPatch($this, $admin, "/api/reservation/{$reservation->id}", ['currency' => $currency]);
+
+    $change('EUR')->assertJsonValidationErrors('currency');
+    // The Admin AI's update goes through the same writer.
+    expect(fn () => ReservationCreator::update($reservation->fresh(), ['currency' => 'EUR'], null))->toThrow(ValidationException::class);
+    $change('USD')->assertOk();
+    expect($reservation->fresh()->currency)->toBe('USD');
+
+    $sale = Sale::withoutGlobalScopes()->sole();
+    fdPost($this, $admin, "/api/sales/{$sale->id}/void", ['reason' => 'Wrong'])->assertOk();
+    $change('EUR')->assertOk();
+
+    expect($reservation->fresh()->currency)->toBe('EUR');
+});
+
+it('keeps the currency when a deleted reservation with a payment comes back', function () {
+    [$hotel, $admin, $reservation] = rpSetup();
+    rpPay($this, $admin, $reservation, ['amount' => 200])->assertCreated();
+    $type = DB::table('reservation_rooms')->where('reservation_id', $reservation->id)->value('room_type_id');
+    ReservationCreator::delete($reservation);
+
+    expect(fn () => ReservationCreator::create([
+        'hotel_id' => $hotel->id,
+        'guest_id' => $reservation->guest_id,
+        'reservation_id' => $reservation->reservation_id,
+        'arrival_date' => now()->toDateString(),
+        'departure_date' => now()->addDay()->toDateString(),
+        'status' => 'confirmed',
+        'currency' => 'EUR',
+    ], [['room_type_id' => $type, 'room_id' => null]]))->toThrow(ValidationException::class);
+});
+
+// Showing
+
+it('shows the balance on every answer about a reservation', function () {
+    [$hotel, $type, $rooms] = fdHotel(3);
+    $admin = adminOfHotel($hotel);
+    $none = ['status' => 'not_paid', 'paid' => '0.00', 'left' => '600.00', 'can_be_paid' => true];
+    $make = fn () => fdBook($hotel, $type, [null], ['reservation_value' => 600]);
+
+    $reservation = $make();
+    expect(fdGet($this, $admin, '/api/reservation')->json('body.data.0.payment'))->toBe($none)
+        ->and(fdGet($this, $admin, "/api/reservation/{$reservation->id}")->json('body.payment'))->toBe($none);
+
+    fdPost($this, $admin, '/api/reservation', [
+        'hotel_id' => $hotel->id, 'reservation_id' => 'RES-NEW', 'guest_id' => $reservation->guest_id, 'arrival_date' => now()->addWeek()->toDateString(),
+        'departure_date' => now()->addDays(9)->toDateString(), 'reservation_value' => 600, 'rooms' => [['room_type_id' => $type->id]],
+    ])->assertCreated()->assertJsonPath('body.payment', $none);
+    abPatch($this, $admin, "/api/reservation/{$reservation->id}", ['special_requests' => 'Late'])->assertOk()->assertJsonPath('body.payment', $none);
+
+    $line = $reservation->reservationRooms()->sole();
+    $this->withHeaders(apiHeaders())->actingAs($admin, 'sanctum')
+        ->putJson("/api/reservation/{$reservation->id}/rooms", ['assignments' => [['line_id' => $line->id, 'room_id' => $rooms[0]->id]]])
+        ->assertOk()->assertJsonPath('body.reservation.payment', $none);
+    fdPost($this, $admin, "/api/reservation/{$reservation->id}/check-in")->assertOk()->assertJsonPath('body.reservation.payment', $none);
+    fdPost($this, $admin, "/api/reservation/{$reservation->id}/check-out")->assertOk()->assertJsonPath('body.reservation.payment', $none);
+
+    fdPost($this, $admin, "/api/reservation/{$make()->id}/no-show", ['reason' => 'Never came'])->assertOk()->assertJsonPath('body.reservation.payment', $none);
+});
+
+it('follows payments, voids and value changes', function () {
+    [, $admin, $reservation] = rpSetup();
+    $shows = fn (string $status, string $paid, string $left, bool $canBePaid) => expect(fdGet($this, $admin, "/api/reservation/{$reservation->id}")->json('body.payment'))
+        ->toBe(['status' => $status, 'paid' => $paid, 'left' => $left, 'can_be_paid' => $canBePaid]);
+
+    rpPay($this, $admin, $reservation, ['amount' => 200])->assertCreated();
+    $shows('partly_paid', '200.00', '400.00', true);
+    $second = rpPay($this, $admin, $reservation)->assertCreated()->json('body.id');
+    $shows('paid', '600.00', '0.00', false);
+    fdPost($this, $admin, "/api/sales/{$second}/void", ['reason' => 'Entered twice'])->assertOk();
+    $shows('partly_paid', '200.00', '400.00', true);
+    $reservation->forceFill(['reservation_value' => 100])->saveQuietly();
+    $shows('paid', '200.00', '0.00', false);
+});
+
+it('lists the payments on the detail, newest first, to those who may view sales', function () {
+    [$hotel, $admin, $reservation] = rpSetup();
+    $old = makeSale($hotel, ['reservation_id' => $reservation->id, 'amount' => 100, 'sold_at' => now()->subDay()]);
+    $voided = makeSale($hotel, ['reservation_id' => $reservation->id, 'amount' => 50, 'voided' => true]);
+
+    $body = fdGet($this, $admin, "/api/reservation/{$reservation->id}")->assertOk()->json('body');
+    expect(array_column($body['payments'], 'id'))->toBe([$voided->id, $old->id])
+        ->and($body['payments'][0])->toMatchArray(['voided' => true, 'void_reason' => 'Entered twice'])
+        ->and(fdGet($this, $admin, '/api/reservation')->json('body.data.0'))->not->toHaveKey('payments');
+
+    $viewer = fdEmployee($hotel, [Permission::RESERVATIONS_VIEW]);
+    $seen = fdGet($this, $viewer, "/api/reservation/{$reservation->id}")->assertOk()->json('body');
+    expect($seen)->not->toHaveKey('payments')
+        ->and($seen['payment']['paid'])->toBe('100.00');
+});
+
+it('leaves the balance off a reservation nested in another record', function () {
+    [$hotel, $type, $rooms] = fdHotel(1);
+    $reservation = fdBook($hotel, $type, [$rooms[0]->id]);
+    [$stay] = fdStays($reservation);
+
+    $nested = fdGet($this, adminOfHotel($hotel), "/api/stays/{$stay->id}")->assertOk()->json('body.reservation');
+
+    expect($nested)->not->toBeNull()->not->toHaveKey('payment')->not->toHaveKey('payments');
+});
+
+it('lists one reservation or twenty with the same number of queries', function () {
+    [$hotel, $type] = fdHotel(20);
+    $admin = adminOfHotel($hotel);
+    $count = function () use ($admin) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        fdGet($this, $admin, '/api/reservation?per_page=50')->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $book = function () use ($hotel, $type) {
+        $reservation = fdBook($hotel, $type, [null]);
+        makeSale($hotel, ['reservation_id' => $reservation->id, 'amount' => 10]);
+    };
+
+    $book();
+    $count();   // warms what is read once per process
+    $one = $count();
+    for ($i = 0; $i < 19; $i++) {
+        $book();
+    }
+
+    expect($count())->toBe($one);
+});
+
+it('keeps a deposit after the reservation is cancelled or deleted', function () {
+    [, $admin, $reservation] = rpSetup();
+    $sale = rpPay($this, $admin, $reservation, ['amount' => 200])->json('body.id');
+
+    ReservationCreator::update($reservation->fresh(), ['status' => 'cancelled'], null);
+    ReservationCreator::delete($reservation->fresh());
+
+    fdGet($this, $admin, "/api/sales/{$sale}")->assertOk()
+        ->assertJsonPath('body.voided', false)
+        ->assertJsonPath('body.reservation.code', $reservation->reservation_id);
+});

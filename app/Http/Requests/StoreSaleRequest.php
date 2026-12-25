@@ -24,12 +24,20 @@ class StoreSaleRequest extends FormRequest
     {
         return [
             'item' => ['required', 'string', 'max:255'],
-            'category' => ['required', Rule::enum(SaleCategory::class)],
+            'category' => ['required', Rule::notIn([SaleCategory::ROOMS->value]), Rule::enum(SaleCategory::class)],
             'amount' => ['required', ...self::AMOUNT],
             'currency' => ['nullable', 'string', 'alpha:ascii', 'size:3'],
             // With no offset it is the hotel's local time.
             'sold_at' => ['nullable', 'date'],
             'stay_id' => ['nullable', 'uuid'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['category.not_in' => SaleCategory::ROOMS_REFUSED];
     }
 }

@@ -64,3 +64,22 @@ it('counts by the hotel day, not the UTC day', function () {
 it('is empty when nothing was sold', function () {
     fdGet($this, adminOfHotel(avHotel()), '/api/sales/summary')->assertOk()->assertJsonPath('body.currencies', []);
 });
+
+it('counts room payments under Rooms, in the month each was received', function () {
+    [$hotel, $type] = fdHotel(1, 'Asia/Riyadh');
+    $this->travelTo('2026-05-20 12:00:00');
+    $reservation = fdBook($hotel, $type, [null], ['reservation_value' => 600]);
+    makeSale($hotel, ['reservation_id' => $reservation->id, 'item' => "Reservation {$reservation->reservation_id}", 'amount' => 200, 'sold_at' => '2026-03-05 10:00:00']);
+    $may = makeSale($hotel, ['reservation_id' => $reservation->id, 'item' => "Reservation {$reservation->reservation_id}", 'amount' => 400]);
+    makeSale($hotel, ['reservation_id' => $reservation->id, 'amount' => 99, 'voided' => true]);
+    makeSale($hotel, ['category' => 'other', 'amount' => 1]);
+    $admin = adminOfHotel($hotel);
+    $summary = fn (string $query) => fdGet($this, $admin, "/api/sales/summary?{$query}")->assertOk()->json('body.currencies.0');
+
+    expect($summary('from=2026-03-01&to=2026-03-31')['categories'])->toBe([['category' => 'rooms', 'total' => '200.00', 'count' => 1]])
+        ->and($summary('')['categories'][0])->toBe(['category' => 'rooms', 'total' => '400.00', 'count' => 1])
+        ->and($summary('category=rooms&from=2026-01-01')['total'])->toBe('600.00');
+
+    $found = fdGet($this, $admin, "/api/sales?search={$reservation->reservation_id}&voided=0&from=2026-05-01")->assertOk()->json('body.data');
+    expect(array_column($found, 'id'))->toBe([$may->id]);
+});

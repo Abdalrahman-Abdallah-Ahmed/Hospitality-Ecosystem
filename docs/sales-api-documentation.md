@@ -3,7 +3,8 @@
 What guests bought and how much the hotel received (spec 049). A **sale** is one amount of
 money the hotel received. The platform records it; it never collects money itself.
 
-- Staff add a sale by hand, mark a booking as paid, or import a file from the hotel's POS.
+- Staff add a sale by hand, mark a booking as paid, record a payment on a reservation, or import a
+  file from the hotel's POS.
 - A sale is **never edited or deleted**. A mistake is **voided** with a reason: it stays in the
   list and counts nowhere.
 - A booking is **paid** when it has a sale that is not voided. It has one at most. Payment never
@@ -38,6 +39,7 @@ HTTP 404
 | `POST /api/sales` | `sales.add` |
 | `GET /api/sales/stay-options` | `sales.add` |
 | `POST /api/booking/{id}/pay` | `sales.add` and `bookings.view` |
+| `POST /api/reservation/{id}/payments` | `sales.add` and `reservations.view` |
 | `GET /api/sales/import/template` | `sales.add` |
 | `POST /api/sales/import` | `sales.add` |
 | `POST /api/sales/{id}/void` | `sales.void` |
@@ -55,6 +57,7 @@ Employees without a staff role have none of these permissions.
   "guest": { "id": "0199…", "name": "Sara Ali" },
   "room": { "id": "0199…", "room_number": "204" },
   "booking": { "id": "0199…", "reference": "DCB-4K2P" },
+  "reservation": null,
   "stay_id": "0199…", "receipt_number": null, "source": "manual",
   "created_by": { "id": "0199…", "name": "Omar" }, "created_at": "2026-12-25T12:31:04.000000Z",
   "voided": false, "voided_at": null, "voided_by": null, "void_reason": null
@@ -62,9 +65,12 @@ Employees without a staff role have none of these permissions.
 ```
 
 - `category`: `activities` (anything the hotel offers as an activity: spa, trips, transfers),
-  `food_drinks` (everyday restaurant, bar and room service) or `other` (shop, laundry and the rest).
-- `source`: `manual`, `booking`, `import`.
-- `guest`, `room`, `booking`, `created_by` and `voided_by` can be null, and so can `guest.name`.
+  `food_drinks` (everyday restaurant, bar and room service), `other` (shop, laundry and the rest) or
+  `rooms` (a [reservation payment](#record-a-reservation-payment); never typed or imported).
+- `source`: `manual`, `booking`, `import`, `reservation`.
+- `reservation` is `{ "id": "…", "code": "RES-0042" }` on a room payment, and shows the code of a
+  deleted reservation too.
+- `guest`, `room`, `booking`, `reservation`, `created_by` and `voided_by` can be null, and so can `guest.name`.
 - `room` is the room the guest had **at the time of sale**, even if they moved later.
 
 ## List and totals
@@ -77,7 +83,7 @@ match the listed sales that are not voided.
 | `from`, `to` | `YYYY-MM-DD`, hotel days, both included. Default: this month |
 | `category` | one category |
 | `guest_id` or `no_guest=1` | one guest, or sales with no guest; not both |
-| `search` | item, receipt number or guest name |
+| `search` | item, receipt number or guest name; a room payment's item holds the reservation code |
 | `voided` | list only: `0` or `1`; both when left out |
 | `sort` | list only: `sold_at`, `amount`, `-` first for descending. Default `-sold_at` |
 | `page`, `per_page` | list only; at most 100 |
@@ -104,7 +110,7 @@ Currencies are never added together. `currencies` is empty when nothing was sold
 | Field | Rule |
 | --- | --- |
 | `item` | required, max 255 |
-| `category` | required |
+| `category` | required; `rooms` is refused: "Record room payments on the reservation, with Mark as paid." |
 | `amount` | required, above 0, at most two decimals |
 | `currency` | three letters; the hotel's by default |
 | `sold_at` | default now; hotel time when it has no offset; not in the future |
@@ -126,6 +132,27 @@ booking's currency.
 A paid booking that is cancelled later stays paid, because the money was received. If it was given
 back, void the sale.
 
+## Record a reservation payment
+
+A reservation can be paid in parts: a deposit now and the rest later. Each payment is one sale in
+category `rooms`, for the primary guest, in the reservation's currency, with the item
+"Reservation {code}".
+
+`POST /api/reservation/{id}/payments` → `201` with the sale.
+
+| Field | Rule |
+| --- | --- |
+| `amount` | above 0, at most two decimals. Default: what is left. Required when the reservation has no value |
+| `sold_at` | default now; hotel time when it has no offset; not in the future |
+
+- `422` on `amount`: more than what is left ("Only 400.00 USD is left to pay."), or missing when the
+  reservation has no value (`reservation_value` 0).
+- `422`: the reservation is cancelled. Every other status can be paid, and paying changes none.
+- `409`: nothing is left to pay.
+
+To correct a payment, void its sale. Cancelling or deleting a reservation keeps its payments, because
+the money was received. See the [balance on a reservation](reservations-api-documentation.md#payments).
+
 ## Void a sale
 
 `POST /api/sales/{id}/void` with `reason` (required, max 500) → `200` with the sale; `409` when it is
@@ -141,7 +168,7 @@ Download `GET /api/sales/import/template` (`.xlsx`), fill it in, and send it as 
 | --- | --- | --- |
 | `receipt_number` | yes | max 100; a number already imported is skipped |
 | `item` | yes | max 255 |
-| `category` | yes | from the list above |
+| `category` | yes | `activities`, `food_drinks` or `other`; `rooms` is refused |
 | `amount` | yes | `1200.50` or `1,200.50` |
 | `time` | yes | `2026-12-25 14:30` in hotel time, or a date cell with a time |
 | `currency` | no | the booking's, then the hotel's |

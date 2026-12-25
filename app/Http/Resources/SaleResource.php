@@ -12,7 +12,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class SaleResource extends JsonResource
 {
     /** What toArray() reads; load these with the sale. */
-    public const RELATIONS = ['guest', 'room', 'booking', 'createdBy', 'voidedBy'];
+    public const RELATIONS = ['guest', 'room', 'booking', 'reservation', 'createdBy', 'voidedBy'];
 
     /**
      * @return array<string, mixed>
@@ -32,6 +32,7 @@ class SaleResource extends JsonResource
             ] : null,
             'room' => $this->room ? ['id' => $this->room->id, 'room_number' => $this->room->room_number] : null,
             'booking' => $this->booking ? ['id' => $this->booking->id, 'reference' => $this->booking->reference] : null,
+            'reservation' => $this->reservation ? ['id' => $this->reservation->id, 'code' => $this->reservation->reservation_id] : null,
             'stay_id' => $this->stay_id,
             'receipt_number' => $this->receipt_number,
             'source' => $this->source,

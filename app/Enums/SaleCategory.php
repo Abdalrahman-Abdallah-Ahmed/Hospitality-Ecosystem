@@ -14,12 +14,25 @@ enum SaleCategory: string
     case ACTIVITIES = 'activities';     // whatever the hotel offers as an activity
     case FOOD_DRINKS = 'food_drinks';   // everyday restaurant, bar and room service
     case OTHER = 'other';               // shop, laundry and the rest
+    case ROOMS = 'rooms';               // a reservation payment, never typed (spec 051)
+
+    public const ROOMS_REFUSED = 'Record room payments on the reservation, with Mark as paid.';
 
     /**
-     * Every value, as a person would read them in a message.
+     * The categories a person may choose, by hand or in an import.
+     *
+     * @return list<self>
+     */
+    public static function typed(): array
+    {
+        return [self::ACTIVITIES, self::FOOD_DRINKS, self::OTHER];
+    }
+
+    /**
+     * Every value a person may write, as they would read them in a message.
      */
     public static function list(): string
     {
-        return implode(', ', array_column(self::cases(), 'value'));
+        return implode(', ', array_column(self::typed(), 'value'));
     }
 }

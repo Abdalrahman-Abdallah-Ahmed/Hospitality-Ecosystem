@@ -312,6 +312,36 @@ It needs the permission of the action itself: `reservations.update`,
 without it, `404` for another hotel's reservation, `422` for an unknown
 `action` or a room of another reservation.
 
+## Payments
+
+*Added 2026-12-26 (spec 051).* Only while [sales are switched on](sales-api-documentation.md#switched-off-by-default);
+otherwise neither field is present.
+
+The list, the detail and the answers to create, update, check-in, check-out, no-show and room
+assignment carry the balance:
+
+```json
+"payment": { "status": "partly_paid", "paid": "200.00", "left": "400.00", "can_be_paid": true }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `not_paid`, `partly_paid` or `paid` (the value is above 0 and covered) |
+| `paid` | the payments that are not voided, in the reservation's `currency` |
+| `left` | value minus paid, never below 0; `null` when `reservation_value` is 0, which has no limit and is never `paid` |
+| `can_be_paid` | not cancelled, and something is left or there is no value |
+
+A reservation nested in another record (a stay, task, recommendation, guest or room) has no
+`payment`.
+
+The detail (`GET /api/reservation/{id}`) also has `payments` for users with `sales.view`: the
+reservation's [sales](sales-api-documentation.md#the-sale), newest first, voided ones included.
+
+Payments are recorded with
+[`POST /api/reservation/{id}/payments`](sales-api-documentation.md#record-a-reservation-payment).
+`currency` cannot change while a payment that is not voided exists: `422` on `currency`, also when a
+deleted reservation's code is used again with another currency.
+
 ## 1. List Reservations
 
 ### Endpoint

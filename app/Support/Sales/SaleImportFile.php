@@ -180,6 +180,8 @@ class SaleImportFile
         $category = SaleCategory::tryFrom(ImportFileReader::normalizeHeader($values['category'] ?? null));
         if ($category === null) {
             $this->error($row, 'category', 'The category must be one of: '.SaleCategory::list().'.');
+        } elseif ($category === SaleCategory::ROOMS) {
+            $this->error($row, 'category', SaleCategory::ROOMS_REFUSED);
         }
 
         $amount = AmountParser::money($values['amount'] ?? null);

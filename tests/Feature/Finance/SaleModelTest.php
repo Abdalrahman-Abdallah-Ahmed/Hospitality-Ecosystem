@@ -45,3 +45,26 @@ it('allows one sale that is not voided for each booking', function () {
     expect($booking->fresh()->activeSale->id)->toBe($second->id)
         ->and(Sale::where('booking_id', $booking->id)->count())->toBe(2);
 });
+
+it('ties the rooms category to a reservation, and pays one thing at a time', function () {
+    [$hotel, $type] = fdHotel(1);
+    $reservation = fdBook($hotel, $type, [null]);
+    $booking = slBooking($hotel);
+    $refused = fn (array $attributes, string $check) => expect(fn () => DB::transaction(fn () => makeSale($hotel, $attributes)))
+        ->toThrow(QueryException::class, $check);
+
+    $refused(['category' => 'rooms'], 'sales_rooms_has_reservation');
+    $refused(['reservation_id' => $reservation->id, 'category' => 'other'], 'sales_rooms_has_reservation');
+    $refused(['reservation_id' => $reservation->id, 'booking_id' => $booking->id], 'sales_one_thing_paid');
+
+    expect(makeSale($hotel, ['reservation_id' => $reservation->id])->reservation->id)->toBe($reservation->id);
+});
+
+it('still lets a whole hotel with reservation payments be removed', function () {
+    [$hotel, $type] = fdHotel(1);
+    makeSale($hotel, ['reservation_id' => fdBook($hotel, $type, [null])->id]);
+
+    $hotel->forceDelete();
+
+    expect(Sale::withoutGlobalScopes()->count())->toBe(0);
+});
