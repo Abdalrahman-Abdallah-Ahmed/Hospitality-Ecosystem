@@ -10,6 +10,7 @@ use App\Http\Resources\TaskResource;
 use App\Models\Room;
 use App\Models\Task;
 use App\Services\MaintenanceService;
+use App\Support\Localization\Words;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -27,7 +28,7 @@ class RoomOutOfOrderController extends Controller
         $taskId = $request->validated('task_id');
 
         if ($invalid = invalidRelation($room->hotel, ['tasks' => $taskId])) {
-            return apiResponse("The selected {$invalid} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalid), 403);
         }
 
         $result = $this->maintenance->takeOutOfOrder(
@@ -39,7 +40,7 @@ class RoomOutOfOrderController extends Controller
         );
 
         return apiResponse(
-            $result['changed'] ? 'Room taken out of order.' : 'Room is already out of order.',
+            $result['changed'] ? __('Room taken out of order.') : __('Room is already out of order.'),
             200,
             [
                 'room' => RoomResource::make($result['room']->load('roomType')->withReadiness()),
@@ -55,7 +56,7 @@ class RoomOutOfOrderController extends Controller
 
         $room = $this->maintenance->updateOutOfOrder($room, $request->validated());
 
-        return apiResponse('Out-of-order details updated.', 200, [
+        return apiResponse(__('Out-of-order details updated.'), 200, [
             'room' => RoomResource::make($room->load('roomType')->withReadiness()),
         ]);
     }
@@ -66,7 +67,7 @@ class RoomOutOfOrderController extends Controller
 
         $result = $this->maintenance->returnToService($room, $request->validated('note'));
 
-        return apiResponse('Room returned to service.', 200, [
+        return apiResponse(__('Room returned to service.'), 200, [
             'room' => RoomResource::make($result['room']->load('roomType')->withReadiness()),
             'cleaning_task' => TaskResource::make($result['cleaning_task']),
         ]);

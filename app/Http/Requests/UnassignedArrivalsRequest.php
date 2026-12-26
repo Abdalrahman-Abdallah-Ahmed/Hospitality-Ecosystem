@@ -55,9 +55,9 @@ class UnassignedArrivalsRequest extends FormRequest
             $days = CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($to), false);
 
             if ($days < 0) {
-                $validator->errors()->add('to', 'The end of the window must not be before its start.');
+                $validator->errors()->add('to', __('The end of the window must not be before its start.'));
             } elseif ($days > self::MAX_DAYS) {
-                $validator->errors()->add('to', 'The window can be at most '.self::MAX_DAYS.' days.');
+                $validator->errors()->add('to', trans_choice('The window can be at most :count days.', self::MAX_DAYS));
             }
         });
     }

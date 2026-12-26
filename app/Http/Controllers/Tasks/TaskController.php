@@ -33,7 +33,7 @@ class TaskController extends Controller
             'task_categories' => TaskCategoryResource::collection(TaskCategory::all()),
         ]);
 
-        return apiResponse('Tasks fetched successfully.', 200, $data);
+        return apiResponse(__('Tasks fetched successfully.'), 200, $data);
     }
 
     /**
@@ -50,12 +50,12 @@ class TaskController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $task = $tasks->create($hotel, $validated);
 
-        return apiResponse('Task created successfully.', 201, TaskResource::make($task->load(['hotel', 'guest', 'room'])));
+        return apiResponse(__('Task created successfully.'), 201, TaskResource::make($task->load(['hotel', 'guest', 'room'])));
     }
 
     /**
@@ -67,7 +67,7 @@ class TaskController extends Controller
 
         $task->load(['hotel', 'guest', 'room']);
 
-        return apiResponse('Task fetched successfully.', 200, TaskResource::make($task));
+        return apiResponse(__('Task fetched successfully.'), 200, TaskResource::make($task));
     }
 
     /**
@@ -87,7 +87,7 @@ class TaskController extends Controller
             $body['room_ready_to_return'] = true;
         }
 
-        return apiResponse('Task updated successfully.', 200, $body);
+        return apiResponse(__('Task updated successfully.'), 200, $body);
     }
 
     /**
@@ -104,6 +104,6 @@ class TaskController extends Controller
             $task->delete();
         });
 
-        return apiResponse('Task deleted successfully.', 200);
+        return apiResponse(__('Task deleted successfully.'), 200);
     }
 }

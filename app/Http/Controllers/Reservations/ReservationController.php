@@ -33,6 +33,7 @@ use App\Services\NoShowService;
 use App\Services\Reservations\ReservationCommands;
 use App\Services\StayLifecycleService;
 use App\Support\Export\ReservationsExport;
+use App\Support\Localization\Words;
 use App\Support\RequestRules\GenericQuery;
 use App\Support\Reservations\ReservationCreator;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,7 +64,7 @@ class ReservationController extends Controller
 
         $reservations = GenericQuery::paginate($this->listQuery($request)->withBalance(), $request);
 
-        return apiResponse('Reservations fetched successfully.', 200, ReservationResource::collection($reservations));
+        return apiResponse(__('Reservations fetched successfully.'), 200, ReservationResource::collection($reservations));
     }
 
     /**
@@ -124,7 +125,7 @@ class ReservationController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $validated = unsetAttributes($validated, ['hotel_id', 'rooms', 'capacity_override', 'overbook_override']);
@@ -144,7 +145,7 @@ class ReservationController extends Controller
         $lifecycle = $this->lifecycleStatus($validated['status'] ?? null);
 
         if ($lifecycle === ReservationStatus::CHECKED_OUT) {
-            throw ValidationException::withMessages(['status' => 'Only the reservation import can record a checked-out reservation.']);
+            throw ValidationException::withMessages(['status' => __('Only the reservation import can record a checked-out reservation.')]);
         }
 
         if ($lifecycle === ReservationStatus::CHECKED_IN) {
@@ -168,7 +169,7 @@ class ReservationController extends Controller
         });
 
         return $this->deprecated(
-            apiResponse('Reservation created successfully.'.$this->deprecationNote($reservation, $lifecycle), 201, ReservationResource::make($reservation->load(self::RELATIONS)->loadPaidAmount())),
+            apiResponse(__('Reservation created successfully.').$this->deprecationNote($reservation, $lifecycle), 201, ReservationResource::make($reservation->load(self::RELATIONS)->loadPaidAmount())),
             $reservation,
             $lifecycle,
         );
@@ -187,7 +188,7 @@ class ReservationController extends Controller
             $reservation->load(['payments' => fn ($payments) => $payments->with(SaleResource::RELATIONS)]);
         }
 
-        return apiResponse('Reservation fetched successfully.', 200, ReservationResource::make($reservation));
+        return apiResponse(__('Reservation fetched successfully.'), 200, ReservationResource::make($reservation));
     }
 
     /**
@@ -247,7 +248,7 @@ class ReservationController extends Controller
 
         return $this->deprecated(
             apiResponse(
-                'Reservation updated successfully.'.$this->deprecationNote($reservation, $lifecycle).collect($reservation->roomWarnings)->map(fn (string $warning) => " {$warning}")->implode(''),
+                __('Reservation updated successfully.').$this->deprecationNote($reservation, $lifecycle).collect($reservation->roomWarnings)->map(fn (string $warning) => " {$warning}")->implode(''),
                 200,
                 ReservationResource::make($reservation->load(self::RELATIONS)->loadPaidAmount()),
             ),
@@ -299,7 +300,11 @@ class ReservationController extends Controller
 
         $action = $lifecycle === ReservationStatus::CHECKED_IN ? 'check-in' : 'check-out';
 
-        return " Setting status to {$lifecycle->value} here is deprecated; use POST /reservation/{$reservation->id}/{$action}.";
+        return ' '.__('Setting status to :status here is deprecated; use POST /reservation/:id/:action.', [
+            'status' => $lifecycle->value,
+            'id' => $reservation->id,
+            'action' => $action,
+        ]);
     }
 
     /**
@@ -354,7 +359,7 @@ class ReservationController extends Controller
     {
         $this->authorize('noShow', $reservation);
 
-        return $this->noShowResult('Marked as a no-show.', $this->noShows->markReservation($reservation, $request->validated('reason')));
+        return $this->noShowResult(__('Marked as a no-show.'), $this->noShows->markReservation($reservation, $request->validated('reason')));
     }
 
     /**
@@ -364,7 +369,7 @@ class ReservationController extends Controller
     {
         $this->authorize('noShow', $reservation);
 
-        return $this->noShowResult('No-show undone.', $this->noShows->undoReservation(
+        return $this->noShowResult(__('No-show undone.'), $this->noShows->undoReservation(
             $reservation,
             $request->validated('reason'),
             $this->overbookOverride($request),
@@ -376,7 +381,7 @@ class ReservationController extends Controller
         $this->authorize('delete', $reservation);
         $bookings = ReservationCreator::delete($reservation);
 
-        return apiResponse('Reservation deleted successfully.', 200, [
+        return apiResponse(__('Reservation deleted successfully.'), 200, [
             'activity_bookings' => AffectedBookingsResource::make($bookings),
         ]);
     }
@@ -393,7 +398,7 @@ class ReservationController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            throw ValidationException::withMessages(['hotel_id' => 'Name a valid hotel to import into.']);
+            throw ValidationException::withMessages(['hotel_id' => __('Name a valid hotel to import into.')]);
         }
 
         $file = $request->file('file');
@@ -417,7 +422,7 @@ class ReservationController extends Controller
         // stores the file. A hotel's imports run one at a time, in order.
         PrepareReservationImportJob::dispatch($import->id)->afterCommit();
 
-        return apiResponse('Reservation import queued.', 202, new ReservationImportResource($import->refresh()->load('uploader')->setAttribute('warned_rows_count', 0)));
+        return apiResponse(__('Reservation import queued.'), 202, new ReservationImportResource($import->refresh()->load('uploader')->setAttribute('warned_rows_count', 0)));
     }
 
     /**
@@ -432,7 +437,7 @@ class ReservationController extends Controller
     public function availableChannels(): JsonResponse
     {
         return apiResponse(
-            'Available channels fetched successfully.',
+            __('Available channels fetched successfully.'),
             200,
             ReservationChannels::cases(),
         );
@@ -451,7 +456,7 @@ class ReservationController extends Controller
         ]);
 
         if ($invalidRelation) {
-            return apiResponse('The selected '.Str::singular($invalidRelation).' does not belong to this hotel.', 422);
+            return apiResponse(Words::notThisHotels($invalidRelation), 422);
         }
 
         return null;
@@ -477,7 +482,7 @@ class ReservationController extends Controller
     private function reservationIdTaken(): ValidationException
     {
         return ValidationException::withMessages([
-            'reservation_id' => 'The reservation id has already been taken.',
+            'reservation_id' => __('The reservation id has already been taken.'),
         ]);
     }
 }

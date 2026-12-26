@@ -27,7 +27,7 @@ class TeamController extends Controller
 
         $teams = GenericQuery::apply($query, $request);
 
-        return apiResponse('Teams fetched successfully.', 200, TeamResource::collection($teams));
+        return apiResponse(__('Teams fetched successfully.'), 200, TeamResource::collection($teams));
     }
 
     /**
@@ -39,7 +39,7 @@ class TeamController extends Controller
 
         $team->load(['hotel', 'members']);
 
-        return apiResponse('Team fetched successfully.', 200, TeamResource::make($team));
+        return apiResponse(__('Team fetched successfully.'), 200, TeamResource::make($team));
     }
 
     /**
@@ -53,18 +53,18 @@ class TeamController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         if (Team::where('hotel_id', $hotel->id)->where('name', $validated['name'])->exists()) {
             throw ValidationException::withMessages([
-                'name' => 'A team with this name already exists.',
+                'name' => __('A team with this name already exists.'),
             ]);
         }
 
         $team = Team::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        return apiResponse('Team created successfully.', 201, TeamResource::make($team->load(['hotel'])));
+        return apiResponse(__('Team created successfully.'), 201, TeamResource::make($team->load(['hotel'])));
     }
 
     /**
@@ -84,13 +84,13 @@ class TeamController extends Controller
                 ->exists()
         ) {
             throw ValidationException::withMessages([
-                'name' => 'A team with this name already exists.',
+                'name' => __('A team with this name already exists.'),
             ]);
         }
 
         $team->update($validated);
 
-        return apiResponse('Team updated successfully.', 200, TeamResource::make($team->load(['hotel'])));
+        return apiResponse(__('Team updated successfully.'), 200, TeamResource::make($team->load(['hotel'])));
     }
 
     /**
@@ -105,18 +105,18 @@ class TeamController extends Controller
         ]);
 
         if (invalidRelation($team->hotel, ['users' => $validated['user_id']])) {
-            return apiResponse('The selected user does not belong to you.', 403);
+            return apiResponse(__('The selected user does not belong to you.'), 403);
         }
 
         $user = User::find($validated['user_id']);
 
         if (! $user->isEmployee()) {
-            return apiResponse('Only employees can be added to a team.', 422);
+            return apiResponse(__('Only employees can be added to a team.'), 422);
         }
 
         $user->update(['team_id' => $team->id]);
 
-        return apiResponse('Member added to the team successfully.', 200, TeamResource::make($team->load(['hotel', 'members'])));
+        return apiResponse(__('Member added to the team successfully.'), 200, TeamResource::make($team->load(['hotel', 'members'])));
     }
 
     /**
@@ -127,6 +127,6 @@ class TeamController extends Controller
         $this->authorize('delete', $team);
         $team->delete();
 
-        return apiResponse('Team deleted successfully.', 200);
+        return apiResponse(__('Team deleted successfully.'), 200);
     }
 }

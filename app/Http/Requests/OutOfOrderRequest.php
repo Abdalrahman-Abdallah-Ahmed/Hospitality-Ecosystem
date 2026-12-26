@@ -28,7 +28,7 @@ class OutOfOrderRequest extends FormRequest
             $timezone = $room instanceof Room ? $room->hotel?->timezone : null;
 
             if ($value !== null && $value < CarbonImmutable::now($timezone ?? config('app.timezone'))->toDateString()) {
-                $fail('The expected end date cannot be in the past.');
+                $fail(__('The expected end date cannot be in the past.'));
             }
         };
 

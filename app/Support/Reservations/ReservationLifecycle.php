@@ -6,6 +6,7 @@ use App\Enums\ReservationStatus;
 use App\Enums\StayStatus;
 use App\Models\Reservation;
 use App\Models\Stay;
+use App\Support\Localization\Words;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -111,20 +112,20 @@ class ReservationLifecycle
         }
 
         if ($to === ReservationStatus::NO_SHOW) {
-            throw ValidationException::withMessages(['status' => "Use POST /reservation/{$reservation->id}/no-show."]);
+            throw ValidationException::withMessages(['status' => __('Use POST /reservation/:id/no-show.', ['id' => $reservation->id])]);
         }
 
         if ($from === ReservationStatus::NO_SHOW) {
-            throw ValidationException::withMessages(['status' => "Use POST /reservation/{$reservation->id}/undo-no-show."]);
+            throw ValidationException::withMessages(['status' => __('Use POST /reservation/:id/undo-no-show.', ['id' => $reservation->id])]);
         }
 
         // Leaving checked_in is check-out's: keep the message that says so.
         if ($from === ReservationStatus::CHECKED_IN) {
-            throw ValidationException::withMessages(['status' => 'Check out the in-house rooms first.']);
+            throw ValidationException::withMessages(['status' => __('Check out the in-house rooms first.')]);
         }
 
         if (! self::allows($from, $to, self::EDIT)) {
-            throw ValidationException::withMessages(['status' => "A {$from->value} reservation can't be changed to {$to->value}."]);
+            throw ValidationException::withMessages(['status' => __("A :from reservation can't be changed to :to.", ['from' => Words::status($from), 'to' => Words::status($to)])]);
         }
     }
 
@@ -139,7 +140,7 @@ class ReservationLifecycle
     public static function assertCreate(ReservationStatus $status): void
     {
         if ($status === ReservationStatus::NO_SHOW) {
-            throw ValidationException::withMessages(['status' => 'Mark a no-show with POST /reservation/{id}/no-show after creating the reservation.']);
+            throw ValidationException::withMessages(['status' => __('Mark a no-show with POST /reservation/{id}/no-show after creating the reservation.')]);
         }
     }
 }

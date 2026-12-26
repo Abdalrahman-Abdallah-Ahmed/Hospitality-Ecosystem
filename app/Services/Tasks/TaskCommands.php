@@ -12,6 +12,7 @@ use App\Models\TaskCategory;
 use App\Services\CreationNotificationService;
 use App\Services\HousekeepingService;
 use App\Services\MaintenanceService;
+use App\Support\Localization\Words;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -48,13 +49,13 @@ class TaskCommands
         ]);
 
         if ($invalidRelation) {
-            throw new DomainRuleException("The selected {$invalidRelation} does not belong to you.", 403);
+            throw new DomainRuleException(Words::notYours($invalidRelation), 403);
         }
 
         $this->teamFromCategory($validated);
 
         if (! $this->taskCategoryBelongsToTeam($validated['assigned_to_team_id'] ?? null, $validated['task_category_id'] ?? null)) {
-            throw new DomainRuleException('The selected task category does not belong to the chosen team.', 403);
+            throw new DomainRuleException(__('The selected task category does not belong to the chosen team.'), 403);
         }
 
         $this->applyStay($validated);
@@ -104,7 +105,7 @@ class TaskCommands
         ]);
 
         if ($invalidRelation) {
-            throw new DomainRuleException("The selected {$invalidRelation} does not belong to you.", 403);
+            throw new DomainRuleException(Words::notYours($invalidRelation), 403);
         }
 
         if (array_key_exists('task_category_id', $validated) && ! array_key_exists('assigned_to_team_id', $validated) && ! $task->assigned_to_team_id) {
@@ -115,7 +116,7 @@ class TaskCommands
         $taskCategoryId = $validated['task_category_id'] ?? $task->task_category_id;
 
         if (! $this->taskCategoryBelongsToTeam($teamId, $taskCategoryId)) {
-            throw new DomainRuleException('The selected task category does not belong to the chosen team.', 403);
+            throw new DomainRuleException(__('The selected task category does not belong to the chosen team.'), 403);
         }
 
         $this->applyStay($validated, $task);
@@ -164,7 +165,7 @@ class TaskCommands
             return;
         }
 
-        throw new DomainRuleException('Answer a cancellation request by approving or declining it on its booking.', 422);
+        throw new DomainRuleException(__('Answer a cancellation request by approving or declining it on its booking.'), 422);
     }
 
     /**
@@ -178,8 +179,8 @@ class TaskCommands
         }
 
         return match (true) {
-            str_contains($e->getMessage(), 'tasks_one_open_escalation_per_guest') => 'This guest already has another open escalation. Close it, or add to it, before reopening this one.',
-            str_contains($e->getMessage(), 'tasks_one_open_room_change_per_stay') => 'This stay already has another open room-change request. Close it before reopening this one.',
+            str_contains($e->getMessage(), 'tasks_one_open_escalation_per_guest') => __('This guest already has another open escalation. Close it, or add to it, before reopening this one.'),
+            str_contains($e->getMessage(), 'tasks_one_open_room_change_per_stay') => __('This stay already has another open room-change request. Close it before reopening this one.'),
             default => null,
         };
     }
@@ -214,7 +215,9 @@ class TaskCommands
             $value = array_key_exists($field, $validated) ? $validated[$field] : $task?->{$field};
 
             if ($value !== null && $stay->{$field} !== null && $value !== $stay->{$field}) {
-                throw new DomainRuleException("The task's {$field} does not match its stay.", 422);
+                throw new DomainRuleException($field === 'room_id'
+                    ? __("The task's room_id does not match its stay.")
+                    : __("The task's reservation_id does not match its stay."), 422);
             }
 
             if ($value === null) {

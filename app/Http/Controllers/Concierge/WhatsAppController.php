@@ -16,6 +16,7 @@ use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\SenderRecognitionService;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
 use App\Support\PhoneNormalizer;
 use App\Support\PhoneNumber;
 use App\Support\RecognizedSender;
@@ -44,7 +45,7 @@ class WhatsAppController extends Controller
             expiresAt: now()->addMinutes(self::PAIRING_CODE_TTL_MINUTES),
         )->plainTextToken;
 
-        return apiResponse('WhatsApp device token created successfully.', 200, [
+        return apiResponse(__('WhatsApp device token created successfully.'), 200, [
             'token' => $token,
         ]);
     }
@@ -56,10 +57,10 @@ class WhatsAppController extends Controller
         $result = $this->pairDevice($validated['token'] ?? '', $validated['phone_number'], $validated['wa_user_id']);
 
         return match ($result['status']) {
-            'invalid_token' => apiResponse('Invalid token.', 201),
-            'no_hotel' => apiResponse('User is not associated with any hotel.', 202),
-            'already_paired' => apiResponse('User already has a paired WhatsApp device.', 203),
-            'paired' => apiResponse('WhatsApp device paired successfully.', 200, WhatsAppDeviceResource::make($result['device'])),
+            'invalid_token' => apiResponse(__('Invalid token.'), 201),
+            'no_hotel' => apiResponse(__('User is not associated with any hotel.'), 202),
+            'already_paired' => apiResponse(__('User already has a paired WhatsApp device.'), 203),
+            'paired' => apiResponse(__('WhatsApp device paired successfully.'), 200, WhatsAppDeviceResource::make($result['device'])),
         };
     }
 
@@ -68,7 +69,7 @@ class WhatsAppController extends Controller
      * identity. Shared by the pair() endpoint (token supplied via a form)
      * and whatsappWebhook() (token supplied as a WhatsApp message).
      *
-     * @return array{status: string, device?: WhatsAppDevice}
+     * @return array{status: string, user?: ?User, device?: WhatsAppDevice}
      */
     private function pairDevice(string $token, string $phoneNumber, string $waUserId): array
     {
@@ -80,11 +81,11 @@ class WhatsAppController extends Controller
 
         $user = $accessToken->tokenable;
         if (! $user || ! $user->hotel?->id) {
-            return ['status' => 'no_hotel'];
+            return ['status' => 'no_hotel', 'user' => $user];
         }
 
         if ($user->whatsappDevice) {
-            return ['status' => 'already_paired'];
+            return ['status' => 'already_paired', 'user' => $user];
         }
 
         $device = WhatsAppDevice::create([
@@ -100,7 +101,7 @@ class WhatsAppController extends Controller
 
         $this->fillEmptyProfilePhone($user, $phoneNumber);
 
-        return ['status' => 'paired', 'device' => $device];
+        return ['status' => 'paired', 'user' => $user, 'device' => $device];
     }
 
     /**
@@ -151,15 +152,20 @@ class WhatsAppController extends Controller
 
     /**
      * The WhatsApp reply text for each pairDevice() outcome, used when
-     * pairing is attempted by sending a token as a WhatsApp message.
+     * pairing is attempted by sending a token as a WhatsApp message. In the
+     * language of the code's owner: Meta's request carries none.
+     *
+     * @param  array{status: string, user?: ?User}  $result
      */
-    private function pairingReplyFor(string $status): string
+    private function pairingReplyFor(array $result): string
     {
-        return match ($status) {
-            'invalid_token' => "That code isn't valid or has expired. Please generate a new one from the dashboard.",
-            'no_hotel' => 'Your account is not associated with a hotel yet, so it cannot be paired.',
-            'already_paired' => 'This account already has a paired WhatsApp device.',
-            'paired' => "You're all set! This number is now paired to your account.",
+        $locale = Locale::forRecipient($result['user'] ?? null);
+
+        return match ($result['status']) {
+            'invalid_token' => __("That code isn't valid or has expired. Please generate a new one from the dashboard.", [], $locale),
+            'no_hotel' => __('Your account is not associated with a hotel yet, so it cannot be paired.', [], $locale),
+            'already_paired' => __('This account already has a paired WhatsApp device.', [], $locale),
+            'paired' => __("You're all set! This number is now paired to your account.", [], $locale),
         };
     }
 
@@ -217,7 +223,7 @@ class WhatsAppController extends Controller
     {
         $device = $request->user()->whatsappDevice()->withoutGlobalScope('hotel')->first();
 
-        return apiResponse($device ? 'User has a paired WhatsApp device.' : 'User not paired.', 200, [
+        return apiResponse($device ? __('User has a paired WhatsApp device.') : __('User not paired.'), 200, [
             'paired' => $device !== null,
             'device' => $device ? WhatsAppDeviceResource::make($device)->resolve() : null,
         ]);
@@ -245,7 +251,7 @@ class WhatsAppController extends Controller
             }
         });
 
-        return apiResponse('WhatsApp device unpaired successfully.', 200, ['paired' => false, 'device' => null]);
+        return apiResponse(__('WhatsApp device unpaired successfully.'), 200, ['paired' => false, 'device' => null]);
     }
 
     /**
@@ -258,17 +264,17 @@ class WhatsAppController extends Controller
 
         if ($pairing['paired']) {
             return $pairing['active']
-                ? apiResponse('User has a paired WhatsApp device.', 200, [
+                ? apiResponse(__('User has a paired WhatsApp device.'), 200, [
                     'paired' => true,
                     'device' => WhatsAppDeviceResource::make($pairing['device']),
                 ])
-                : apiResponse('User has a paired WhatsApp device, but it is not active.', 202, [
+                : apiResponse(__('User has a paired WhatsApp device, but it is not active.'), 202, [
                     'paired' => true,
                     'device' => WhatsAppDeviceResource::make($pairing['device']),
                 ]);
         }
 
-        return apiResponse('User not paired.', 201, [
+        return apiResponse(__('User not paired.'), 201, [
             'paired' => false,
             'user_role' => $pairing['user_role'],
             'user_name' => $pairing['user_name'],
@@ -367,7 +373,7 @@ class WhatsAppController extends Controller
             $result = $this->pairDevice($text, $phoneNumber, $waUserId);
 
             $inbound->update(['status' => InboundMessageStatus::PAIRING]);
-            SendWhatsAppMessageJob::dispatch($phoneNumber, $this->pairingReplyFor($result['status']));
+            SendWhatsAppMessageJob::dispatch($phoneNumber, $this->pairingReplyFor($result));
 
             return;
         }
@@ -442,10 +448,10 @@ class WhatsAppController extends Controller
 
         // Told once — and only a known sender: an unknown number never gets a
         // reply, not even this one (SPEC-007 FR-035).
-        if ($attempts === $limit + 1 && $this->identify($phoneNumber)->type !== SenderType::UNKNOWN) {
+        if ($attempts === $limit + 1 && ($known = $this->identify($phoneNumber))->type !== SenderType::UNKNOWN) {
             SendWhatsAppMessageJob::dispatch(
                 $phoneNumber,
-                "You're sending messages faster than we can answer. Please wait a minute and try again."
+                __("You're sending messages faster than we can answer. Please wait a minute and try again.", [], Locale::forRecipient($known->sender))
             );
         }
 

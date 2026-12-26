@@ -44,14 +44,14 @@ class StayController extends Controller
 
         $query = Stay::with(['guest', 'reservation', 'reservationRoom.roomType', 'room']);
 
-        return apiResponse('Stays fetched successfully.', 200, StayResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Stays fetched successfully.'), 200, StayResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function show(Stay $stay): JsonResponse
     {
         $this->authorize('view', $stay);
 
-        return apiResponse('Stay fetched successfully.', 200, StayResource::make($stay->load(['guest', 'reservation', 'reservationRoom.roomType', 'room'])));
+        return apiResponse(__('Stay fetched successfully.'), 200, StayResource::make($stay->load(['guest', 'reservation', 'reservationRoom.roomType', 'room'])));
     }
 
     /**
@@ -67,12 +67,12 @@ class StayController extends Controller
         $room = Room::where('hotel_id', $stay->hotel_id)->find(strtolower($request->validated('room_id')));
 
         if (! $room) {
-            throw ValidationException::withMessages(['room_id' => 'The selected room is not available.']);
+            throw ValidationException::withMessages(['room_id' => __('The selected room is not available.')]);
         }
 
         $result = $this->assignments->move($stay, $room, $request->validated('reason'), $request->boolean('upgrade'), $overbook);
 
-        return apiResponse('Guest moved.', 200, [
+        return apiResponse(__('Guest moved.'), 200, [
             'stay' => StayResource::make($result['stay']->load(['guest', 'reservation', 'reservationRoom.roomType', 'room'])),
             'vacated_room' => RoomResource::make($result['vacated_room']),
             'cleaning_task_id' => $result['cleaning_task']?->id,
@@ -116,7 +116,7 @@ class StayController extends Controller
     {
         $this->authorize('noShow', $stay->reservationOrFail());
 
-        return $this->noShowResult('Marked as a no-show.', $this->noShows->markStay($stay, $request->validated('reason')));
+        return $this->noShowResult(__('Marked as a no-show.'), $this->noShows->markStay($stay, $request->validated('reason')));
     }
 
     /**
@@ -126,7 +126,7 @@ class StayController extends Controller
     {
         $this->authorize('noShow', $stay->reservationOrFail());
 
-        return $this->noShowResult('No-show undone.', $this->noShows->undoStay(
+        return $this->noShowResult(__('No-show undone.'), $this->noShows->undoStay(
             $stay,
             $request->validated('reason'),
             $this->overbookOverride($request),
@@ -154,12 +154,12 @@ class StayController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $day = $request->validated('date') ?? FrontDeskLists::today($hotel);
 
-        return apiResponse('Stays fetched successfully.', 200, [
+        return apiResponse(__('Stays fetched successfully.'), 200, [
             'date' => $day,
             'stays' => StayResource::forDay(FrontDeskLists::get($hotel, $list, $day), $day),
         ]);

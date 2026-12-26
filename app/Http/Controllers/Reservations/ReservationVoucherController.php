@@ -97,8 +97,8 @@ class ReservationVoucherController extends Controller
         }
 
         return $created
-            ? apiResponse('Voucher email queued', 202, VoucherEmailRequestResource::make($emailRequest->refresh()))
-            : apiResponse('Voucher email already requested with this key', 200, VoucherEmailRequestResource::make($emailRequest));
+            ? apiResponse(__('Voucher email queued'), 202, VoucherEmailRequestResource::make($emailRequest->refresh()))
+            : apiResponse(__('Voucher email already requested with this key'), 200, VoucherEmailRequestResource::make($emailRequest));
     }
 
     public function emails(VoucherEmailRequestIndexRequest $request, Reservation $reservation): JsonResponse
@@ -111,6 +111,6 @@ class ReservationVoucherController extends Controller
 
         $emails = GenericQuery::apply($query, $request);
 
-        return apiResponse('Voucher emails retrieved successfully', 200, VoucherEmailRequestResource::collection($emails));
+        return apiResponse(__('Voucher emails retrieved successfully'), 200, VoucherEmailRequestResource::collection($emails));
     }
 }

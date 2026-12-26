@@ -52,11 +52,11 @@ class InsufficientAvailabilityException extends ValidationException
     private static function describe(array $shortfalls): string
     {
         $parts = array_map(function (array $shortfall) {
-            $nights = array_map(fn (array $night) => "by {$night['short']} on {$night['date']}", $shortfall['nights']);
+            $nights = array_map(fn (array $night) => __('by :short on :date', $night), $shortfall['nights']);
 
-            return "{$shortfall['room_type_name']} is short ".implode(' and ', $nights);
+            return __(':type is short :nights', ['type' => $shortfall['room_type_name'], 'nights' => implode(__('words.and'), $nights)]);
         }, $shortfalls);
 
-        return 'Not enough rooms available: '.implode('; ', $parts).'.';
+        return __('Not enough rooms available: :shortfalls.', ['shortfalls' => implode(__('words.list_separator'), $parts)]);
     }
 }

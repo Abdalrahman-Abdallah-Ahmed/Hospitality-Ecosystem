@@ -41,7 +41,7 @@ trait HandlesFrontDeskActions
      */
     private function checkedIn(array $result): JsonResponse
     {
-        return apiResponse('Checked in.', 200, [
+        return apiResponse(__('Checked in.'), 200, [
             'reservation' => ReservationResource::make($result['reservation']->loadPaidAmount()),
             'stays' => StayResource::collection($result['stays']),
             'warnings' => $result['warnings'],
@@ -53,7 +53,7 @@ trait HandlesFrontDeskActions
      */
     private function checkedOut(array $result): JsonResponse
     {
-        return apiResponse('Checked out.', 200, [
+        return apiResponse(__('Checked out.'), 200, [
             'reservation' => ReservationResource::make($result['reservation']->loadPaidAmount()),
             'stays' => StayResource::collection($result['stays']),
             'cleaning_tasks' => TaskResource::collection($result['cleaning_tasks']),

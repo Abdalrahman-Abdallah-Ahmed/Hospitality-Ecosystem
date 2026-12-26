@@ -1,8 +1,8 @@
 <?php
 
+use App\Enums\RoomRefusal;
 use App\Models\ReservationRoom;
 use App\Services\Reservations\RoomAssignmentService;
-use App\Support\Reservations\RoomHoldConflict;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Validation\ValidationException;
 
@@ -77,7 +77,7 @@ it('lets exactly one of two simultaneous assignments of one room win', function 
             // the other side committed: either way with a clear message.
             $won = false;
             $message = collect($e->errors())->flatten()->first();
-            expect($message === RoomHoldConflict::MESSAGE || str_contains($message, 'on overlapping nights'))->toBeTrue();
+            expect($message === RoomRefusal::ROOM_JUST_TAKEN->text() || str_contains($message, 'on overlapping nights'))->toBeTrue();
         }
 
         expect(trim((string) stream_get_contents($pipes[1])))->toBe('committed');

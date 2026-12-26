@@ -1,6 +1,16 @@
 <?php
 
+use App\Enums\BookingEndCause;
+use App\Enums\BookingStatus;
+use App\Enums\CleaningReason;
+use App\Enums\EscalationRequestType;
+use App\Enums\HousekeepingKind;
+use App\Enums\HousekeepingStatusesEnum;
+use App\Enums\ReservationStatus;
+use App\Enums\StayStatus;
+use App\Support\Localization\Words;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Lang;
 use Symfony\Component\Finder\Finder;
 
 /*
@@ -15,34 +25,46 @@ function tcPending(): array
 {
     return [
         'app/Ai/',
-        'app/Enums/SaleCategory.php',
-        'app/Exceptions/',
-        'app/Http/Controllers/Activities/',
+        'app/Exceptions/AiSpendCeilingExceededException.php',
+        'app/Exceptions/Billing/',
+        'app/Exceptions/PendingConfirmationChangedException.php',
         'app/Http/Controllers/AiPlatform/',
         'app/Http/Controllers/Billing/',
-        'app/Http/Controllers/Concerns/',
-        'app/Http/Controllers/Concierge/',
         'app/Http/Controllers/Core/',
-        'app/Http/Controllers/Finance/',
-        'app/Http/Controllers/Housekeeping/',
         'app/Http/Controllers/ImportExport/',
         'app/Http/Controllers/Knowledge/',
         'app/Http/Controllers/Recommendations/',
-        'app/Http/Controllers/Reservations/',
-        'app/Http/Controllers/Rooms/',
         'app/Http/Controllers/Superadmin/',
-        'app/Http/Controllers/Tasks/',
-        'app/Http/Requests/',
+        'app/Http/Requests/ConfirmReservationImportPreviewRequest.php',
+        'app/Http/Requests/EventLogIndexRequest.php',
+        'app/Http/Requests/Knowledge/',
+        'app/Http/Requests/RecommendationIndexRequest.php',
+        'app/Http/Requests/Setup/',
+        'app/Http/Requests/Superadmin/',
+        'app/Http/Requests/UpdateNotificationPreferencesRequest.php',
+        'app/Http/Requests/Vouchers/',
         'app/Jobs/',
-        'app/Models/',
+        'app/Models/CreditEntry.php',
+        'app/Models/CreditRateSet.php',
         'app/Notifications/AiTaskCreatedNotification.php',
         'app/Notifications/BookingCancellationRequestedNotification.php',
         'app/Notifications/HousekeepingRoutingNotification.php',
         'app/Notifications/TaskAssignedNotification.php',
         'app/Notifications/WhatsAppReservationCreatedNotification.php',
-        'app/Services/',
+        'app/Services/Ai/',
+        'app/Services/Billing/',
+        'app/Services/Exports/',
+        'app/Services/HotelSetupService.php',
+        'app/Services/Knowledge/',
+        'app/Services/Metering/',
+        'app/Services/RecommendationDeliveryService.php',
+        'app/Services/RecommendationOutcomeService.php',
+        'app/Services/Recommendations/',
+        'app/Services/Reports/',
+        'app/Services/Settings/',
+        'app/Services/Superadmin/',
+        'app/Services/Vouchers/',
         'app/Support/Import/',
-        'app/Support/Reservations/',
         'app/Support/Sales/',
         'app/Support/Settings/',
         'app/Support/Setup/',
@@ -63,13 +85,6 @@ function tcDeveloperOnly(): array
         'app/Notifications/PlatformAlertNotification.php' => 'operational alerts to the platform owner',
     ];
 }
-
-/** Sign-in and password request classes, translated in stage 1 although their folder is pending. */
-const TC_DONE_IN_PENDING = [
-    'app/Http/Requests/ForgotPasswordRequest.php',
-    'app/Http/Requests/ResetPasswordRequest.php',
-    'app/Http/Requests/RegisterUserRequest.php',
-];
 
 /** @return array<string, string> relative path => source */
 function tcSources(): array
@@ -138,6 +153,40 @@ it('has Arabic for every sentence passed to the translator', function () {
     expect($missing)->toBe([]);
 });
 
+it('has every keyed text the code names', function () {
+    $missing = [];
+
+    foreach (tcSources() as $path => $source) {
+        preg_match_all('/(?<![\w>])(?:__|trans_choice)\(\s*\'([a-z0-9_]+(?:\.[\w-]+)+)\'\s*[,)]/', $source, $matches);
+
+        foreach ($matches[1] as $key) {
+            if (! Lang::has($key, 'en', false)) {
+                $missing[] = "{$path}: {$key}";
+            }
+        }
+    }
+
+    expect($missing)->toBe([]);
+});
+
+it('names every status and system text in both languages', function (string $locale) {
+    $keys = [
+        ...array_map(fn (CleaningReason $case) => "system_tasks.cleaning.{$case->value}", CleaningReason::cases()),
+        ...array_map(fn (BookingEndCause $case) => "system_tasks.booking_ended.{$case->value}", BookingEndCause::cases()),
+        ...array_map(fn (EscalationRequestType $case) => "system_tasks.memory_request.{$case->value}", EscalationRequestType::cases()),
+    ];
+
+    expect(array_values(array_filter($keys, fn (string $key) => ! Lang::has($key, $locale, false))))->toBe([]);
+
+    app()->setLocale($locale);
+
+    foreach ([ReservationStatus::class, StayStatus::class, BookingStatus::class, HousekeepingStatusesEnum::class, HousekeepingKind::class] as $enum) {
+        foreach ($enum::cases() as $case) {
+            expect(Words::status($case))->not->toStartWith('words.');
+        }
+    }
+})->with(['en', 'ar']);
+
 it('keeps the same placeholders in every Arabic sentence', function () {
     $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
     $wrong = [];
@@ -164,6 +213,12 @@ it('keeps the same keys and placeholders in both languages of every file', funct
         $arabic = Arr::dot(require lang_path("ar/{$file}"));
 
         foreach (array_diff_key($english, $arabic) + array_diff_key($arabic, $english) as $key => $value) {
+            // A nested field ('rooms.*.room_id') is named in Arabic only: English
+            // keeps the validator's own name, which shows its position.
+            if (str_starts_with($key, 'attributes.') && str_contains($key, '*') && isset($arabic[$key])) {
+                continue;
+            }
+
             $wrong[] = "{$file}: {$key} is in one language only";
         }
 
@@ -191,6 +246,8 @@ it('passes no plain sentence to anything a user reads', function () {
         "/\\\$fail\\(\\s*{$sentence}/",
         "/errors\\(\\)->add\\([^,]+,\\s*{$sentence}/",
         "/new\\s+(?:DomainRuleException|BillingRuleException|HttpException|AccessDeniedHttpException)\\(\\s*{$sentence}/",
+        "/(?:CheckInOutException::for|HousekeepingException::because|self::fail)\\([^;]*?(?:,|=>|\\[)\\s*{$sentence}/s",
+        "/\\\$(?:reasons|warnings)\\[[^;=]*\\]\\s*=\\s*\\[?\\s*{$sentence}/",
         "/->(?:subject|line|greeting|action)\\(\\s*{$sentence}/",
         "/\\bconst\\s+[A-Z_]+\\s*=\\s*{$sentence}[.!?]['\"]/",
         "/(?:'message'|\"message\")\\s*=>\\s*{$sentence}[.!?]['\"]/",
@@ -199,11 +256,16 @@ it('passes no plain sentence to anything a user reads', function () {
     $found = [];
 
     foreach (tcSources() as $path => $source) {
-        if (tcUnder($path, array_keys(tcDeveloperOnly())) || (tcUnder($path, tcPending()) && ! in_array($path, TC_DONE_IN_PENDING, true))) {
+        if (tcUnder($path, array_keys(tcDeveloperOnly())) || tcUnder($path, tcPending())) {
             continue;
         }
 
-        foreach ($patterns as $pattern) {
+        // The booking screens show these two services' RuntimeExceptions; elsewhere one is for developers.
+        $shown = tcUnder($path, ['app/Services/BookingService.php', 'app/Services/BookingCancellationService.php'])
+            ? [...$patterns, "/new\\s+RuntimeException\\(\\s*{$sentence}/"]
+            : $patterns;
+
+        foreach ($shown as $pattern) {
             if (preg_match_all($pattern, $source, $matches, PREG_OFFSET_CAPTURE)) {
                 foreach ($matches[0] as [, $offset]) {
                     $found[] = $path.':'.(substr_count($source, "\n", 0, $offset) + 1);

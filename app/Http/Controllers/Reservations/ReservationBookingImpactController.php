@@ -29,7 +29,7 @@ class ReservationBookingImpactController extends Controller
 
         $this->authorize($ability, $target);
 
-        return apiResponse('Affected activity bookings fetched successfully.', 200, AffectedBookingsResource::make(
+        return apiResponse(__('Affected activity bookings fetched successfully.'), 200, AffectedBookingsResource::make(
             $bookings->affectedBy($reservation, $cause, $request->validated('stay_ids')),
         ));
     }

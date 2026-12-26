@@ -24,6 +24,20 @@ The system speaks English and Arabic. This page is the rules and the term list. 
 7. A guest text always passes its language (`Locale::forGuest()`), and an email sent to an address
    sets `->locale()`. Never let a guest text follow the request.
 8. Text typed by people is shown as typed. Never translate it.
+9. A status inside a sentence goes through `Words::status()`, and the name of a submitted id through
+   `Words::notYours()` (`lang/{en,ar}/words.php`). English shows the stored code, as before.
+10. Text saved for the whole team is in `lang/{en,ar}/system_tasks.php` and always passes `Locale::forHotel()`.
+11. A nested field (`rooms.*.room_id`) is named in the Arabic `validation.php` only: English keeps the
+    validator's own name, which shows its position.
+
+## Texts the dashboard still reads
+
+These stay in English until the dashboard reads the code beside them (research R3). The Arabic is ready.
+
+| Text | Code to read | To translate it |
+| --- | --- | --- |
+| Four room refusals (`App\Enums\RoomRefusal`) | `reasons.{field}.code` | Make `RoomRefusal::LANGUAGE` null |
+| "Memory request — …" task titles | `memory_request` | Use `Locale::forHotel()` in `GuestRequestService::memoryRequestLabel()` |
 
 `tests/Feature/Invariants/TranslationCompletenessTest.php` fails when a sentence has no Arabic. Folders
 not translated yet are listed in it as pending; a finished folder is removed from that list.
@@ -34,6 +48,7 @@ what it writes itself, including its own status labels.
 ## Term list
 
 **Status: approved by the owner on 2026-12-26.** Every later text follows this table (FR-027).
+The Stage 2 texts were approved by the owner on 2026-12-26 too.
 
 | English | Arabic | Note |
 | --- | --- | --- |
@@ -48,8 +63,10 @@ what it writes itself, including its own status labels.
 | Housekeeping | التدبير المنزلي | |
 | Maintenance | الصيانة | |
 | Activity | النشاط | |
+| Out of order (room) | خارج الخدمة | Approved with Stage 2. |
 | Voucher | قسيمة الحجز | As on the printed voucher. |
 | Sale | عملية البيع | "المبيعات" for the screen. |
+| Void (a sale) | إبطال | Approved with Stage 2. |
 | Task | المهمة | |
 | Team | الفريق | |
 | Staff role | الدور الوظيفي | |

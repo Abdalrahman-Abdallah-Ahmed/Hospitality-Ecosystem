@@ -1,5 +1,7 @@
 # Task Management API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the **team, task-category, and task** APIs — the three new resources that let a hotel organize work: group employees into **teams**, group work types into **task categories** owned by a team, and create **tasks** that reference a room/guest/reservation and are routed to a team + category + assignee.
 
 Controllers: `App\Http\Controllers\Tasks\TeamController`, `App\Http\Controllers\Tasks\TaskCategoryController`, `App\Http\Controllers\Tasks\TaskController`.
@@ -259,6 +261,7 @@ Hard delete. Tasks referencing this category have `task_category_id` set to `NUL
   "description": null,
   "created_by": "ai",
   "guest_signal": null,
+  "memory_request": null,
   "booking_id": null,
   "guest_notice_status": null,
   "guest_notice_channel": null,
@@ -283,6 +286,8 @@ Field notes:
 
 - `created_by` is a fixed enum: `ai`, `system`, `guest`, `maintenance_schedule`, `manual`. Defaults to `ai` if omitted.
 - `guest_signal` (read-only, *added 2026-09-19*) says why a guest-related task exists: `escalation` (the concierge handed the guest to a human), `service_request` (the guest needs something or something is broken), `booking_follow_up` (staff should help an interested guest book an activity), or `null` (a task not raised by the concierge). Only the WhatsApp concierge sets it; create and update ignore it. While a guest has an escalation this stay, or a `service_request` from the last 24 hours that is still `pending` or `in_progress`, the concierge does not suggest activities to them. Completing or cancelling a service request lifts that block. An escalation keeps it in place until the guest leaves, whatever the task's status.
+- `memory_request` (read-only, spec 053): `see_memories` or `forget_memory` when the guest asked about what the concierge remembers of them, else `null`. Read this, not the title.
+- Titles and descriptions the system writes (cleaning, inspection, maintenance, room change, cancellation and escalation tasks) are in the hotel's default language, whoever reads them. A task keeps its title when that language changes. "Memory request — …" titles stay in English until the dashboard reads `memory_request`.
 - `guest_signal` values *added 2026-10-06* (SPEC-007):
   - `maintenance_request`: the guest reported something broken in their room. Always filed under the hotel's Maintenance category and team.
   - `room_change_request`: the guest asked to move rooms. It has no team and no category, so every staff member who can see the hotel's tasks sees it, and the hotel's admins are emailed. Staff decide and carry out any move through room assignment; the request itself moves nobody. At most one is open per stay, or per reservation before arrival.

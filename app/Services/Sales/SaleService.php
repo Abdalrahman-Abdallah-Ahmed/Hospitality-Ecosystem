@@ -18,6 +18,7 @@ use App\Services\BookingService;
 use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
 use App\Support\HotelTime;
+use App\Support\Localization\Locale;
 use App\Support\Sales\ReservationBalance;
 use App\Support\Stays\RoomOccupancy;
 use Carbon\CarbonImmutable;
@@ -86,7 +87,7 @@ class SaleService
 
                 $amount ??= $booking->expected_value;
                 if ($amount === null || (float) $amount <= 0) {
-                    throw ValidationException::withMessages(['amount' => 'This booking has no price. Enter the amount received.']);
+                    throw ValidationException::withMessages(['amount' => __('This booking has no price. Enter the amount received.')]);
                 }
 
                 return Sale::create([
@@ -105,7 +106,7 @@ class SaleService
                 ]);
             });
         } catch (UniqueConstraintViolationException) {
-            throw new DomainRuleException('This booking was just paid by someone else.', 409);
+            throw new DomainRuleException(__('This booking was just paid by someone else.'), 409);
         }
     }
 
@@ -133,12 +134,13 @@ class SaleService
                 ->lockForUpdate()
                 ->findOrFail($reservation->id);
             $reservation->loadPaidAmount();
+            $money = $this->reservationMoney($hotel, $reservation, $currency, $amount, $covered);
 
             return Sale::create([
                 'hotel_id' => $hotel->id,
-                'item' => "Reservation {$reservation->reservation_id}",
+                'item' => __('system_tasks.reservation_payment', ['code' => $reservation->reservation_id], Locale::forHotel($hotel)),
                 'category' => SaleCategory::ROOMS,
-                ...$this->reservationMoney($hotel, $reservation, $currency, $amount, $covered),
+                ...$money,
                 'sold_at' => $soldAt->utc(),
                 'source' => SaleSource::RESERVATION,
                 'created_by_user_id' => $user->id,
@@ -160,7 +162,7 @@ class SaleService
             $sale = Sale::withoutGlobalScope('hotel')->lockForUpdate()->findOrFail($sale->id);
 
             if ($sale->voided_at !== null) {
-                throw new DomainRuleException('This sale is already voided.', 409);
+                throw new DomainRuleException(__('This sale is already voided.'), 409);
             }
 
             $sale->forceFill([
@@ -205,7 +207,7 @@ class SaleService
                 }
             });
         } catch (UniqueConstraintViolationException) {
-            throw new DomainRuleException('Some of these sales were just added by someone else. Nothing was saved; upload the file again.', 409);
+            throw new DomainRuleException(__('Some of these sales were just added by someone else. Nothing was saved; upload the file again.'), 409);
         }
 
         $summary = [
@@ -251,7 +253,7 @@ class SaleService
 
         foreach ($bookings as $booking) {
             if (! $booking->canBePaid()) {
-                throw new DomainRuleException("Booking {$booking->reference} was just paid or changed by someone else. Nothing was saved; upload the file again.", 409);
+                throw new DomainRuleException(__('Booking :reference was just paid or changed by someone else. Nothing was saved; upload the file again.', ['reference' => $booking->reference]), 409);
             }
         }
     }
@@ -259,7 +261,7 @@ class SaleService
     private function assertCanBePaid(Booking $booking): void
     {
         if ($why = $booking->paymentRefusal()) {
-            throw new DomainRuleException("This booking cannot be paid: it is {$why}.", $booking->isPaid() ? 409 : 422);
+            throw new DomainRuleException(__('This booking cannot be paid: it is :reason.', ['reason' => $why]), $booking->isPaid() ? 409 : 422);
         }
     }
 
@@ -279,19 +281,19 @@ class SaleService
         $other = $received !== $priced;
 
         if ($reservation->status === ReservationStatus::CANCELLED) {
-            throw new DomainRuleException('This reservation cannot be paid: it is cancelled.', 422);
+            throw new DomainRuleException(__('This reservation cannot be paid: it is cancelled.'), 422);
         }
 
         if (! $balance->canBePaid) {
-            throw new DomainRuleException('Nothing is left to pay on this reservation.', 409);
+            throw new DomainRuleException(__('Nothing is left to pay on this reservation.'), 409);
         }
 
         if ($other) {
             $hotel->assertAcceptsCurrency($received);
 
             $missing = array_filter([
-                'amount' => $amount === null ? "Enter the amount received in {$received}." : null,
-                'covered_amount' => $covered === null ? "Enter how much of the reservation it covers, in {$priced}." : null,
+                'amount' => $amount === null ? __('Enter the amount received in :currency.', ['currency' => $received]) : null,
+                'covered_amount' => $covered === null ? __('Enter how much of the reservation it covers, in :currency.', ['currency' => $priced]) : null,
             ]);
 
             if ($missing !== []) {
@@ -299,16 +301,16 @@ class SaleService
             }
         } else {
             if ($covered !== null) {
-                throw ValidationException::withMessages(['covered_amount' => 'Only for a payment in another currency.']);
+                throw ValidationException::withMessages(['covered_amount' => __('Only for a payment in another currency.')]);
             }
 
             $amount ??= $balance->left
-                ?? throw ValidationException::withMessages(['amount' => 'This reservation has no value. Enter the amount received.']);
+                ?? throw ValidationException::withMessages(['amount' => __('This reservation has no value. Enter the amount received.')]);
             $covered = $amount;
         }
 
         if ($balance->left !== null && ReservationBalance::cents($covered) > ReservationBalance::cents($balance->left)) {
-            throw ValidationException::withMessages([$other ? 'covered_amount' : 'amount' => "Only {$balance->left} {$priced} is left to pay."]);
+            throw ValidationException::withMessages([$other ? 'covered_amount' : 'amount' => __('Only :amount :currency is left to pay.', ['amount' => $balance->left, 'currency' => $priced])]);
         }
 
         return ['amount' => $amount, 'currency' => $received, 'covered_amount' => $covered, 'covered_currency' => $priced];
@@ -319,7 +321,7 @@ class SaleService
         $at = $soldAt === null ? CarbonImmutable::now() : HotelTime::read($soldAt, $hotel->timezone);
 
         if ($at->isFuture()) {
-            throw ValidationException::withMessages(['sold_at' => 'The time of sale cannot be in the future.']);
+            throw ValidationException::withMessages(['sold_at' => __('The time of sale cannot be in the future.')]);
         }
 
         return $at;
@@ -337,7 +339,7 @@ class SaleService
         $stay = Stay::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->find($stayId);
 
         if ($stay === null || ! $stay->wasInHouseAt($soldAt)) {
-            throw ValidationException::withMessages(['stay_id' => 'This guest was not staying at the hotel at the time of sale.']);
+            throw ValidationException::withMessages(['stay_id' => __('This guest was not staying at the hotel at the time of sale.')]);
         }
 
         return [

@@ -29,6 +29,7 @@ use App\Services\Metering\MeteringService;
 use App\Support\Audit\EventLogger;
 use App\Support\Bookings\BookingReference;
 use App\Support\HotelTime;
+use App\Support\Localization\Words;
 use App\Support\Settings\HotelSettings;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -36,7 +37,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -256,7 +256,7 @@ class BookingService
             $this->lock($booking);
 
             if (! $booking->status->isEditable()) {
-                throw new RuntimeException("A {$booking->status->value} booking can no longer be changed.");
+                throw new RuntimeException(__('A :status booking can no longer be changed.', ['status' => Words::status($booking->status)]));
             }
 
             $activity = $this->activity($hotel, $activityId);
@@ -264,7 +264,7 @@ class BookingService
             $dateChanged = array_key_exists('scheduled_for', $data) || array_key_exists('scheduled_date', $data);
 
             if (array_key_exists('item_name', $data) && $activity) {
-                throw new RuntimeException('Only a booking outside the activity catalogue can be renamed.');
+                throw new RuntimeException(__('Only a booking outside the activity catalogue can be renamed.'));
             }
 
             $before = BookingUpdates::scheduleOf($booking);
@@ -417,7 +417,7 @@ class BookingService
         };
 
         if ($value !== null && $value > self::MAX_VALUE) {
-            throw ValidationException::withMessages(['expected_value' => 'The value of this booking is too large to record.']);
+            throw ValidationException::withMessages(['expected_value' => __('The value of this booking is too large to record.')]);
         }
 
         return $value;
@@ -475,7 +475,7 @@ class BookingService
                 ->exists();
 
         if (! $isOn) {
-            throw new DomainRuleException('This guest is not part of the selected reservation.', 422);
+            throw new DomainRuleException(__('This guest is not part of the selected reservation.'), 422);
         }
     }
 
@@ -494,15 +494,15 @@ class BookingService
 
         $status = Reservation::withoutGlobalScope('hotel')->whereKey($reservationId)->sharedLock()->first(['id', 'status'])?->status;
 
-        $ended = match ($status) {
-            null => 'no longer there',
-            ReservationStatus::CANCELLED => 'cancelled',
-            ReservationStatus::NO_SHOW => 'marked as a no-show',
+        $refusal = match ($status) {
+            null => __('The selected reservation is no longer there, so nothing can be booked on it.'),
+            ReservationStatus::CANCELLED => __('The selected reservation is cancelled, so nothing can be booked on it.'),
+            ReservationStatus::NO_SHOW => __('The selected reservation is marked as a no-show, so nothing can be booked on it.'),
             default => null,
         };
 
-        if ($ended !== null) {
-            throw new DomainRuleException("The selected reservation is {$ended}, so nothing can be booked on it.", 422);
+        if ($refusal !== null) {
+            throw new DomainRuleException($refusal, 422);
         }
     }
 
@@ -572,7 +572,7 @@ class BookingService
     private function requireParty(int $pax): void
     {
         if ($pax < 1) {
-            throw ValidationException::withMessages(['pax' => 'A booking is for at least one person.']);
+            throw ValidationException::withMessages(['pax' => __('A booking is for at least one person.')]);
         }
     }
 
@@ -585,7 +585,7 @@ class BookingService
     private function requireDate(Activity $activity, array $schedule): void
     {
         if ($schedule['scheduled_date'] === null) {
-            throw ValidationException::withMessages(['scheduled_for' => "A date is required to book {$activity->name}."]);
+            throw ValidationException::withMessages(['scheduled_for' => __('A date is required to book :activity.', ['activity' => $activity->name])]);
         }
     }
 
@@ -737,7 +737,7 @@ class BookingService
     public function realise(Booking $booking, CarbonInterface|string|null $at = null): Booking
     {
         $moved = $this->moveTo($booking, BookingStatus::REALISED, function (Booking $booking) use ($at) {
-            $now = $this->requireDayReached($booking, 'attended');
+            $now = $this->requireDayReached($booking, __('This booking is for :date; it can be marked as attended from that day.', ['date' => $booking->scheduled_date?->toDateString()]));
 
             if ($at === null) {
                 return ['realised_at' => Carbon::now()];
@@ -746,11 +746,11 @@ class BookingService
             $at = HotelTime::read($at, $now->getTimezone()->getName());
 
             if ($at->greaterThan($now)) {
-                throw new RuntimeException('The attendance time cannot be in the future.');
+                throw new RuntimeException(__('The attendance time cannot be in the future.'));
             }
 
             if ($booking->scheduled_date !== null && $at->toDateString() < $booking->scheduled_date->toDateString()) {
-                throw new RuntimeException("The attendance time cannot be before the booking's date, {$booking->scheduled_date->toDateString()}.");
+                throw new RuntimeException(__("The attendance time cannot be before the booking's date, :date.", ['date' => $booking->scheduled_date->toDateString()]));
             }
 
             return ['realised_at' => $at->setTimezone(config('app.timezone'))];
@@ -773,7 +773,7 @@ class BookingService
     public function markNoShow(Booking $booking): Booking
     {
         $this->moveTo($booking, BookingStatus::NO_SHOW, function (Booking $booking) {
-            $this->requireDayReached($booking, 'a no-show');
+            $this->requireDayReached($booking, __('This booking is for :date; it can be marked as a no-show from that day.', ['date' => $booking->scheduled_date?->toDateString()]));
 
             return ['realised_at' => null];
         });
@@ -785,15 +785,17 @@ class BookingService
      * What happened on the day can only be recorded once the day has come,
      * in hotel time. Returns the hotel's current time.
      *
+     * @param  string  $refusal  said when the booking's day is still to come
+     *
      * @throws RuntimeException
      */
-    private function requireDayReached(Booking $booking, string $as): CarbonImmutable
+    private function requireDayReached(Booking $booking, string $refusal): CarbonImmutable
     {
         $now = $this->availability()->now(Hotel::findOrFail($booking->hotel_id));
         $date = $booking->scheduled_date?->toDateString();
 
         if ($date !== null && $date > $now->toDateString()) {
-            throw new RuntimeException("This booking is for {$date}; it can be marked as {$as} from that day.");
+            throw new RuntimeException($refusal);
         }
 
         return $now;
@@ -888,7 +890,7 @@ class BookingService
             }
 
             if (! in_array($target, $this->nextStatuses($booking->status), true)) {
-                throw new RuntimeException("A {$booking->status->value} booking cannot be marked {$target->value}.");
+                throw new RuntimeException(__('A :status booking cannot be marked :target.', ['status' => Words::status($booking->status), 'target' => Words::status($target)]));
             }
 
             // It no longer waits for anyone, so nobody is reminded of it.
@@ -935,7 +937,7 @@ class BookingService
             'stays' => $validated['stay_id'] ?? null,
             'reservations' => $validated['reservation_id'] ?? null,
         ])) {
-            throw new DomainRuleException('The selected '.Str::singular($invalid).' does not belong to this hotel.', 422);
+            throw new DomainRuleException(Words::notThisHotels($invalid), 422);
         }
 
         $reservationId = $this->reservationFor($validated['stay_id'] ?? null, $validated['reservation_id'] ?? null);
@@ -950,7 +952,7 @@ class BookingService
             : null;
 
         if (isset($validated['recommendation_id']) && ! $recommendation) {
-            throw new DomainRuleException('The selected recommendation does not belong to this hotel.', 422);
+            throw new DomainRuleException(__('The selected recommendation does not belong to this hotel.'), 422);
         }
 
         return $this->create([
@@ -997,7 +999,7 @@ class BookingService
         $stayReservationId = Stay::withoutGlobalScope('hotel')->whereKey($stayId)->value('reservation_id');
 
         if ($reservationId !== null && $stayReservationId !== $reservationId) {
-            throw new DomainRuleException('The selected stay does not belong to the selected reservation.', 422);
+            throw new DomainRuleException(__('The selected stay does not belong to the selected reservation.'), 422);
         }
 
         return $stayReservationId;

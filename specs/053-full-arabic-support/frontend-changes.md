@@ -42,3 +42,38 @@ Do these in order. The backend must be live first.
      open; two users with different languages; no overflow at phone, tablet and desktop widths
 
 Other screens stay in English inside the right-to-left layout until their stage.
+
+## Stage 2: daily work
+
+Do these in order. The backend must be live first; nothing in step 1 breaks before you do it.
+
+1. **Codes before language.** Five places read part of an English text. Replace each:
+   - [ ] `clashReservationCode()` in `src/lib/roomAssignment.ts`: `reasons[field].code === 'room_booked'`, with
+     `reservation_code` and `room_number` beside it. `RowError` in `AssignRoomsDialog.tsx` may still split the
+     message at the code: it is in the Arabic text too
+   - [ ] `checkedInRoomNumber()`: `room_checked_in`, with `room_number`
+   - [ ] `isRoomRaceMessage()`: `room_just_taken`
+   - [ ] `isCapacityError()` in `src/lib/reservationRooms.ts`: `party_too_large`, with `adults`, `children`,
+     `max_occupancy` and `adult_capacity`
+   - [ ] `isMemoryRequest()` in `src/components/tasks/TaskModal.tsx`: `task.memory_request !== null`
+   - [ ] Tell the backend session when this is live. These five texts stay in English until then
+
+   `reasons` is a new part of the `422` body, with the same keys as `errors`:
+
+   ```json
+   { "reasons": { "rooms.0.room_id": { "code": "room_booked", "room_number": "204", "reservation_code": "RES-0042" } } }
+   ```
+
+2. **Screens**
+   - [ ] Translate reservations, front desk (arrivals, check-in, check-out, no-show, room moves), rooms and room
+     types, availability, housekeeping, maintenance, tasks and teams, activities, bookings and cancellation
+     requests, guests, conversations and memories, sales, and WhatsApp pairing
+   - [ ] Their status, priority, kind, channel and category labels, with the words in the backend's
+     `lang/ar/words.php`
+   - [ ] Show `message`, `errors` and `warnings` as received
+3. **Text people or the system wrote**
+   - [ ] `dir="auto"` on task titles and descriptions, notes, reasons, guest names, activity names and
+     messages. Task titles the system writes are in the hotel's language, not the reader's
+4. **Tests**
+   - [ ] Playwright in Arabic: create a reservation, assign a room, check in, pay, check out; one mistake per
+     form; the clash link, the "Move guest" shortcut and "Save anyway" still work in both languages

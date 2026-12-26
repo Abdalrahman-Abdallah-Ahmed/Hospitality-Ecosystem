@@ -17,11 +17,11 @@ use App\Models\Booking;
 use App\Models\Stay;
 use App\Services\BookingService;
 use App\Support\Export\BookingsExport;
+use App\Support\Localization\Words;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -50,7 +50,7 @@ class BookingController extends Controller
     {
         $this->authorize('viewAny', Booking::class);
 
-        return apiResponse('Bookings fetched successfully.', 200, BookingResource::collection(
+        return apiResponse(__('Bookings fetched successfully.'), 200, BookingResource::collection(
             GenericQuery::paginate($this->listQuery($request), $request)
         ));
     }
@@ -94,7 +94,7 @@ class BookingController extends Controller
 
         $relations = ['guest', 'activity', 'recommendation', 'stay', 'guestUpdate', ...Booking::paymentRelation()];
 
-        return apiResponse('Booking fetched successfully.', 200, BookingResource::make($booking->load($relations)
+        return apiResponse(__('Booking fetched successfully.'), 200, BookingResource::make($booking->load($relations)
             ->loadExists('openCancellationRequest as cancellation_requested')));
     }
 
@@ -108,7 +108,7 @@ class BookingController extends Controller
         $hotel = $request->user()->hotel;
 
         if (! $hotel) {
-            return apiResponse('You do not belong to any hotel.', 403);
+            return apiResponse(__('You do not belong to any hotel.'), 403);
         }
 
         $override = $this->capacityOverride($request);
@@ -117,7 +117,7 @@ class BookingController extends Controller
         // and derived origin live in BookingService.
         $booking = app(BookingService::class)->takeStaffBooking($hotel, $request->user(), $request->validated(), $override);
 
-        return apiResponse('Booking created successfully.', 201, BookingResource::make($booking->loadForDisplay()));
+        return apiResponse(__('Booking created successfully.'), 201, BookingResource::make($booking->loadForDisplay()));
     }
 
     /**
@@ -137,7 +137,7 @@ class BookingController extends Controller
             'stays' => $validated['stay_id'] ?? null,
             'reservations' => $validated['reservation_id'] ?? null,
         ])) {
-            return apiResponse('The selected '.Str::singular($invalid).' does not belong to this hotel.', 422);
+            return apiResponse(Words::notThisHotels($invalid), 422);
         }
 
         unset($validated['capacity_override']);
@@ -148,7 +148,7 @@ class BookingController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Booking updated successfully.', 200, BookingResource::make($booking->loadForDisplay()));
+        return apiResponse(__('Booking updated successfully.'), 200, BookingResource::make($booking->loadForDisplay()));
     }
 
     /**
@@ -177,7 +177,7 @@ class BookingController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Booking status updated successfully.', 200, BookingResource::make($booking->fresh()->loadForDisplay()));
+        return apiResponse(__('Booking status updated successfully.'), 200, BookingResource::make($booking->fresh()->loadForDisplay()));
     }
 
     /**

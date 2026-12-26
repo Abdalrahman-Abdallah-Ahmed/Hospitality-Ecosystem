@@ -25,7 +25,7 @@ class ActivityAvailabilityController extends Controller
 
         $days = $this->availability->range($activity, $request->validated('from'), $request->to());
 
-        return apiResponse('Activity availability fetched successfully.', 200, [
+        return apiResponse(__('Activity availability fetched successfully.'), 200, [
             'activity_id' => $activity->id,
             'daily_capacity' => $activity->daily_capacity,
             'duration_days' => $activity->duration_days,

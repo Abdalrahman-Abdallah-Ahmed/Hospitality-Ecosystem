@@ -81,7 +81,7 @@ trait ValidatesActivityTimeframe
             : $activity?->available_until?->toDateString();
 
         if ($from !== null && $until !== null && $until < $from) {
-            $validator->errors()->add('available_until', 'The available until date must be on or after the available from date.');
+            $validator->errors()->add('available_until', __('The available until date must be on or after the available from date.'));
         }
     }
 
@@ -92,7 +92,7 @@ trait ValidatesActivityTimeframe
 
             foreach ($slots->skip(1) as $index => $slot) {
                 if ($slot['start'] < $slots[$index - 1]['end']) {
-                    $validator->errors()->add("operating_hours.{$day}", "The {$day} time slots must not overlap.");
+                    $validator->errors()->add("operating_hours.{$day}", __('The :day time slots must not overlap.', ['day' => __("words.weekdays.{$day}")]));
 
                     break;
                 }

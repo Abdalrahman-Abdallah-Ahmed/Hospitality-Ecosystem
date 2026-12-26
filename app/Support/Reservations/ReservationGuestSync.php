@@ -50,7 +50,7 @@ class ReservationGuestSync
         $primaries = array_keys(array_filter($members, fn (array $member, int $index) => $this->primaryFlag($member, $index), ARRAY_FILTER_USE_BOTH));
 
         if (count($primaries) !== 1) {
-            throw ValidationException::withMessages(['guests' => 'A reservation must have exactly one primary guest.']);
+            throw ValidationException::withMessages(['guests' => __('A reservation must have exactly one primary guest.')]);
         }
 
         return $this->resolveMember(new Reservation(['hotel_id' => $hotelId]), $members[$primaries[0]], $primaries[0])['guest'];
@@ -67,7 +67,7 @@ class ReservationGuestSync
         $named = $reservation->reservationGuests()->count();
 
         if ($named > (int) ($reservation->adults ?? 1) + (int) ($reservation->children ?? 0)) {
-            throw ValidationException::withMessages(['guests' => 'The guest list cannot exceed the reservation party size.']);
+            throw ValidationException::withMessages(['guests' => __('The guest list cannot exceed the reservation party size.')]);
         }
     }
 
@@ -81,7 +81,7 @@ class ReservationGuestSync
         }
 
         if (! array_is_list($members) || collect($members)->contains(fn ($member) => ! is_array($member))) {
-            throw ValidationException::withMessages(['guests' => 'Guests must be supplied as a list of guest objects.']);
+            throw ValidationException::withMessages(['guests' => __('Guests must be supplied as a list of guest objects.')]);
         }
 
         if (count($members) === 1 && ! array_key_exists('is_primary', $members[0])) {
@@ -105,21 +105,21 @@ class ReservationGuestSync
     private function validateParty(Reservation $reservation, array $members, ?string $expectedPrimaryId): Guest
     {
         if (count($members) === 0 || collect($members)->where('is_primary', true)->count() !== 1) {
-            throw ValidationException::withMessages(['guests' => 'A reservation must have exactly one primary guest.']);
+            throw ValidationException::withMessages(['guests' => __('A reservation must have exactly one primary guest.')]);
         }
 
         $duplicate = collect($members)->groupBy(fn (array $member) => $member['guest']->id)->first(fn ($group) => $group->count() > 1);
         if ($duplicate) {
-            throw ValidationException::withMessages(['guests.'.$duplicate->first()['index'].'.guest_id' => 'A guest can appear only once on a reservation.']);
+            throw ValidationException::withMessages(['guests.'.$duplicate->first()['index'].'.guest_id' => __('A guest can appear only once on a reservation.')]);
         }
 
         if (count($members) > (int) ($reservation->adults ?? 1) + (int) ($reservation->children ?? 0)) {
-            throw ValidationException::withMessages(['guests' => 'The guest list cannot exceed the reservation party size.']);
+            throw ValidationException::withMessages(['guests' => __('The guest list cannot exceed the reservation party size.')]);
         }
 
         $primary = collect($members)->firstWhere('is_primary', true)['guest'];
         if ($expectedPrimaryId !== null && $primary->id !== $expectedPrimaryId) {
-            throw ValidationException::withMessages(['guests' => 'The primary guest must match guest_id.']);
+            throw ValidationException::withMessages(['guests' => __('The primary guest must match guest_id.')]);
         }
 
         return $primary;
@@ -221,15 +221,15 @@ class ReservationGuestSync
         $guest = $this->findGuest($reservation, $member, $index);
 
         if (isset($member['guest_id']) && ! $guest) {
-            throw ValidationException::withMessages(["guests.{$index}.guest_id" => 'The selected guest is unavailable at this hotel.']);
+            throw ValidationException::withMessages(["guests.{$index}.guest_id" => __('The selected guest is unavailable at this hotel.')]);
         }
 
         if ($guest && $guest->hotel_id !== $reservation->hotel_id) {
-            throw ValidationException::withMessages(["guests.{$index}.guest_id" => 'The selected guest is unavailable at this hotel.']);
+            throw ValidationException::withMessages(["guests.{$index}.guest_id" => __('The selected guest is unavailable at this hotel.')]);
         }
 
         if ($guest && isset($member['guest_id']) && ! $this->contactMatches($guest, $member)) {
-            throw ValidationException::withMessages(["guests.{$index}" => 'The supplied contact details do not match the selected guest.']);
+            throw ValidationException::withMessages(["guests.{$index}" => __('The supplied contact details do not match the selected guest.')]);
         }
 
         $guest ??= $this->createGuest($reservation, $member, $index);
@@ -292,7 +292,7 @@ class ReservationGuestSync
     private function createGuest(Reservation $reservation, array $member, int $index): Guest
     {
         if (empty($member['phone_number']) && empty($member['email'])) {
-            throw ValidationException::withMessages(["guests.{$index}" => 'A new guest needs a phone number or email.']);
+            throw ValidationException::withMessages(["guests.{$index}" => __('A new guest needs a phone number or email.')]);
         }
 
         return Guest::create([
@@ -306,7 +306,7 @@ class ReservationGuestSync
     {
         $isPrimary = $member['is_primary'] ?? false;
         if (! in_array($isPrimary, [true, false, 0, 1, '0', '1'], true)) {
-            throw ValidationException::withMessages(["guests.{$index}.is_primary" => 'The primary marker must be boolean.']);
+            throw ValidationException::withMessages(["guests.{$index}.is_primary" => __('The primary marker must be boolean.')]);
         }
 
         return (bool) $isPrimary;

@@ -71,15 +71,15 @@ class AvailabilityService
         $departure = $this->parseDate('departure_date', $departureDate);
 
         if ($departure <= $arrival) {
-            throw ValidationException::withMessages(['departure_date' => 'The departure date must be after the arrival date.']);
+            throw ValidationException::withMessages(['departure_date' => __('The departure date must be after the arrival date.')]);
         }
 
         if ($arrival->diffInDays($departure) > $maxNights) {
-            throw ValidationException::withMessages(['departure_date' => "Availability can be checked for at most {$maxNights} nights at a time."]);
+            throw ValidationException::withMessages(['departure_date' => trans_choice('Availability can be checked for at most :count nights at a time.', $maxNights)]);
         }
 
         if ($arrival->toDateString() < $this->today($hotel)) {
-            throw ValidationException::withMessages(['arrival_date' => 'The arrival date cannot be in the past.']);
+            throw ValidationException::withMessages(['arrival_date' => __('The arrival date cannot be in the past.')]);
         }
     }
 
@@ -202,7 +202,7 @@ class AvailabilityService
         $parsed = $value !== null ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
 
         if (! $parsed || $parsed->format('Y-m-d') !== $value) {
-            throw ValidationException::withMessages([$field => "The {$field} must be a date in YYYY-MM-DD format."]);
+            throw ValidationException::withMessages([$field => __('The :field must be a date in YYYY-MM-DD format.', ['field' => $field])]);
         }
 
         return CarbonImmutable::instance($parsed);

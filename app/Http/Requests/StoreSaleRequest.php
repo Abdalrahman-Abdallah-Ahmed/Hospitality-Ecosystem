@@ -38,6 +38,6 @@ class StoreSaleRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['category.not_in' => SaleCategory::ROOMS_REFUSED];
+        return ['category.not_in' => SaleCategory::roomsRefusal()];
     }
 }

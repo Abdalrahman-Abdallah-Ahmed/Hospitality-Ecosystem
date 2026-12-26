@@ -6,6 +6,7 @@ use App\Concerns\BelongsToHotel;
 use App\Enums\CancellationResolution;
 use App\Enums\CleaningReason;
 use App\Enums\CreatedBy;
+use App\Enums\EscalationRequestType;
 use App\Enums\GuestNoticeChannel;
 use App\Enums\GuestNoticeReason;
 use App\Enums\GuestNoticeStatus;
@@ -18,6 +19,7 @@ use App\Jobs\SendGuestRequestNoticeJob;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
 use App\Services\Notifications\StaffNotices;
+use App\Support\Localization\Locale;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -256,6 +258,27 @@ class Task extends Model
     public function resolvedBy()
     {
         return $this->belongsTo(User::class, 'resolved_by_user_id');
+    }
+
+    /**
+     * What the guest asked about their remembered facts, when the Concierge
+     * filed the task for that. Read from the title it wrote, in any language.
+     */
+    public function memoryRequest(): ?EscalationRequestType
+    {
+        if ($this->guest_signal !== GuestSignal::ESCALATION) {
+            return null;
+        }
+
+        foreach (EscalationRequestType::cases() as $type) {
+            foreach (Locale::SUPPORTED as $locale) {
+                if (str_starts_with((string) $this->title, __("system_tasks.memory_request.{$type->value}", [], $locale))) {
+                    return $type;
+                }
+            }
+        }
+
+        return null;
     }
 
     public function isCancellationRequest(): bool

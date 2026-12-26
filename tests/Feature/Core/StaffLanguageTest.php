@@ -19,11 +19,6 @@ beforeEach(function () {
     config(['app.api_key' => 'test-api-key']);
 });
 
-function slHotelLanguage(Hotel $hotel, string $language): void
-{
-    $hotel->forceFill(['settings' => ['general' => ['language' => $language]]])->save();
-}
-
 it('writes a user\'s notices in the language they chose', function () {
     $hotel = avHotel();
     $user = fdEmployee($hotel, [Permission::TASKS_UPDATE]);
@@ -45,7 +40,7 @@ it('falls back to the hotel\'s default language, then English', function () {
 
     expect($user->preferredLocale())->toBe('en');
 
-    slHotelLanguage($hotel, 'ar');
+    hotelSpeaks($hotel, 'ar');
     expect($user->fresh()->preferredLocale())->toBe('ar');
 });
 

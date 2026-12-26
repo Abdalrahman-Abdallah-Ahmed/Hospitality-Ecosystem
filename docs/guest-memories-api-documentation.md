@@ -1,5 +1,7 @@
 # Guest Memories API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 *Added 2026-10-10 (SPEC-084).* After a guest checks out, the system notes a few lasting facts
 about them from what they told the WhatsApp Concierge — "vegetarian", "prefers messages in
 the evening", "loved the sunset camel ride" — so the Concierge can welcome them back. These
@@ -45,7 +47,8 @@ Responses use `{ message, code, body }`.
 - It never lists or quotes them, or mentions that it keeps notes.
 - If a guest asks what the Concierge remembers, or asks it to forget or correct something,
   the Concierge says the hotel will take care of it and raises a staff escalation titled
-  **"Memory request — see memories"** or **"Memory request — forget: …"**. It stops using
+  **"Memory request — see memories"** or **"Memory request — forget: …"**. Clients read
+  the task's `memory_request`, not the title. It stops using
   that note in the conversation but deletes nothing itself: staff delete the memory here.
 
 ## The Hotel Switch

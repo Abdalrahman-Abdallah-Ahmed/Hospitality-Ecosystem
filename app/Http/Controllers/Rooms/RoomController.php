@@ -21,6 +21,7 @@ use App\Models\Room;
 use App\Models\RoomType;
 use App\Services\Billing\PlanLimits;
 use App\Services\Reservations\RoomAssignmentService;
+use App\Support\Localization\Words;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +57,7 @@ class RoomController extends Controller
             'room_types' => RoomTypeResource::collection($roomTypes),
         ]);
 
-        return apiResponse('Rooms fetched successfully.', 200, $data);
+        return apiResponse(__('Rooms fetched successfully.'), 200, $data);
     }
 
     /**
@@ -70,16 +71,16 @@ class RoomController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         if ($this->roomTypeIsDeleted($validated)) {
-            return apiResponse('The selected room type has been deleted.', 422);
+            return apiResponse(__('The selected room type has been deleted.'), 422);
         }
 
         $invalidRelation = invalidRelation($hotel, ['roomTypes' => $validated['room_type_id'] ?? null]);
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         // A new room is available and clean; status and housekeeping status
@@ -95,7 +96,7 @@ class RoomController extends Controller
             ]);
         });
 
-        return apiResponse('Room created successfully.', 201, RoomResource::make($room->load('roomType')->withReadiness()));
+        return apiResponse(__('Room created successfully.'), 201, RoomResource::make($room->load('roomType')->withReadiness()));
     }
 
     /**
@@ -105,7 +106,7 @@ class RoomController extends Controller
     {
         $this->authorize('view', $room);
 
-        return apiResponse('Room fetched successfully.', 200, RoomResource::make($room->load('roomType')->withReadiness()));
+        return apiResponse(__('Room fetched successfully.'), 200, RoomResource::make($room->load('roomType')->withReadiness()));
     }
 
     /**
@@ -118,17 +119,17 @@ class RoomController extends Controller
         $validated = unsetAttributes($request->validated(), ['hotel_id']);
 
         if ($this->roomTypeIsDeleted($validated)) {
-            return apiResponse('The selected room type has been deleted.', 422);
+            return apiResponse(__('The selected room type has been deleted.'), 422);
         }
 
         $invalidRelation = invalidRelation($room->hotel, ['roomTypes' => $validated['room_type_id'] ?? null]);
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         $room->update($validated);
 
-        return apiResponse('Room updated successfully.', 200, RoomResource::make($room->load('roomType')->withReadiness()));
+        return apiResponse(__('Room updated successfully.'), 200, RoomResource::make($room->load('roomType')->withReadiness()));
     }
 
     /**
@@ -140,7 +141,7 @@ class RoomController extends Controller
 
         $room->delete();
 
-        return apiResponse('Room deleted successfully.', 200);
+        return apiResponse(__('Room deleted successfully.'), 200);
     }
 
     /**
@@ -174,7 +175,7 @@ class RoomController extends Controller
             $this->overbookOverride($request),
         );
 
-        return apiResponse('Rooms updated.', 200, [
+        return apiResponse(__('Rooms updated.'), 200, [
             'reservation' => ReservationResource::make($result['reservation']->load(self::RESERVATION_RELATIONS)->loadPaidAmount()),
             'warnings' => $result['warnings'],
         ]);
@@ -193,7 +194,7 @@ class RoomController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $lines = $this->assignments->unassignedArrivals(
@@ -204,6 +205,6 @@ class RoomController extends Controller
             $request->integer('per_page', 15),
         );
 
-        return apiResponse('Unassigned arrivals fetched successfully.', 200, UnassignedArrivalResource::collection($lines));
+        return apiResponse(__('Unassigned arrivals fetched successfully.'), 200, UnassignedArrivalResource::collection($lines));
     }
 }

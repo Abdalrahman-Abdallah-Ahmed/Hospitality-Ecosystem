@@ -34,6 +34,7 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Services\GuestRequestService;
 use App\Support\Ai\LanguageDetector;
+use App\Support\Localization\Locale;
 use App\Support\Pitching\PitchTurn;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\Timeout;
@@ -167,7 +168,7 @@ class GuestConciergeAgent implements Agent, Conversational, GuardedAgent, HasMid
             $this->guest,
             $this->hotel,
             $this->reservation,
-            'The concierge could not answer the guest\'s last message; please follow up.',
+            __('system_tasks.unanswered', [], Locale::forHotel($this->hotel)),
         );
 
         // Nothing may be pitched in the reply to a guest who needs a person.

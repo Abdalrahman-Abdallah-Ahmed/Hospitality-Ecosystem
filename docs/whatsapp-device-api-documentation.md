@@ -1,5 +1,7 @@
 # WhatsApp Device API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the WhatsApp device APIs that Claude or another external client can use to connect and pair a WhatsApp device with a hotel owner account.
 
 ## Purpose

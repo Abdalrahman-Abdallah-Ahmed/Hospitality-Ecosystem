@@ -20,6 +20,8 @@ use App\Models\Stay;
 use App\Models\Task;
 use App\Support\Audit\EventLogger;
 use App\Support\Housekeeping\HousekeepingDefaults;
+use App\Support\Localization\Locale;
+use App\Support\Localization\Words;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -146,7 +148,7 @@ class HousekeepingService
             if ($task->housekeeping_kind === HousekeepingKind::INSPECTION
                 && $task->status === TaskStatus::COMPLETED
                 && $task->inspection_result === null) {
-                throw HousekeepingException::because('status', 'Use the inspection action to complete an inspection task.');
+                throw HousekeepingException::because('status', __('Use the inspection action to complete an inspection task.'));
             }
 
             $this->applyTransition($task, $oldStatus);
@@ -193,11 +195,11 @@ class HousekeepingService
      * independent of the room status, so an out-of-order room is dirtied
      * too. The caller holds the room lock.
      */
-    public function roomVacated(Room $room, Stay $stay): Task
+    public function roomVacated(Room $room, Stay $stay, ?Hotel $hotel = null): Task
     {
         $this->setStatus($room, HousekeepingStatusesEnum::DIRTY, HousekeepingCause::CHECK_OUT);
 
-        return $this->ensureCleaningTask($room, CleaningReason::CHECK_OUT, $stay);
+        return $this->ensureCleaningTask($room, CleaningReason::CHECK_OUT, $stay, hotel: $hotel);
     }
 
     /**
@@ -216,7 +218,7 @@ class HousekeepingService
     /**
      * The room's open cleaning task, or a new one in the hotel's cleaning
      * category for its Housekeeping team (FR-007, FR-014). The caller holds
-     * the room lock.
+     * the room lock. `$hotel` saves a caller in a loop one lookup per room.
      */
     public function ensureCleaningTask(
         Room $room,
@@ -224,6 +226,7 @@ class HousekeepingService
         ?Stay $stay = null,
         ?CarbonInterface $due = null,
         ?string $description = null,
+        ?Hotel $hotel = null,
     ): Task {
         $open = $this->openTask($room->id, HousekeepingKind::CLEANING);
 
@@ -235,7 +238,7 @@ class HousekeepingService
             return $open;
         }
 
-        $hotel = Hotel::findOrFail($room->hotel_id);
+        $hotel ??= Hotel::findOrFail($room->hotel_id);
         $defaults = HousekeepingDefaults::for($hotel);
 
         $task = Task::withoutGlobalScope('hotel')->create([
@@ -246,7 +249,7 @@ class HousekeepingService
             'guest_id' => $stay?->guest_id,
             'assigned_to_team_id' => $defaults['housekeepingTeam']?->id,
             'task_category_id' => $defaults['cleaningCategory']?->id,
-            'title' => $this->cleaningTitle($room, $reason),
+            'title' => __("system_tasks.cleaning.{$reason->value}", ['room' => $room->room_number], Locale::forHotel($hotel)),
             'description' => $description,
             'created_by' => CreatedBy::SYSTEM,
             'status' => TaskStatus::PENDING,
@@ -278,7 +281,7 @@ class HousekeepingService
             $task = Task::withoutGlobalScope('hotel')->lockForUpdate()->findOrFail($task->id);
 
             if ($task->housekeeping_kind !== HousekeepingKind::INSPECTION || ! $room) {
-                throw HousekeepingException::because('task', 'This is not an inspection task for a room.');
+                throw HousekeepingException::because('task', __('This is not an inspection task for a room.'));
             }
 
             if ($task->status === TaskStatus::COMPLETED && $task->inspection_result === $result) {
@@ -286,7 +289,7 @@ class HousekeepingService
             }
 
             if (! $task->isOpen()) {
-                throw HousekeepingException::because('task', 'This inspection task is not open.');
+                throw HousekeepingException::because('task', __('This inspection task is not open.'));
             }
 
             $task->forceFill([
@@ -302,7 +305,9 @@ class HousekeepingService
             }
 
             $this->setStatus($room, HousekeepingStatusesEnum::DIRTY, HousekeepingCause::INSPECTION, $task, $note);
-            $cleaning = $this->ensureCleaningTask($room, CleaningReason::RE_CLEAN, description: "Failed inspection: {$note}");
+            $hotel = Hotel::findOrFail($room->hotel_id);
+            $description = __('system_tasks.failed_inspection', ['note' => $note], Locale::forHotel($hotel));
+            $cleaning = $this->ensureCleaningTask($room, CleaningReason::RE_CLEAN, description: $description, hotel: $hotel);
 
             return ['task' => $task, 'room' => $room, 'cleaning_task' => $cleaning];
         });
@@ -377,7 +382,7 @@ class HousekeepingService
                     $dirtied++;
                 }
 
-                $task = $this->ensureCleaningTask($room, CleaningReason::STAY_OVER, $stay, $due);
+                $task = $this->ensureCleaningTask($room, CleaningReason::STAY_OVER, $stay, $due, hotel: $hotel);
 
                 if ($task->wasRecentlyCreated) {
                     $created++;
@@ -443,7 +448,7 @@ class HousekeepingService
         if ($other) {
             throw HousekeepingException::because(
                 'task_category_id',
-                "Room already has an open {$task->housekeeping_kind->value} task ({$other->id}).",
+                __('Room already has an open :kind task (:task).', ['kind' => Words::status($task->housekeeping_kind), 'task' => $other->id]),
             );
         }
     }
@@ -500,7 +505,7 @@ class HousekeepingService
             'room_id' => $room->id,
             'assigned_to_team_id' => $defaults['housekeepingTeam']?->id,
             'task_category_id' => $defaults['inspectionCategory']?->id,
-            'title' => "Inspect room {$room->room_number}",
+            'title' => __('system_tasks.inspection', ['room' => $room->room_number], Locale::forHotel($hotel)),
             'created_by' => CreatedBy::SYSTEM,
             'status' => TaskStatus::PENDING,
             'priority' => Priority::NORMAL,
@@ -577,17 +582,6 @@ class HousekeepingService
         if ($gap = $this->notifications->routingGap($task)) {
             $this->notifications->routingProblem($hotel, $gap, $task);
         }
-    }
-
-    private function cleaningTitle(Room $room, CleaningReason $reason): string
-    {
-        return match ($reason) {
-            CleaningReason::CHECK_OUT => "Clean room {$room->room_number} after check-out",
-            CleaningReason::STAY_OVER => "Stay-over clean room {$room->room_number}",
-            CleaningReason::RE_CLEAN => "Re-clean room {$room->room_number}",
-            CleaningReason::RETURN_TO_SERVICE => "Clean room {$room->room_number} after repair",
-            CleaningReason::MANUAL => "Clean room {$room->room_number}",
-        };
     }
 
     private function statusOf(mixed $status): ?TaskStatus

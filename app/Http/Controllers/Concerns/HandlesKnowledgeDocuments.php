@@ -46,7 +46,7 @@ trait HandlesKnowledgeDocuments
 
         $page = GenericQuery::apply($documents->scopeQuery($scope)->with(['uploader', 'corrector']), $request);
 
-        return apiResponse('Knowledge documents fetched successfully.', 200, KnowledgeDocumentResource::collection($page));
+        return apiResponse(__('Knowledge documents fetched successfully.'), 200, KnowledgeDocumentResource::collection($page));
     }
 
     public function store(StoreKnowledgeDocumentRequest $request, KnowledgeDocumentService $documents)
@@ -65,13 +65,13 @@ trait HandlesKnowledgeDocuments
             $request->user(),
         );
 
-        return apiResponse('Knowledge document uploaded.', 201, KnowledgeDocumentResource::make($document->load(['uploader', 'corrector'])));
+        return apiResponse(__('Knowledge document uploaded.'), 201, KnowledgeDocumentResource::make($document->load(['uploader', 'corrector'])));
     }
 
     public function show(Request $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'view', fn (KnowledgeDocument $document) => apiResponse(
-            'Knowledge document fetched successfully.',
+            __('Knowledge document fetched successfully.'),
             200,
             KnowledgeDocumentResource::make($document->load(['uploader', 'corrector'])),
         ));
@@ -80,7 +80,7 @@ trait HandlesKnowledgeDocuments
     public function update(UpdateKnowledgeDocumentRequest $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'update', fn (KnowledgeDocument $document) => apiResponse(
-            'Knowledge document updated successfully.',
+            __('Knowledge document updated successfully.'),
             200,
             KnowledgeDocumentResource::make($documents->update($document, $request->validated())->load(['uploader', 'corrector'])),
         ));
@@ -89,7 +89,7 @@ trait HandlesKnowledgeDocuments
     public function replace(ReplaceKnowledgeDocumentFileRequest $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'replace', fn (KnowledgeDocument $document) => apiResponse(
-            'Replacement file uploaded; the current version stays live until it is indexed.',
+            __('Replacement file uploaded; the current version stays live until it is indexed.'),
             202,
             KnowledgeDocumentResource::make($documents->replaceFile($document, $request->file('file'), $request->knowledgeMimeType())->load(['uploader', 'corrector'])),
         ));
@@ -101,7 +101,7 @@ trait HandlesKnowledgeDocuments
             $disk = Storage::disk($document->disk);
 
             if (! $disk->exists($document->path)) {
-                return apiResponse('The stored file could not be found.', 404);
+                return apiResponse(__('The stored file could not be found.'), 404);
             }
 
             return $disk->download($document->path, $document->original_filename);
@@ -111,7 +111,7 @@ trait HandlesKnowledgeDocuments
     public function showText(Request $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'viewText', fn (KnowledgeDocument $document) => apiResponse(
-            'Knowledge document text fetched successfully.',
+            __('Knowledge document text fetched successfully.'),
             200,
             KnowledgeDocumentTextResource::make($document->load('corrector')),
         ));
@@ -120,7 +120,7 @@ trait HandlesKnowledgeDocuments
     public function correctText(CorrectKnowledgeDocumentTextRequest $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'correctText', fn (KnowledgeDocument $document) => apiResponse(
-            'Correction saved; the document is being re-indexed.',
+            __('Correction saved; the document is being re-indexed.'),
             202,
             KnowledgeDocumentTextResource::make($documents->correctText($document, $request->validated('segments'), $request->user())->load('corrector')),
         ));
@@ -129,7 +129,7 @@ trait HandlesKnowledgeDocuments
     public function discardText(Request $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'discardText', fn (KnowledgeDocument $document) => apiResponse(
-            'Corrections discarded; the text is being extracted again.',
+            __('Corrections discarded; the text is being extracted again.'),
             202,
             KnowledgeDocumentResource::make($documents->discardCorrections($document)->load(['uploader', 'corrector'])),
         ));
@@ -138,7 +138,7 @@ trait HandlesKnowledgeDocuments
     public function reindex(Request $request, KnowledgeDocumentService $documents, string $id)
     {
         return $this->withDocument($request, $documents, $id, 'reindex', fn (KnowledgeDocument $document) => apiResponse(
-            'Re-indexing queued.',
+            __('Re-indexing queued.'),
             202,
             KnowledgeDocumentResource::make($documents->reindex($document)->load(['uploader', 'corrector'])),
         ));
@@ -149,7 +149,7 @@ trait HandlesKnowledgeDocuments
         return $this->withDocument($request, $documents, $id, 'delete', function (KnowledgeDocument $document) use ($documents) {
             $documents->delete($document);
 
-            return apiResponse('Knowledge document deleted. It can be restored for '.config('knowledge.purge_after_days').' days.', 200);
+            return apiResponse(trans_choice('Knowledge document deleted. It can be restored for :count days.', (int) config('knowledge.purge_after_days')), 200);
         });
     }
 
@@ -163,7 +163,7 @@ trait HandlesKnowledgeDocuments
 
         $page = GenericQuery::apply($documents->deletedQuery($scope)->with(['uploader', 'corrector']), $request);
 
-        return apiResponse('Deleted knowledge documents fetched successfully.', 200, KnowledgeDocumentResource::collection($page));
+        return apiResponse(__('Deleted knowledge documents fetched successfully.'), 200, KnowledgeDocumentResource::collection($page));
     }
 
     public function restore(Request $request, KnowledgeDocumentService $documents, string $id)
@@ -176,7 +176,7 @@ trait HandlesKnowledgeDocuments
         $this->authorizeKnowledge('restore', $document);
 
         return apiResponse(
-            'Knowledge document restored.',
+            __('Knowledge document restored.'),
             200,
             KnowledgeDocumentResource::make($documents->restore($document)->load(['uploader', 'corrector'])),
         );

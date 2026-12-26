@@ -15,6 +15,7 @@ use App\Models\Hotel;
 use App\Models\WhatsAppInboundMessage;
 use App\Services\SenderRecognitionService;
 use App\Services\WhatsAppMessageService;
+use App\Support\Localization\Locale;
 use App\Support\PhoneNumber;
 use App\Support\Settings\HotelSettings;
 use Illuminate\Support\Str;
@@ -126,12 +127,11 @@ class ConciergeDriver implements AgentDriver
     {
         $fallbacks = [
             ProcessInboundWhatsAppMessageJob::FAILED_REPLY,
-            ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY,
             ProcessInboundWhatsAppMessageJob::NOT_PAIRED_REPLY,
-            __('billing.credits_exhausted'),
         ];
 
-        foreach (['en', 'ar'] as $locale) {
+        foreach (Locale::SUPPORTED as $locale) {
+            $fallbacks[] = __('billing.credits_exhausted', [], $locale);
             $fallbacks[] = __('billing.credits_exhausted_guest_reply', [], $locale);
             $fallbacks[] = __('suspension.guest_reply', [], $locale);
             $fallbacks[] = __('concierge.cap_holding_reply', [], $locale);

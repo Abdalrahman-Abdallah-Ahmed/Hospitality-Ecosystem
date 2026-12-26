@@ -1,5 +1,7 @@
 # Room Types API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 **Feature**: Room Types (Phase 1 — Inventory Foundation)
 
 **Date**: 2026-09-23

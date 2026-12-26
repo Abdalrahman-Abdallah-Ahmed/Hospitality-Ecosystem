@@ -35,7 +35,7 @@ class ConversationController extends Controller
             $request->integer('per_page', 25),
         );
 
-        return apiResponse('Conversations fetched successfully.', 200, ConversationResource::collection($page));
+        return apiResponse(__('Conversations fetched successfully.'), 200, ConversationResource::collection($page));
     }
 
     public function show(ConversationIndexRequest $request, string $conversation): JsonResponse
@@ -43,7 +43,7 @@ class ConversationController extends Controller
         $this->authorize('viewAny', Conversation::class);
 
         $hotel = $this->hotel($request);
-        $found = $this->conversations->find($hotel, $conversation) ?? abort(404, 'Conversation not found.');
+        $found = $this->conversations->find($hotel, $conversation) ?? abort(404, __('Conversation not found.'));
 
         // Opening a guest's conversation is reading protected guest data, so
         // it is recorded; turning its pages is the same opening (FR-029).
@@ -55,7 +55,7 @@ class ConversationController extends Controller
             $this->conversations->messages($found, $request->integer('per_page', 50)),
         );
 
-        return apiResponse('Conversation fetched successfully.', 200, [
+        return apiResponse(__('Conversation fetched successfully.'), 200, [
             'conversation' => ConversationResource::make($found)->resolve(),
             'messages' => $messages->response()->getData(true),
         ]);
@@ -67,6 +67,6 @@ class ConversationController extends Controller
     private function hotel(ConversationIndexRequest $request): Hotel
     {
         return resolveHotel($request->user())
-            ?? abort(403, 'You must belong to a hotel.');
+            ?? abort(403, __('You must belong to a hotel.'));
     }
 }

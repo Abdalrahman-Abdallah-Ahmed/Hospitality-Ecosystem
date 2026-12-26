@@ -16,7 +16,11 @@ enum SaleCategory: string
     case OTHER = 'other';               // shop, laundry and the rest
     case ROOMS = 'rooms';               // a reservation payment, never typed (spec 051)
 
-    public const ROOMS_REFUSED = 'Record room payments on the reservation, with Mark as paid.';
+    /** Why nobody may type `rooms`. */
+    public static function roomsRefusal(): string
+    {
+        return __('Record room payments on the reservation, with Mark as paid.');
+    }
 
     /**
      * The categories a person may choose, by hand or in an import.

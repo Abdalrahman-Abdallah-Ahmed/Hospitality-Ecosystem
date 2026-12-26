@@ -27,7 +27,7 @@ class RoomHousekeepingController extends Controller
             $request->validated('reason'),
         );
 
-        return apiResponse('Housekeeping status updated.', 200, [
+        return apiResponse(__('Housekeeping status updated.'), 200, [
             'room' => RoomResource::make($result['room']->load('roomType')->withReadiness()),
             'changed' => $result['changed'],
             'open_housekeeping_tasks' => TaskResource::collection($result['open_tasks']),

@@ -29,10 +29,8 @@ trait ProhibitsRoomStatusFields
     public function messages(): array
     {
         return [
-            'status.prohibited' => 'Room status (available, occupied, out_of_order) is set by check-in and check-out, '
-                .'and by POST /room/{id}/out-of-order and POST /room/{id}/return-to-service.',
-            'housekeeping_status.prohibited' => 'Housekeeping status (dirty, cleaning, clean, inspected) is set by cleaning '
-                .'and inspection tasks, or by PUT /room/{id}/housekeeping-status.',
+            'status.prohibited' => __('Room status (available, occupied, out_of_order) is set by check-in and check-out, and by POST /room/{id}/out-of-order and POST /room/{id}/return-to-service.'),
+            'housekeeping_status.prohibited' => __('Housekeeping status (dirty, cleaning, clean, inspected) is set by cleaning and inspection tasks, or by PUT /room/{id}/housekeeping-status.'),
         ];
     }
 }

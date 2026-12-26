@@ -1,5 +1,7 @@
 # Availability API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 **Feature**: Room-Type Availability (SPEC-020, Phase 3)
 
 **Date**: 2026-09-24

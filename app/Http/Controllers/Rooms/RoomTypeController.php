@@ -22,14 +22,14 @@ class RoomTypeController extends Controller
         $query = RoomType::query();
         $roomTypes = GenericQuery::apply($query, $request);
 
-        return apiResponse('Room types retrieved successfully', 200, RoomTypeResource::collection($roomTypes));
+        return apiResponse(__('Room types retrieved successfully'), 200, RoomTypeResource::collection($roomTypes));
     }
 
     public function show(RoomType $roomType): JsonResponse
     {
         $this->authorize('view', $roomType);
 
-        return apiResponse('Room type retrieved successfully', 200, RoomTypeResource::make($roomType));
+        return apiResponse(__('Room type retrieved successfully'), 200, RoomTypeResource::make($roomType));
     }
 
     public function store(GenericStoreRequest $request): JsonResponse
@@ -46,7 +46,7 @@ class RoomTypeController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $roomType = new RoomType([...$validated, 'hotel_id' => $hotel->id]);
@@ -57,7 +57,7 @@ class RoomTypeController extends Controller
 
         $roomType->save();
 
-        return apiResponse('Room type created successfully', 201, RoomTypeResource::make($roomType->refresh()));
+        return apiResponse(__('Room type created successfully'), 201, RoomTypeResource::make($roomType->refresh()));
     }
 
     public function update(GenericUpdateRequest $request, RoomType $roomType): JsonResponse
@@ -74,7 +74,7 @@ class RoomTypeController extends Controller
 
         $roomType->save();
 
-        return apiResponse('Room type updated successfully', 200, RoomTypeResource::make($roomType));
+        return apiResponse(__('Room type updated successfully'), 200, RoomTypeResource::make($roomType));
     }
 
     public function destroy(RoomType $roomType): JsonResponse
@@ -83,7 +83,7 @@ class RoomTypeController extends Controller
 
         if ($roomType->rooms()->exists()) {
             return apiResponse(
-                'Cannot delete room type: active rooms still reference this type. Deactivate the room type instead, or delete/reassign the rooms first.',
+                __('Cannot delete room type: active rooms still reference this type. Deactivate the room type instead, or delete/reassign the rooms first.'),
                 422,
                 ['error' => 'deletion_blocked_by_rooms']
             );
@@ -101,7 +101,7 @@ class RoomTypeController extends Controller
 
         if ($reservations > 0) {
             return apiResponse(
-                "Cannot delete room type: {$reservations} current or upcoming reservations still use it. Deactivate it instead.",
+                trans_choice('Cannot delete room type: :count current or upcoming reservations still use it. Deactivate it instead.', $reservations),
                 422,
                 ['error' => 'deletion_blocked_by_reservations', 'reservations' => $reservations]
             );
@@ -109,7 +109,7 @@ class RoomTypeController extends Controller
 
         $roomType->delete();
 
-        return apiResponse('Room type deleted successfully', 200, []);
+        return apiResponse(__('Room type deleted successfully'), 200, []);
     }
 
     /**
@@ -120,15 +120,15 @@ class RoomTypeController extends Controller
     private function invalidRoomType(RoomType $roomType): ?string
     {
         if ($roomType->adult_capacity < 1 || $roomType->child_capacity < 0 || $roomType->max_occupancy < 1) {
-            return 'Adult capacity and maximum occupancy must be at least 1, and child capacity cannot be negative.';
+            return __('Adult capacity and maximum occupancy must be at least 1, and child capacity cannot be negative.');
         }
 
         if ($roomType->adult_capacity + $roomType->child_capacity > $roomType->max_occupancy) {
-            return 'Adult capacity plus child capacity cannot exceed maximum occupancy.';
+            return __('Adult capacity plus child capacity cannot exceed maximum occupancy.');
         }
 
         if ($roomType->base_price < 0) {
-            return 'Base price cannot be negative.';
+            return __('Base price cannot be negative.');
         }
 
         // Mirrors the partial unique index: live rows only, case-insensitive.
@@ -139,7 +139,7 @@ class RoomTypeController extends Controller
             ->exists();
 
         if ($nameTaken) {
-            return 'A room type with this name already exists in this hotel.';
+            return __('A room type with this name already exists in this hotel.');
         }
 
         return null;

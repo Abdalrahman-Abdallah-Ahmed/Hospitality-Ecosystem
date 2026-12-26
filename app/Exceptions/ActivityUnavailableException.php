@@ -68,19 +68,34 @@ class ActivityUnavailableException extends ValidationException
         $windows = self::windows($details['windows'] ?? []);
 
         return match ($reason) {
-            ActivityUnavailableReason::INACTIVE => "{$name} is not currently offered.",
-            ActivityUnavailableReason::PAST_DATE => "{$name} cannot be booked for {$date}, which is in the past.",
-            ActivityUnavailableReason::OUT_OF_SEASON => "{$name} is out of season on {$date}.",
-            ActivityUnavailableReason::CLOSURE_PERIOD => "{$name} is closed on {$date}".(($details['closure_reason'] ?? null) ? " ({$details['closure_reason']})." : '.'),
-            ActivityUnavailableReason::CLOSED_WEEKDAY => "{$name} is closed on ".CarbonImmutable::parse($date)->format('l').'s.',
-            ActivityUnavailableReason::TIME_REQUIRED => "{$name} needs a start time on {$date}: it runs {$windows}.",
-            ActivityUnavailableReason::OUTSIDE_OPENING_HOURS => "{$name} runs {$windows} on {$date}; ".($details['time'] ?? 'that time').' is outside those hours.',
+            ActivityUnavailableReason::INACTIVE => __(':activity is not currently offered.', ['activity' => $name]),
+            ActivityUnavailableReason::PAST_DATE => __(':activity cannot be booked for :date, which is in the past.', ['activity' => $name, 'date' => $date]),
+            ActivityUnavailableReason::OUT_OF_SEASON => __(':activity is out of season on :date.', ['activity' => $name, 'date' => $date]),
+            ActivityUnavailableReason::CLOSURE_PERIOD => ($details['closure_reason'] ?? null)
+                ? __(':activity is closed on :date (:reason).', ['activity' => $name, 'date' => $date, 'reason' => $details['closure_reason']])
+                : __(':activity is closed on :date.', ['activity' => $name, 'date' => $date]),
+            ActivityUnavailableReason::CLOSED_WEEKDAY => __(':activity is closed on :weekday.', [
+                'activity' => $name,
+                'weekday' => __('words.every_weekday.'.strtolower(CarbonImmutable::parse($date)->format('l'))),
+            ]),
+            ActivityUnavailableReason::TIME_REQUIRED => __(':activity needs a start time on :date: it runs :hours.', ['activity' => $name, 'date' => $date, 'hours' => $windows]),
+            ActivityUnavailableReason::OUTSIDE_OPENING_HOURS => __(':activity runs :hours on :date; :time is outside those hours.', [
+                'activity' => $name,
+                'hours' => $windows,
+                'date' => $date,
+                'time' => $details['time'] ?? __('that time'),
+            ]),
             ActivityUnavailableReason::PAST_TIME => ($details['finished'] ?? false)
-                ? "{$name} has already finished for today ({$date})."
-                : "{$name} cannot be booked for {$details['time']} on {$date}: that time has already passed.",
-            ActivityUnavailableReason::PARTY_EXCEEDS_CAPACITY => "{$name} takes at most {$details['capacity']} people a day, so a party of {$details['pax']} cannot fit.",
-            ActivityUnavailableReason::FULLY_BOOKED => "{$name} is fully booked on {$date} (".max(0, (int) $details['remaining'])." of {$details['capacity']} places left).",
-            ActivityUnavailableReason::OUTSIDE_RESERVATION => "{$date} is outside the guest's reservation.",
+                ? __(':activity has already finished for today (:date).', ['activity' => $name, 'date' => $date])
+                : __(':activity cannot be booked for :time on :date: that time has already passed.', ['activity' => $name, 'time' => $details['time'], 'date' => $date]),
+            ActivityUnavailableReason::PARTY_EXCEEDS_CAPACITY => __(':activity takes at most :capacity people a day, so a party of :pax cannot fit.', ['activity' => $name, 'capacity' => $details['capacity'], 'pax' => $details['pax']]),
+            ActivityUnavailableReason::FULLY_BOOKED => __(':activity is fully booked on :date (:remaining of :capacity places left).', [
+                'activity' => $name,
+                'date' => $date,
+                'remaining' => max(0, (int) $details['remaining']),
+                'capacity' => $details['capacity'],
+            ]),
+            ActivityUnavailableReason::OUTSIDE_RESERVATION => __(":date is outside the guest's reservation.", ['date' => $date]),
         };
     }
 
@@ -89,6 +104,6 @@ class ActivityUnavailableException extends ValidationException
      */
     private static function windows(array $windows): string
     {
-        return implode(' and ', array_map(fn (array $w) => "{$w['start']}–{$w['end']}", $windows)) ?: 'no hours that day';
+        return implode(__('words.and'), array_map(fn (array $w) => "{$w['start']}–{$w['end']}", $windows)) ?: __('no hours that day');
     }
 }

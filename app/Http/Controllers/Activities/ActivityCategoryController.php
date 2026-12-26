@@ -23,7 +23,7 @@ class ActivityCategoryController extends Controller
 
         $activityCategories = GenericQuery::apply($query, $request);
 
-        return apiResponse('Activity categories fetched successfully.', 200, ActivityCategoryResource::collection($activityCategories));
+        return apiResponse(__('Activity categories fetched successfully.'), 200, ActivityCategoryResource::collection($activityCategories));
     }
 
     /**
@@ -37,12 +37,12 @@ class ActivityCategoryController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $activityCategory = ActivityCategory::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        return apiResponse('Activity category created successfully.', 201, ActivityCategoryResource::make($activityCategory));
+        return apiResponse(__('Activity category created successfully.'), 201, ActivityCategoryResource::make($activityCategory));
     }
 
     /**
@@ -52,7 +52,7 @@ class ActivityCategoryController extends Controller
     {
         $this->authorize('view', $activityCategory);
 
-        return apiResponse('Activity category fetched successfully.', 200, ActivityCategoryResource::make($activityCategory));
+        return apiResponse(__('Activity category fetched successfully.'), 200, ActivityCategoryResource::make($activityCategory));
     }
 
     /**
@@ -66,7 +66,7 @@ class ActivityCategoryController extends Controller
 
         $activityCategory->update($validated);
 
-        return apiResponse('Activity category updated successfully.', 200, ActivityCategoryResource::make($activityCategory));
+        return apiResponse(__('Activity category updated successfully.'), 200, ActivityCategoryResource::make($activityCategory));
     }
 
     /**
@@ -78,6 +78,6 @@ class ActivityCategoryController extends Controller
 
         $activityCategory->delete();
 
-        return apiResponse('Activity category deleted successfully.', 200);
+        return apiResponse(__('Activity category deleted successfully.'), 200);
     }
 }

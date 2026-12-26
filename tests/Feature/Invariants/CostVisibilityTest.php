@@ -475,7 +475,7 @@ it('tells the guest the hotel is unavailable at the ceiling, without the amounts
 
     $reply = implode("\n", $sent);
 
-    expect($reply)->toContain(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY)
+    expect($reply)->toContain(__('suspension.guest_reply', [], 'en'))
         ->and(cvLeaks($reply))->toBe([])
         ->and($reply)->not->toContain('$');
 });

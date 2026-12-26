@@ -1,5 +1,7 @@
 # Room API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the room management APIs the frontend team should use to build the rooms list/detail/create/edit UI.
 
 It covers the **admin-facing CRUD endpoints** only (`index`, `store`, `show`, `update`, `destroy`), defined by `App\Http\Controllers\Rooms\RoomController`.

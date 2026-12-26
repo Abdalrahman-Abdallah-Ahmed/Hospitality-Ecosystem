@@ -96,9 +96,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // A room double-booking that reached the database (a race, or a path
         // without RoomHoldConflict) is the user's 422, never a 500 (spec 020
-        // FR-010), with the same body as a ValidationException on `rooms`.
+        // FR-010), with the same body as the refusal RoomHoldConflict throws.
         $exceptions->render(fn (QueryException $e, Request $request) => RoomHoldConflict::matches($e)
-            ? response()->json(['message' => RoomHoldConflict::MESSAGE, 'errors' => ['rooms' => [RoomHoldConflict::MESSAGE]]], 422)
+            ? RoomHoldConflict::refusal()->render($request)
             : null);
 
         // The framework's own error texts, in the request's language (spec 053).

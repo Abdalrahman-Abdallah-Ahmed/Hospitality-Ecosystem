@@ -49,16 +49,16 @@ class GenericIndexRequest extends FormRequest
 
             foreach ($filters as $column => $value) {
                 if (! in_array($column, $filterColumns, true)) {
-                    $validator->errors()->add("filter.{$column}", "Unknown filter column [{$column}].");
+                    $validator->errors()->add("filter.{$column}", __('Unknown filter column [:column].', ['column' => $column]));
                 } elseif (! $this->filterValueFits($types[$column] ?? 'text', $value)) {
-                    $validator->errors()->add("filter.{$column}", "The value for filter [{$column}] is not valid.");
+                    $validator->errors()->add("filter.{$column}", __('The value for filter [:column] is not valid.', ['column' => $column]));
                 }
             }
 
             $sort = ltrim((string) $this->input('sort', ''), '-');
 
             if ($sort !== '' && ! in_array($sort, $columns, true)) {
-                $validator->errors()->add('sort', "Unknown sort column [{$sort}].");
+                $validator->errors()->add('sort', __('Unknown sort column [:column].', ['column' => $sort]));
             }
         });
     }

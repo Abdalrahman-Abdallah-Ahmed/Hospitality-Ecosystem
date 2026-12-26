@@ -54,7 +54,7 @@ class SaleController extends Controller
             // Sales at the same moment keep their order from page to page.
             ->orderBy('id');
 
-        return apiResponse('Sales fetched successfully.', 200, SaleResource::collection(GenericQuery::paginate($query, $request)));
+        return apiResponse(__('Sales fetched successfully.'), 200, SaleResource::collection(GenericQuery::paginate($query, $request)));
     }
 
     /**
@@ -64,21 +64,21 @@ class SaleController extends Controller
     {
         $this->authorize('viewAny', Sale::class);
 
-        return apiResponse('Sales summary fetched successfully.', 200, SaleQuery::totals($this->hotel($request), $request->validated()));
+        return apiResponse(__('Sales summary fetched successfully.'), 200, SaleQuery::totals($this->hotel($request), $request->validated()));
     }
 
     public function show(Sale $sale): JsonResponse
     {
         $this->authorize('view', $sale);
 
-        return $this->respond('Sale fetched successfully.', 200, $sale);
+        return $this->respond(__('Sale fetched successfully.'), 200, $sale);
     }
 
     public function store(StoreSaleRequest $request): JsonResponse
     {
         $this->authorize('create', Sale::class);
 
-        return $this->respond('Sale added successfully.', 201, $this->sales->add($this->hotel($request), $request->user(), $request->validated()));
+        return $this->respond(__('Sale added successfully.'), 201, $this->sales->add($this->hotel($request), $request->user(), $request->validated()));
     }
 
     /**
@@ -106,7 +106,7 @@ class SaleController extends Controller
             ->take(self::MAX_STAY_OPTIONS)
             ->values();
 
-        return apiResponse('Guests fetched successfully.', 200, $options);
+        return apiResponse(__('Guests fetched successfully.'), 200, $options);
     }
 
     /**
@@ -117,7 +117,7 @@ class SaleController extends Controller
         $this->authorize('create', Sale::class);
         $this->authorize('view', $booking);
 
-        return $this->respond('Booking marked as paid.', 201, $this->sales->payBooking(
+        return $this->respond(__('Booking marked as paid.'), 201, $this->sales->payBooking(
             $booking,
             $request->user(),
             $request->validated('amount'),
@@ -133,7 +133,7 @@ class SaleController extends Controller
         $this->authorize('create', Sale::class);
         $this->authorize('view', $reservation);
 
-        return $this->respond('Payment recorded.', 201, $this->sales->payReservation(
+        return $this->respond(__('Payment recorded.'), 201, $this->sales->payReservation(
             $reservation,
             $request->user(),
             $request->validated('amount'),
@@ -147,7 +147,7 @@ class SaleController extends Controller
     {
         $this->authorize('void', $sale);
 
-        return $this->respond('Sale voided successfully.', 200, $this->sales->void($sale, $request->user(), $request->validated('reason')));
+        return $this->respond(__('Sale voided successfully.'), 200, $this->sales->void($sale, $request->user(), $request->validated('reason')));
     }
 
     public function importTemplate(): Response
@@ -169,15 +169,15 @@ class SaleController extends Controller
         $file = SaleImportFile::check($hotel, $request->file('file'));
 
         if ($file->errors !== []) {
-            return apiResponse('Nothing was imported. Fix the rows listed and upload the file again.', 422, ['errors' => $file->errors]);
+            return apiResponse(__('Nothing was imported. Fix the rows listed and upload the file again.'), 422, ['errors' => $file->errors]);
         }
 
-        return apiResponse('Sales imported successfully.', 200, $this->sales->import($hotel, $request->user(), $file->rows, $file->alreadyImported));
+        return apiResponse(__('Sales imported successfully.'), 200, $this->sales->import($hotel, $request->user(), $file->rows, $file->alreadyImported));
     }
 
     private function hotel(Request $request): Hotel
     {
-        return resolveHotel($request->user()) ?? abort(apiResponse('You do not belong to any hotel.', 403));
+        return resolveHotel($request->user()) ?? abort(apiResponse(__('You do not belong to any hotel.'), 403));
     }
 
     private function respond(string $message, int $code, Sale $sale): JsonResponse

@@ -1,10 +1,8 @@
 <?php
 
-use App\Jobs\ProcessInboundWhatsAppMessageJob;
-
 return [
     'account' => 'This account has been suspended.',
     'hotel' => 'This hotel has been suspended.',
 
-    'guest_reply' => ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY,
+    'guest_reply' => "Sorry, I can't answer messages right now. Please contact the hotel directly for assistance.",
 ];

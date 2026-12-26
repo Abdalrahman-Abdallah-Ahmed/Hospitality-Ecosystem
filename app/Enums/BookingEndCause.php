@@ -15,15 +15,10 @@ enum BookingEndCause: string
     case RESERVATION_DELETED = 'reservation_deleted';
 
     /**
-     * The cancellation reason staff read on the booking.
+     * The cancellation reason staff read on the booking, in the hotel's language.
      */
-    public function reason(string $reservationCode): string
+    public function reason(string $reservationCode, string $locale): string
     {
-        return match ($this) {
-            self::RESERVATION_CANCELLED => "Reservation {$reservationCode} was cancelled.",
-            self::RESERVATION_NO_SHOW => "Reservation {$reservationCode} was marked as a no-show.",
-            self::EARLY_CHECK_OUT => "The guest of reservation {$reservationCode} checked out early.",
-            self::RESERVATION_DELETED => "Reservation {$reservationCode} was deleted.",
-        };
+        return __("system_tasks.booking_ended.{$this->value}", ['code' => $reservationCode], $locale);
     }
 }

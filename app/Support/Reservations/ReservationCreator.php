@@ -7,8 +7,10 @@ use App\Enums\CleaningReason;
 use App\Enums\HousekeepingCause;
 use App\Enums\ReservationRoomStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\RoomRefusal;
 use App\Enums\RoomStatusesEnum;
 use App\Enums\StayStatus;
+use App\Exceptions\RoomRefusedException;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -23,6 +25,7 @@ use App\Services\ReservationBookings;
 use App\Services\StayService;
 use App\Support\Audit\EventLogger;
 use App\Support\Bookings\AffectedBookings;
+use App\Support\Localization\Words;
 use App\Support\PhoneNormalizer;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
@@ -255,7 +258,7 @@ class ReservationCreator
             $lockedStatus = Reservation::withoutGlobalScope('hotel')->withTrashed()->whereKey($reservation->id)->lockForUpdate()->value('status');
 
             if ($lockedStatus !== $statusBefore) {
-                throw ValidationException::withMessages(['status' => "The reservation changed while it was being edited (it is now {$lockedStatus->value}); reload it and try again."]);
+                throw ValidationException::withMessages(['status' => __('The reservation changed while it was being edited (it is now :status); reload it and try again.', ['status' => Words::status($lockedStatus)])]);
             }
 
             self::assertCurrencyKept($reservation, $attributes);
@@ -359,7 +362,7 @@ class ReservationCreator
         }
 
         if ($reservation->payments()->withoutGlobalScope('hotel')->active()->exists()) {
-            throw ValidationException::withMessages(['currency' => "The currency cannot change while the reservation has a payment in {$reservation->currency}. Void the payment first."]);
+            throw ValidationException::withMessages(['currency' => __('The currency cannot change while the reservation has a payment in :currency. Void the payment first.', ['currency' => $reservation->currency])]);
         }
     }
 
@@ -532,7 +535,7 @@ class ReservationCreator
         }
 
         if ($locked !== []) {
-            throw ValidationException::withMessages(array_fill_keys(array_values($locked), 'Undo the no-show first.'));
+            throw ValidationException::withMessages(array_fill_keys(array_values($locked), __('Undo the no-show first.')));
         }
     }
 
@@ -545,11 +548,11 @@ class ReservationCreator
 
         $ages = $attributes['children_ages'] ?? [];
         if (! is_array($ages) || count($ages) !== (int) ($attributes['children'] ?? 0)) {
-            throw ValidationException::withMessages(['children_ages' => 'Provide exactly one age for every child.']);
+            throw ValidationException::withMessages(['children_ages' => __('Provide exactly one age for every child.')]);
         }
         foreach ($ages as $age) {
             if (! is_int($age) || $age < 0 || $age > 17) {
-                throw ValidationException::withMessages(['children_ages' => 'Each child age must be an integer from 0 to 17.']);
+                throw ValidationException::withMessages(['children_ages' => __('Each child age must be an integer from 0 to 17.')]);
             }
         }
     }
@@ -618,7 +621,7 @@ class ReservationCreator
             $locked = Reservation::withoutGlobalScope('hotel')->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
 
             if (self::inHouseStays($locked)->isNotEmpty()) {
-                throw ValidationException::withMessages(['reservation' => 'Check out the in-house rooms first.']);
+                throw ValidationException::withMessages(['reservation' => __('Check out the in-house rooms first.')]);
             }
 
             // The reservation first: once it is deleted its lines hold no room,
@@ -681,7 +684,7 @@ class ReservationCreator
 
         foreach ($units as $unit) {
             if ($unit['room_id'] !== null && ($clash = RoomAssignmentRules::clash($unit['room_id'], $nights, $reservationId))) {
-                throw ValidationException::withMessages(["rooms.{$unit['index']}.room_id" => $clash]);
+                throw RoomRefusedException::because("rooms.{$unit['index']}.room_id", RoomRefusal::ROOM_BOOKED, $clash);
             }
         }
     }
@@ -749,17 +752,17 @@ class ReservationCreator
                 continue;
             }
 
-            if (! $message = RoomAssignmentRules::clash($roomId, $nights, $reservation->id)) {
+            if (! $clash = RoomAssignmentRules::clash($roomId, $nights, $reservation->id)) {
                 continue;
             }
 
             if ($changed || ! $reactivating) {
-                throw ValidationException::withMessages([$key => $message]);
+                throw RoomRefusedException::because($key, RoomRefusal::ROOM_BOOKED, $clash);
             }
 
             // Through the model, so taking the room off is audited.
             $line->update(['room_id' => null]);
-            $warnings[] = "{$message} It was taken off this booking; assign another room before check-in.";
+            $warnings[] = RoomAssignmentRules::takenOffWarning(RoomRefusal::ROOM_BOOKED->text($clash));
         }
 
         return $warnings;
@@ -794,14 +797,14 @@ class ReservationCreator
         $status = $status instanceof ReservationStatus ? $status : ($status !== null ? ReservationStatus::from($status) : null);
 
         if ($status !== null && $status !== ReservationStatus::CHECKED_IN) {
-            throw ValidationException::withMessages(['status' => 'Check out the in-house rooms first.']);
+            throw ValidationException::withMessages(['status' => __('Check out the in-house rooms first.')]);
         }
 
         foreach ($plan['cancel'] ?? [] as $line) {
             if ($inHouse->has($line->id)) {
-                $room = $line->room()->withoutGlobalScope('hotel')->value('room_number') ?? 'unassigned';
+                $room = $line->room()->withoutGlobalScope('hotel')->value('room_number') ?? __('words.unassigned');
 
-                throw ValidationException::withMessages(['rooms' => "Room {$room} is checked in; check it out first."]);
+                throw ValidationException::withMessages(['rooms' => __('Room :room is checked in; check it out first.', ['room' => $room])]);
             }
         }
 
@@ -817,7 +820,7 @@ class ReservationCreator
                 if (! $allowInHouseMove) {
                     $room = Room::withoutGlobalScope('hotel')->whereKey($stay->room_id)->value('room_number');
 
-                    throw ValidationException::withMessages(['rooms' => "Room {$room} is checked in; move the guest with the room-move action."]);
+                    throw RoomRefusedException::because('rooms', RoomRefusal::ROOM_CHECKED_IN, ['room_number' => $room]);
                 }
 
                 $vacated[] = $stay->room_id;

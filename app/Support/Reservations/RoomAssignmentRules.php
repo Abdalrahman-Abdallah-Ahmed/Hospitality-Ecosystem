@@ -4,10 +4,13 @@ namespace App\Support\Reservations;
 
 use App\Enums\ReservationRoomStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\RoomRefusal;
 use App\Enums\StayStatus;
+use App\Exceptions\RoomRefusedException;
 use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\Stay;
+use App\Support\Localization\Words;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,12 +42,44 @@ class RoomAssignmentRules
      */
     public static function reason(ReservationRoom $line, ?Room $room, bool $allowUpgrade = false, ?array $nights = null, bool $ignoreOwnReservation = false): ?string
     {
+        $problem = self::problem($line, $room, $allowUpgrade, $nights, $ignoreOwnReservation);
+
+        return is_array($problem) ? RoomRefusal::ROOM_BOOKED->text($problem) : $problem;
+    }
+
+    /**
+     * Refuses what reason() names; a clash with another booking carries its
+     * code and facts.
+     *
+     * @param  array{0: string, 1: string}|null  $nights
+     *
+     * @throws ValidationException on `$key`
+     */
+    public static function assertAssignable(ReservationRoom $line, ?Room $room, string $key, bool $allowUpgrade = false, ?array $nights = null, bool $ignoreOwnReservation = false): void
+    {
+        $problem = self::problem($line, $room, $allowUpgrade, $nights, $ignoreOwnReservation);
+
+        if (is_array($problem)) {
+            throw RoomRefusedException::because($key, RoomRefusal::ROOM_BOOKED, $problem);
+        }
+
+        if ($problem !== null) {
+            throw ValidationException::withMessages([$key => $problem]);
+        }
+    }
+
+    /**
+     * @param  array{0: string, 1: string}|null  $nights
+     * @return array{room_number: string, reservation_code: string}|string|null the clash's facts, or another reason's sentence
+     */
+    private static function problem(ReservationRoom $line, ?Room $room, bool $allowUpgrade, ?array $nights, bool $ignoreOwnReservation): array|string|null
+    {
         if (! $room || $room->hotel_id !== $line->hotel_id) {
-            return 'The selected room is not available.';
+            return __('The selected room is not available.');
         }
 
         if ($room->room_type_id !== $line->room_type_id && ! $allowUpgrade) {
-            return "Room {$room->room_number} is not of the line's room type; send upgrade to place it anyway.";
+            return __("Room :room is not of the line's room type; send upgrade to place it anyway.", ['room' => $room->room_number]);
         }
 
         if ($nights === null) {
@@ -52,32 +87,37 @@ class RoomAssignmentRules
             $nights = [$reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString()];
         }
 
-        $clash = $ignoreOwnReservation
+        $code = $ignoreOwnReservation
             ? self::heldBy($room->id, $nights, exceptReservationId: $line->reservation_id)
             : self::heldBy($room->id, $nights, exceptLineId: $line->id);
 
-        return $clash ? self::clashMessage($room->room_number, $clash) : null;
+        return $code ? ['room_number' => $room->room_number, 'reservation_code' => $code] : null;
     }
 
     /**
-     * The clash message for a room held by `$roomId` on any of `$nights` by
-     * a reservation other than `$exceptReservationId`, or null when free.
-     * For callers that have a room id, not a Room (new lines, date edits).
+     * The facts of RoomRefusal::ROOM_BOOKED when a reservation other than
+     * `$exceptReservationId` holds `$roomId` on any of `$nights`, or null when
+     * free. For callers that have a room id, not a Room (new lines, date edits).
      *
      * @param  array{0: string, 1: string}  $nights
+     * @return array{room_number: string, reservation_code: string}|null
      */
-    public static function clash(string $roomId, array $nights, ?string $exceptReservationId = null): ?string
+    public static function clash(string $roomId, array $nights, ?string $exceptReservationId = null): ?array
     {
         if (! $code = self::heldBy($roomId, $nights, $exceptReservationId)) {
             return null;
         }
 
-        return self::clashMessage((string) Room::withoutGlobalScope('hotel')->whereKey($roomId)->value('room_number'), $code);
+        return [
+            'room_number' => (string) Room::withoutGlobalScope('hotel')->whereKey($roomId)->value('room_number'),
+            'reservation_code' => $code,
+        ];
     }
 
-    public static function clashMessage(string $roomNumber, string $code): string
+    /** Told when a reservation comes back and `$problem` cost it a room. */
+    public static function takenOffWarning(string $problem): string
     {
-        return "Room {$roomNumber} is booked for {$code} on overlapping nights.";
+        return __(':problem It was taken off this booking; assign another room before check-in.', ['problem' => $problem], RoomRefusal::LANGUAGE);
     }
 
     /**
@@ -110,13 +150,13 @@ class RoomAssignmentRules
     public static function assertChangeable(ReservationRoom $line, string $key, ?ReservationStatus $reservationStatus = null, StayStatus|false|null $stayStatus = false): void
     {
         if ($line->status === ReservationRoomStatus::CANCELLED) {
-            throw ValidationException::withMessages([$key => 'This room line is cancelled.']);
+            throw ValidationException::withMessages([$key => __('This room line is cancelled.')]);
         }
 
         $status = $reservationStatus ?? $line->reservation()->withoutGlobalScope('hotel')->value('status');
 
         if (! in_array($status, ReservationStatus::holdingInventory(), true)) {
-            throw ValidationException::withMessages([$key => "Room changes are closed for this reservation ({$status->value})."]);
+            throw ValidationException::withMessages([$key => __('Room changes are closed for this reservation (:status).', ['status' => Words::status($status)])]);
         }
 
         if ($stayStatus === false) {
@@ -126,7 +166,7 @@ class RoomAssignmentRules
         $stayStatus = in_array($stayStatus, [StayStatus::DEPARTED, StayStatus::NO_SHOW], true) ? $stayStatus : null;
 
         if ($stayStatus) {
-            throw ValidationException::withMessages([$key => "Room changes are closed for this room ({$stayStatus->value})."]);
+            throw ValidationException::withMessages([$key => __('Room changes are closed for this room (:status).', ['status' => Words::status($stayStatus)])]);
         }
     }
 
@@ -190,15 +230,5 @@ class RoomAssignmentRules
             ->selectRaw('hotels.name as hotel, rooms.room_number, a.code as first, b.code as second, '
                 .'greatest(a.arrival_date, b.arrival_date) as "from", least(a.departure_date, b.departure_date) as "to"')
             ->get();
-    }
-
-    /**
-     * @throws ValidationException on `$key`
-     */
-    public static function assertAssignable(ReservationRoom $line, ?Room $room, string $key, bool $allowUpgrade = false): void
-    {
-        if ($reason = self::reason($line, $room, $allowUpgrade)) {
-            throw ValidationException::withMessages([$key => $reason]);
-        }
     }
 }

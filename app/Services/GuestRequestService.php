@@ -14,6 +14,7 @@ use App\Models\Stay;
 use App\Models\Task;
 use App\Services\Concierge\StaffHours;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -54,7 +55,7 @@ class GuestRequestService
         // remembers is named in the task, so staff can act on it from the
         // guest's memory panel (SPEC-084 FR-037).
         $label = $this->memoryRequestLabel($requestType, $detail);
-        $title = $label ?? 'Guest needs human assistance';
+        $title = $label ?? __('system_tasks.escalation', [], Locale::forHotel($hotel));
         $note = $label ? "{$label}. {$reason}" : $reason;
 
         try {
@@ -104,17 +105,19 @@ class GuestRequestService
 
     /**
      * "Memory request — forget: vegetarian", or null for an ordinary
-     * escalation.
+     * escalation. In English whatever the hotel's language, until the dashboard
+     * reads `memory_request` (Task::memoryRequest()) instead of these words.
      */
     private function memoryRequestLabel(?EscalationRequestType $type, ?string $detail): ?string
     {
+        if ($type === null) {
+            return null;
+        }
+
+        $label = __("system_tasks.memory_request.{$type->value}", [], Locale::DEFAULT);
         $detail = Str::limit(trim((string) $detail), 100);
 
-        return match ($type) {
-            EscalationRequestType::FORGET_MEMORY => 'Memory request — forget'.($detail !== '' ? ": {$detail}" : ''),
-            EscalationRequestType::SEE_MEMORIES => 'Memory request — see memories',
-            null => null,
-        };
+        return $type === EscalationRequestType::FORGET_MEMORY && $detail !== '' ? "{$label}: {$detail}" : $label;
     }
 
     /**
@@ -136,6 +139,7 @@ class GuestRequestService
 
                 $roomNumber = $stay?->room?->room_number;
                 $preference = $preference !== null && trim($preference) !== '' ? trim($preference) : null;
+                $language = Locale::forHotel($hotel);
 
                 $task = Task::make([
                     'hotel_id' => $hotel->id,
@@ -143,8 +147,10 @@ class GuestRequestService
                     'reservation_id' => $reservation->id,
                     'stay_id' => $stay?->id,
                     'room_id' => $stay?->room_id,
-                    'title' => 'Room change request'.($roomNumber ? " (room {$roomNumber})" : ''),
-                    'description' => trim($reason).($preference ? "\nPreference: {$preference}" : ''),
+                    'title' => $roomNumber
+                        ? __('system_tasks.room_change_from', ['room' => $roomNumber], $language)
+                        : __('system_tasks.room_change', [], $language),
+                    'description' => trim($reason).($preference ? "\n".__('system_tasks.room_preference', ['preference' => $preference], $language) : ''),
                     'created_by' => CreatedBy::GUEST,
                     'status' => TaskStatus::PENDING,
                     'priority' => $guest->is_vip ? Priority::HIGH : Priority::NORMAL,

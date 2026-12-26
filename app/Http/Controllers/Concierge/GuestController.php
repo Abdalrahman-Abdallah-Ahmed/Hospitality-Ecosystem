@@ -30,7 +30,7 @@ class GuestController extends Controller
 
         $guests = GenericQuery::paginate($this->listQuery($request), $request);
 
-        return apiResponse('Guests fetched successfully.', 200, GuestResource::collection($guests));
+        return apiResponse(__('Guests fetched successfully.'), 200, GuestResource::collection($guests));
     }
 
     /**
@@ -63,14 +63,14 @@ class GuestController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         // Duplicate rules live in GuestRegistrar, shared with the Admin AI.
         // An existing person is returned as if created, as before.
         ['guest' => $guest] = $registrar->register($hotel, unsetAttributes($validated, ['hotel_id']));
 
-        return apiResponse('Guest created successfully.', 201, GuestResource::make($guest->load(['hotel', 'reservations', 'conversations', 'stays'])));
+        return apiResponse(__('Guest created successfully.'), 201, GuestResource::make($guest->load(['hotel', 'reservations', 'conversations', 'stays'])));
     }
 
     /**
@@ -80,7 +80,7 @@ class GuestController extends Controller
     {
         $this->authorize('view', $guest);
 
-        return apiResponse('Guest fetched successfully.', 200, GuestResource::make($guest->load(['hotel', 'reservations', 'conversations', 'stays'])));
+        return apiResponse(__('Guest fetched successfully.'), 200, GuestResource::make($guest->load(['hotel', 'reservations', 'conversations', 'stays'])));
     }
 
     /**
@@ -92,7 +92,7 @@ class GuestController extends Controller
 
         $registrar->update($guest, unsetAttributes($request->validated(), ['hotel_id']));
 
-        return apiResponse('Guest updated successfully.', 200, GuestResource::make($guest->load(['hotel', 'reservations', 'conversations', 'stays'])));
+        return apiResponse(__('Guest updated successfully.'), 200, GuestResource::make($guest->load(['hotel', 'reservations', 'conversations', 'stays'])));
     }
 
     /**
@@ -104,6 +104,6 @@ class GuestController extends Controller
 
         $guest->delete();
 
-        return apiResponse('Guest deleted successfully.', 200);
+        return apiResponse(__('Guest deleted successfully.'), 200);
     }
 }

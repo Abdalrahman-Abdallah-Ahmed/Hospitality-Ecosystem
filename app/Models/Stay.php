@@ -222,7 +222,7 @@ class Stay extends Model
             : null;
 
         if (! $reservation) {
-            throw CheckInOutException::for(["stays.{$this->id}.reservation" => ['This stay has no reservation to check in or out.']]);
+            throw CheckInOutException::for(["stays.{$this->id}.reservation" => [__('This stay has no reservation to check in or out.')]]);
         }
 
         return $reservation;

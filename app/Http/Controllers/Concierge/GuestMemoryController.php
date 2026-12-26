@@ -36,7 +36,7 @@ class GuestMemoryController extends Controller
             ->orderByDesc('id')
             ->paginate($request->integer('per_page', 20));
 
-        return apiResponse('Guest memories fetched successfully.', 200, [
+        return apiResponse(__('Guest memories fetched successfully.'), 200, [
             'guest_memories_enabled' => (bool) $guest->hotel?->guest_memories_enabled,
             'memories' => GuestMemoryResource::collection($memories)->response()->getData(true),
         ]);
@@ -51,6 +51,6 @@ class GuestMemoryController extends Controller
 
         $memory->delete();
 
-        return apiResponse('Guest memory deleted successfully.', 200);
+        return apiResponse(__('Guest memory deleted successfully.'), 200);
     }
 }

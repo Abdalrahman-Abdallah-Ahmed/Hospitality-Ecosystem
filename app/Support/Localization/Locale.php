@@ -4,6 +4,7 @@ namespace App\Support\Localization;
 
 use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\User;
 use App\Support\Settings\HotelSettings;
 use Closure;
 
@@ -38,6 +39,16 @@ class Locale
     public static function forGuest(Guest $guest): string
     {
         return $guest->preferred_language === 'ar' ? 'ar' : self::DEFAULT;
+    }
+
+    /** Whoever a WhatsApp reply goes to: a guest, a staff member, or a number nobody knows. */
+    public static function forRecipient(Guest|User|null $recipient): string
+    {
+        return match (true) {
+            $recipient instanceof Guest => self::forGuest($recipient),
+            $recipient instanceof User => $recipient->preferredLocale(),
+            default => self::DEFAULT,
+        };
     }
 
     /**

@@ -36,7 +36,7 @@ class TaskIssueController extends Controller
         );
 
         return apiResponse(
-            $result['created'] ? 'Issue reported to maintenance.' : 'This issue was already reported.',
+            $result['created'] ? __('Issue reported to maintenance.') : __('This issue was already reported.'),
             $result['created'] ? 201 : 200,
             [
                 'maintenance_task' => TaskResource::make($result['task']),

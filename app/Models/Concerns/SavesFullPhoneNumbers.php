@@ -83,7 +83,7 @@ trait SavesFullPhoneNumbers
 
             $refusal = $result['problem']?->message()
                 ?? ($this->phoneIsTaken($column, (string) PhoneNumber::digits($result['phone']))
-                    ? __('validation.unique', ['attribute' => str_replace('_', ' ', $column)])
+                    ? __('validation.unique', ['attribute' => __("validation.attributes.{$column}")])
                     : null);
 
             if ($refusal !== null) {

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BelongsToHotel;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Support\Localization\Locale;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -90,7 +91,7 @@ class RoomType extends Model
         return $match ?? static::create([
             'hotel_id' => $hotelId,
             'name' => $name,
-            'description' => 'Created automatically; review capacity and price.',
+            'description' => __('system_tasks.room_type_description', [], Locale::forHotel(Hotel::withoutGlobalScopes()->findOrFail($hotelId))),
             'max_occupancy' => 2,
             'adult_capacity' => 2,
             'child_capacity' => 0,

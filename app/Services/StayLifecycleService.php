@@ -12,6 +12,7 @@ use App\Models\Room;
 use App\Models\Stay;
 use App\Models\Task;
 use App\Support\Bookings\AffectedBookings;
+use App\Support\Localization\Words;
 use App\Support\Reservations\ReservationCreator;
 use App\Support\Reservations\ReservationLifecycle;
 use App\Support\Reservations\ReservationLock;
@@ -111,7 +112,7 @@ class StayLifecycleService
                 $stay = $stays->get($stayId);
 
                 if (! $stay || $stay->status !== StayStatus::EXPECTED) {
-                    $reasons['rooms'][] = 'A room can only be named for a room of this reservation that is waiting to check in.';
+                    $reasons['rooms'][] = __('A room can only be named for a room of this reservation that is waiting to check in.');
                 }
             }
 
@@ -123,7 +124,7 @@ class StayLifecycleService
             $toCheckIn = $targets->reject(fn (Stay $stay) => $stay->status === StayStatus::IN_HOUSE);
 
             if ($toCheckIn->isEmpty() && $stayIds === null && ! $stays->contains(fn (Stay $stay) => $stay->status === StayStatus::IN_HOUSE)) {
-                throw CheckInOutException::for(['stays' => ["Reservation is {$reservation->status->value}; no room is waiting to check in."]]);
+                throw CheckInOutException::for(['stays' => [__('Reservation is :status; no room is waiting to check in.', ['status' => Words::status($reservation->status)])]]);
             }
 
             if ($toCheckIn->isEmpty() && $reasons === []) {
@@ -143,7 +144,7 @@ class StayLifecycleService
                 $failing = collect(array_keys($reasons))->filter(fn ($key) => str_starts_with($key, 'stays.'))
                     ->map(fn ($key) => explode('.', $key)[1])->unique()->count();
 
-                throw CheckInOutException::for($reasons, $failing > 1 ? "{$failing} rooms cannot be checked in." : $this->firstMessage($reasons));
+                throw CheckInOutException::for($reasons, $failing > 1 ? trans_choice(':count rooms cannot be checked in.', $failing) : $this->firstMessage($reasons));
             }
 
             $warnings = [];
@@ -163,7 +164,7 @@ class StayLifecycleService
                 ReservationCreator::syncRoomOccupancy([$room->id]);
 
                 if (! $this->housekeeping->isReady($room, $hotel)) {
-                    $warnings[] = ['stay_id' => $stay->id, 'message' => "Room {$room->room_number} is not ready ({$room->housekeeping_status->value})."];
+                    $warnings[] = ['stay_id' => $stay->id, 'message' => __('Room :room is not ready (:status).', ['room' => $room->room_number, 'status' => Words::status($room->housekeeping_status)])];
                 }
             }
 
@@ -188,11 +189,11 @@ class StayLifecycleService
         $line = $stay->reservationRoom;
 
         if (! in_array($reservation->status, [ReservationStatus::CONFIRMED, ReservationStatus::CHECKED_IN], true)) {
-            $reasons['reservation_status'] = "Reservation is {$reservation->status->value}; only confirmed reservations can be checked in.";
+            $reasons['reservation_status'] = __('Reservation is :status; only confirmed reservations can be checked in.', ['status' => Words::status($reservation->status)]);
         }
 
         if (! $stay->isLive() || $stay->status !== StayStatus::EXPECTED) {
-            $reasons['stay_status'] = 'This room is '.($stay->isLive() ? $stay->status->value : 'cancelled').'.';
+            $reasons['stay_status'] = __('This room is :status.', ['status' => Words::status($stay->isLive() ? $stay->status : StayStatus::CANCELLED)]);
 
             return $reasons;
         }
@@ -200,22 +201,22 @@ class StayLifecycleService
         $today = $this->today($hotel);
 
         if ($today < $reservation->arrival_date->toDateString()) {
-            $reasons['dates'] = "Arrival is {$reservation->arrival_date->toDateString()}.";
+            $reasons['dates'] = __('Arrival is :date.', ['date' => $reservation->arrival_date->toDateString()]);
         } elseif ($today >= $reservation->departure_date->toDateString()) {
-            $reasons['dates'] = 'The departure date has passed; correct the reservation dates first.';
+            $reasons['dates'] = __('The departure date has passed; correct the reservation dates first.');
         }
 
         $assignedRoomId = $line?->room_id;
 
         if ($namedRoomId !== null) {
             if (! $line) {
-                $reasons['room_id'] = 'A room can only be named for a reservation line.';
+                $reasons['room_id'] = __('A room can only be named for a reservation line.');
 
                 return $reasons;
             }
 
             if ($assignedRoomId !== null && $assignedRoomId !== $namedRoomId) {
-                $reasons['room_id'] = "This line already has room {$line->room?->room_number}; reassign it first.";
+                $reasons['room_id'] = __('This line already has room :room; reassign it first.', ['room' => $line->room?->room_number]);
 
                 return $reasons;
             }
@@ -230,15 +231,15 @@ class StayLifecycleService
         $room = $rooms->get($namedRoomId ?? $assignedRoomId ?? $stay->room_id);
 
         if (! $room) {
-            $reasons['room'] = 'Assign or name a room first.';
+            $reasons['room'] = __('Assign or name a room first.');
 
             return $reasons;
         }
 
         if ($room->isOutOfOrder()) {
-            $reasons['room'] = "Room {$room->room_number} is out of order.";
+            $reasons['room'] = __('Room :room is out of order.', ['room' => $room->room_number]);
         } elseif ($this->someoneElseIn($room, $stay)) {
-            $reasons['room'] = "Room {$room->room_number} is occupied.";
+            $reasons['room'] = __('Room :room is occupied.', ['room' => $room->room_number]);
         }
 
         return $reasons;
@@ -264,7 +265,7 @@ class StayLifecycleService
 
             if ($toCheckOut->isEmpty()) {
                 if ($stayIds === null && ! $stays->contains(fn (Stay $stay) => $stay->status === StayStatus::DEPARTED)) {
-                    throw CheckInOutException::for(['stays' => ['No room of this reservation is checked in.']]);
+                    throw CheckInOutException::for(['stays' => [__('No room of this reservation is checked in.')]]);
                 }
 
                 return $this->checkOutResult($reservation, $targets->values(), collect());
@@ -272,7 +273,7 @@ class StayLifecycleService
 
             foreach ($toCheckOut as $stay) {
                 if ($stay->status !== StayStatus::IN_HOUSE) {
-                    $reasons["stays.{$stay->id}.stay_status"][] = 'This room is '.$stay->status->value.'.';
+                    $reasons["stays.{$stay->id}.stay_status"][] = __('This room is :status.', ['status' => Words::status($stay->status)]);
                 }
             }
 
@@ -282,8 +283,8 @@ class StayLifecycleService
             $waiting = $stays->filter(fn (Stay $stay) => $stay->status === StayStatus::EXPECTED && $stay->isLive());
 
             if ($stillIn->isEmpty() && $waiting->isNotEmpty()) {
-                $list = $waiting->map(fn (Stay $stay) => trim($reservation->reservation_id.' '.($stay->reservationRoom?->roomType?->name ?? '').' ('.($stay->reservationRoom?->room?->room_number ?? 'unassigned').')'))->implode(', ');
-                $reasons['stays.expected'][] = "Cancel the rooms that did not arrive first: {$list}.";
+                $list = $waiting->map(fn (Stay $stay) => trim($reservation->reservation_id.' '.($stay->reservationRoom?->roomType?->name ?? '').' ('.($stay->reservationRoom?->room?->room_number ?? __('words.unassigned')).')'))->implode(', ');
+                $reasons['stays.expected'][] = __('Cancel the rooms that did not arrive first: :rooms.', ['rooms' => $list]);
             }
 
             $times = [];
@@ -311,7 +312,7 @@ class StayLifecycleService
                 ReservationCreator::syncRoomOccupancy([$room->id]);
                 $room->refresh();
 
-                $tasks->push($this->housekeeping->roomVacated($room, $stay));
+                $tasks->push($this->housekeeping->roomVacated($room, $stay, $hotel));
             }
 
             // The locked instances, updated above.
@@ -355,15 +356,15 @@ class StayLifecycleService
         try {
             $time = CarbonImmutable::parse($given, $hotel->timezone);
         } catch (Throwable) {
-            $reasons[$field] = ['The time is not a valid date and time.'];
+            $reasons[$field] = [__('The time is not a valid date and time.')];
 
             return $now;
         }
 
         if ($time->setTimezone($hotel->timezone)->toDateString() !== $this->today($hotel) || $time->greaterThan($now)) {
-            $reasons[$field] = ['The time must be today (hotel time) and not in the future.'];
+            $reasons[$field] = [__('The time must be today (hotel time) and not in the future.')];
         } elseif ($notBefore && $time->lessThan($notBefore)) {
-            $reasons[$field] = ['The check-out time cannot be before the check-in time.'];
+            $reasons[$field] = [__('The check-out time cannot be before the check-in time.')];
         }
 
         return $time;

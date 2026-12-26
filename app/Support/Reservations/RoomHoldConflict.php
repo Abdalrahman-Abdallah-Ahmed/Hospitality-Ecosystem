@@ -2,6 +2,8 @@
 
 namespace App\Support\Reservations;
 
+use App\Enums\RoomRefusal;
+use App\Exceptions\RoomRefusedException;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -19,8 +21,6 @@ class RoomHoldConflict
 {
     public const CONSTRAINT = 'reservation_rooms_no_overlap';
 
-    public const MESSAGE = 'A room on this booking was just taken by another reservation for overlapping nights. Reload and choose another room.';
-
     /**
      * @template T
      *
@@ -35,11 +35,16 @@ class RoomHoldConflict
             return $callback();
         } catch (QueryException $e) {
             if (self::matches($e)) {
-                throw ValidationException::withMessages([$field => self::MESSAGE]);
+                throw self::refusal($field);
             }
 
             throw $e;
         }
+    }
+
+    public static function refusal(string $field = 'rooms'): RoomRefusedException
+    {
+        return RoomRefusedException::because($field, RoomRefusal::ROOM_JUST_TAKEN);
     }
 
     public static function matches(Throwable $e): bool

@@ -44,7 +44,7 @@ class GuestRegistrar
                 ->first();
 
             if ($existing && ! $existing->trashed()) {
-                throw new DomainRuleException('A guest with this channel and external id already exists.', 422);
+                throw new DomainRuleException(__('A guest with this channel and external id already exists.'), 422);
             }
 
             if ($existing) {

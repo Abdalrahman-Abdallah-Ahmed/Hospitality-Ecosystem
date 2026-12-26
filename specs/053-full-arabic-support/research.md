@@ -59,6 +59,11 @@ before its sentence is translated, and the dashboard must read the code before t
 | `ReservationRoomSync` (over capacity) | "The party (" | | 2 |
 | `HotelAdministration` (moving a hotel) | "account-wide role" | | 5 |
 
+**Built in Stage 2**: the four room refusals carry `reasons.{field}` in their `422`: `room_booked`,
+`room_checked_in`, `room_just_taken` and `party_too_large`, each with its facts (`App\Enums\RoomRefusal`).
+A sixth place was found: `TaskModal.tsx` recognises a guest's memory request by its title, "Memory request
+— …". Tasks now have `memory_request`. All five texts stay in English until the dashboard reads the codes.
+
 ## R4. Validation messages and field names
 
 **Decision**: Publish the framework's `validation`, `auth`, `passwords` and `pagination` files in both
@@ -205,3 +210,12 @@ empty at the end of Stage 5.
   their language. Each of those notifications now sets its own.
 - Until T051, a dashboard in Arabic makes the advisor's tools answer the model in Arabic. The advisor
   still replies in the language of the message.
+
+## R17. Found while building Stage 2
+
+- The system also writes a booking's cancellation reason when its reservation ends, and a reservation
+  payment's item. The whole team reads both, so they are in the hotel's language, like task titles.
+- WhatsApp pairing replies and the "too many messages" notice come from Meta's request, which has no
+  `X-Locale`. They now use the language of the person they go to.
+- The "something went wrong" (`FAILED_REPLY`) and "not paired" WhatsApp replies are still English only.
+  T033 does not name them.

@@ -39,7 +39,7 @@ trait ExportsLists
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         // The export class decides what it eager loads.

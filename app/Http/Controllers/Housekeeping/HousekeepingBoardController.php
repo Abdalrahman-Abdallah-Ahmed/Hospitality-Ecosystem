@@ -23,7 +23,7 @@ class HousekeepingBoardController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $result = $board->for($hotel, [
@@ -34,7 +34,7 @@ class HousekeepingBoardController extends Controller
             'team_id' => $request->validated('team_id'),
         ]);
 
-        return apiResponse('Housekeeping board fetched successfully.', 200, [
+        return apiResponse(__('Housekeeping board fetched successfully.'), 200, [
             'date' => $result['date'],
             'inspection_required' => $result['inspection_required'],
             'counts' => $result['counts'],

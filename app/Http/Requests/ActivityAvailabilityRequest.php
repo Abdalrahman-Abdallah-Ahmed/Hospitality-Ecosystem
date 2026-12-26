@@ -41,7 +41,7 @@ class ActivityAvailabilityRequest extends FormRequest
                 $days = CarbonImmutable::parse($this->input('from'))->diffInDays(CarbonImmutable::parse($this->to())) + 1;
 
                 if ($days > ActivityAvailabilityService::MAX_RANGE_DAYS) {
-                    $validator->errors()->add('to', 'Availability can be checked for at most '.ActivityAvailabilityService::MAX_RANGE_DAYS.' days at a time.');
+                    $validator->errors()->add('to', trans_choice('Availability can be checked for at most :count days at a time.', ActivityAvailabilityService::MAX_RANGE_DAYS));
                 }
             },
         ];

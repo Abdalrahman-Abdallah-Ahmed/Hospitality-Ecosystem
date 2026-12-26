@@ -1,5 +1,7 @@
 # Sales API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 What guests bought and how much the hotel received (spec 049). A **sale** is one amount of
 money the hotel received. The platform records it; it never collects money itself.
 

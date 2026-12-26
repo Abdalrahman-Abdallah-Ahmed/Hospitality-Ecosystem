@@ -11,6 +11,7 @@ use App\Models\Reservation;
 use App\Models\Stay;
 use App\Services\Bookings\BookingUpdates;
 use App\Support\Bookings\AffectedBookings;
+use App\Support\Localization\Locale;
 use App\Support\Reservations\ReservationLifecycle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -58,12 +59,18 @@ class ReservationBookings
     {
         $affected = $this->split($this->ending($reservation, $cause)?->reorder('id')->lockForUpdate()->get() ?? collect());
 
+        if ($affected->cancelled->isEmpty()) {
+            return $affected;
+        }
+
+        $reason = $cause->reason($reservation->reservation_id, Locale::forHotel(Hotel::findOrFail($reservation->hotel_id)));
+
         // One message per guest, however many of their bookings end (spec 048).
         foreach ($affected->cancelled->groupBy('guest_id') as $guestId => $bookings) {
             $batchId = (string) Str::uuid7();
 
             foreach ($bookings as $booking) {
-                $this->bookings->cancel($booking, $cause->reason($reservation->reservation_id), $cause, updateBatchId: $batchId);
+                $this->bookings->cancel($booking, $reason, $cause, updateBatchId: $batchId);
             }
 
             $this->updates->send($batchId, $guestId);

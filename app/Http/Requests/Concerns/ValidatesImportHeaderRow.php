@@ -26,7 +26,7 @@ trait ValidatesImportHeaderRow
         }
 
         Gate::forUser($this->user())->authorize('view', $preview);
-        abort(410, 'This upload has expired. Upload the file again.');
+        abort(410, __('This upload has expired. Upload the file again.'));
     }
 
     /**
@@ -43,7 +43,7 @@ trait ValidatesImportHeaderRow
         $row = $this->input('header_row');
 
         if ($preview instanceof ReservationImportPreview && is_numeric($row) && ! $validator->errors()->has('header_row') && (int) $row > $preview->last_row) {
-            $validator->errors()->add('header_row', "The file has only {$preview->last_row} rows.");
+            $validator->errors()->add('header_row', trans_choice('The file has only :count rows.', $preview->last_row));
         }
     }
 }

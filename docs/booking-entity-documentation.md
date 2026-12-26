@@ -1,5 +1,7 @@
 # Bookings — Entity and API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 Phase 1, WP-3a.
 
 ## What a booking is

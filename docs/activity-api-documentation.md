@@ -1,5 +1,7 @@
 # Activity API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the hotel **activity** and **activity category** management APIs — the admin-facing CRUD endpoints (`index`, `store`, `show`, `update`, `destroy`) defined by `App\Http\Controllers\Activities\ActivityController` / `App\Policies\ActivityPolicy` and `App\Http\Controllers\Activities\ActivityCategoryController` / `App\Policies\ActivityCategoryPolicy`.
 
 An activity is something a hotel sells to guests beyond the room itself (spa treatment, airport transfer, breakfast buffet, etc.), optionally grouped under an activity category (e.g. "Wellness", "Transport"). Build the category picker first — an activity's `category_id` references it — but categories aren't required; an activity can exist with none.

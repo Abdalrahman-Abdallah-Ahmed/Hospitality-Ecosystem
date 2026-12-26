@@ -182,7 +182,7 @@ class SaleImportFile
         if ($category === null) {
             $this->error($row, 'category', 'The category must be one of: '.SaleCategory::list().'.');
         } elseif ($category === SaleCategory::ROOMS) {
-            $this->error($row, 'category', SaleCategory::ROOMS_REFUSED);
+            $this->error($row, 'category', SaleCategory::roomsRefusal());
         }
 
         $amount = AmountParser::money($values['amount'] ?? null);
@@ -284,7 +284,7 @@ class SaleImportFile
         $why = match (true) {
             $booking === null => "There is no booking {$code}.",
             $uses > 1 => "Booking {$code} is in the file more than once. A booking is paid with one sale.",
-            ! $booking->canBePaid() => "Booking {$code} cannot be paid: it is {$booking->paymentRefusal()}.",
+            ! $booking->canBePaid() => __('Booking :code cannot be paid: it is :reason.', ['code' => $code, 'reason' => $booking->paymentRefusal()]),
             $currency !== null && $booking->currency !== null && $currency !== $booking->currency => "Booking {$code} is in {$booking->currency}, not {$currency}.",
             default => null,
         };

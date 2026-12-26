@@ -113,7 +113,7 @@ it('answers a guest with the unavailable reply and no AI run (US3-5)', function 
     );
     $job->handle(app(WhatsAppMessageService::class), app(MeteringService::class));
 
-    expect($whatsApp->sent[0]['text'] ?? null)->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY)
+    expect($whatsApp->sent[0]['text'] ?? null)->toBe(__('suspension.guest_reply', [], 'en'))
         ->and($job->inbound->fresh()->status)->toBe(InboundMessageStatus::REPLIED)
         ->and(aiEntries()->latest('id')->first()?->reason)->toBe('subscription_inactive');
 

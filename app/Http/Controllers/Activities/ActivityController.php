@@ -14,6 +14,7 @@ use App\Http\Resources\ActivityResource;
 use App\Models\Activity;
 use App\Services\ActivityBookings;
 use App\Support\Export\ActivitiesExport;
+use App\Support\Localization\Words;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class ActivityController extends Controller
 
         $activities = GenericQuery::paginate($this->listQuery($request), $request);
 
-        return apiResponse('Activities fetched successfully.', 200, ActivityResource::collection($activities));
+        return apiResponse(__('Activities fetched successfully.'), 200, ActivityResource::collection($activities));
     }
 
     /**
@@ -66,7 +67,7 @@ class ActivityController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $invalidRelation = invalidRelation($hotel, [
@@ -74,12 +75,12 @@ class ActivityController extends Controller
         ]);
 
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         $activity = Activity::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        return apiResponse('Activity created successfully.', 201, ActivityResource::make($activity->load('category')));
+        return apiResponse(__('Activity created successfully.'), 201, ActivityResource::make($activity->load('category')));
     }
 
     /**
@@ -89,7 +90,7 @@ class ActivityController extends Controller
     {
         $this->authorize('view', $activity);
 
-        return apiResponse('Activity fetched successfully.', 200, ActivityResource::make($activity->load('category')));
+        return apiResponse(__('Activity fetched successfully.'), 200, ActivityResource::make($activity->load('category')));
     }
 
     /**
@@ -106,7 +107,7 @@ class ActivityController extends Controller
         ]);
 
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         // Staff see which bookings no longer fit; nothing about them changes (spec 048).
@@ -115,7 +116,7 @@ class ActivityController extends Controller
             $activity->impact = $this->bookings->noLongerFitting($activity);
         });
 
-        return apiResponse('Activity updated successfully.', 200, ActivityResource::make($activity->load('category')));
+        return apiResponse(__('Activity updated successfully.'), 200, ActivityResource::make($activity->load('category')));
     }
 
     /**
@@ -131,6 +132,6 @@ class ActivityController extends Controller
             return $this->bookings->noLongerFitting($activity);
         });
 
-        return apiResponse('Activity deleted successfully.', 200, ['affected_bookings' => ActivityImpactResource::make($impact)]);
+        return apiResponse(__('Activity deleted successfully.'), 200, ['affected_bookings' => ActivityImpactResource::make($impact)]);
     }
 }

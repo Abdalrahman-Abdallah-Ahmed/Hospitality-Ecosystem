@@ -1,5 +1,7 @@
 # Conversations API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 *Added 2026-10-10 (SPEC-082).* Read what guests and the WhatsApp Concierge said to each other.
 Read-only: conversations are written by the Concierge and the proactive messages, never
 through this API. There is no search (post-MVP).

@@ -1,5 +1,7 @@
 # Stays, Check-in and Check-out API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 **Feature**: Stay Lifecycle and Check-in/out (SPEC-023, SPEC-024, SPEC-025, Phase 4)
 
 **Date**: 2026-09-24

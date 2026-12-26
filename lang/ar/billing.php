@@ -1,8 +1,9 @@
 <?php
 
-// Only the guest-facing reply is translated (spec 035, R7). Staff-facing
-// billing messages are English only until a staff locale exists.
+// Arabic for the guest and WhatsApp replies and some staff messages; the rest
+// follows with the billing screens (spec 053, T044).
 return [
+    'credits_exhausted' => 'نفد رصيد الذكاء الاصطناعي في حسابك. يمكن للمالك شراء رصيد إضافي أو تغيير الخطة.',
     'credits_exhausted_guest_reply' => 'شكرًا لرسالتك. سيرد عليك أحد أعضاء فريقنا قريبًا.',
 
     // Spec 039.

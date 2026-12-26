@@ -3015,3 +3015,20 @@ function cmaRepeatedChanges(iterable $entries): array
     return collect($entries)->countBy(fn (EventLog $entry) => $entry->event_type.' '.$entry->subject_id)
         ->filter(fn (int $count) => $count > 1)->keys()->all();
 }
+
+/*
+|--------------------------------------------------------------------------
+| Languages (spec 053)
+|--------------------------------------------------------------------------
+*/
+
+/** Sets the hotel's default language. */
+function hotelSpeaks(Hotel $hotel, string $language): void
+{
+    $hotel->forceFill(['settings' => ['general' => ['language' => $language]]])->save();
+}
+
+function isArabic(?string $text): bool
+{
+    return preg_match('/\p{Arabic}/u', (string) $text) === 1;
+}

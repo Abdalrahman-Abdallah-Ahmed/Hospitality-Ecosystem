@@ -38,7 +38,7 @@ class VoucherTemplateController extends Controller
 
         $templates = GenericQuery::apply(VoucherTemplate::query(), $request);
 
-        return apiResponse('Voucher templates retrieved successfully', 200, VoucherTemplateResource::collection($templates));
+        return apiResponse(__('Voucher templates retrieved successfully'), 200, VoucherTemplateResource::collection($templates));
     }
 
     /**
@@ -57,7 +57,7 @@ class VoucherTemplateController extends Controller
             ],
         ], VoucherField::cases());
 
-        return apiResponse('Voucher fields retrieved successfully', 200, $fields);
+        return apiResponse(__('Voucher fields retrieved successfully'), 200, $fields);
     }
 
     public function store(StoreVoucherTemplateRequest $request): JsonResponse
@@ -66,7 +66,7 @@ class VoucherTemplateController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $template = $this->templates->create(
@@ -76,14 +76,14 @@ class VoucherTemplateController extends Controller
             $request->user(),
         );
 
-        return apiResponse('Voucher template created successfully', 201, VoucherTemplateResource::make($template));
+        return apiResponse(__('Voucher template created successfully'), 201, VoucherTemplateResource::make($template));
     }
 
     public function show(VoucherTemplate $voucherTemplate): JsonResponse
     {
         $this->authorize('view', $voucherTemplate);
 
-        return apiResponse('Voucher template retrieved successfully', 200, VoucherTemplateResource::make($voucherTemplate));
+        return apiResponse(__('Voucher template retrieved successfully'), 200, VoucherTemplateResource::make($voucherTemplate));
     }
 
     public function update(UpdateVoucherTemplateRequest $request, VoucherTemplate $voucherTemplate): JsonResponse
@@ -92,7 +92,7 @@ class VoucherTemplateController extends Controller
 
         $template = $this->templates->update($voucherTemplate, $request->validated());
 
-        return apiResponse('Voucher template updated successfully', 200, VoucherTemplateResource::make($template));
+        return apiResponse(__('Voucher template updated successfully'), 200, VoucherTemplateResource::make($template));
     }
 
     public function layout(VoucherLayoutRequest $request, VoucherTemplate $voucherTemplate): JsonResponse
@@ -101,7 +101,7 @@ class VoucherTemplateController extends Controller
 
         $template = $this->templates->saveLayout($voucherTemplate, $request->layout());
 
-        return apiResponse('Voucher template layout saved successfully', 200, VoucherTemplateResource::make($template));
+        return apiResponse(__('Voucher template layout saved successfully'), 200, VoucherTemplateResource::make($template));
     }
 
     public function replaceImage(VoucherTemplateImageRequest $request, VoucherTemplate $voucherTemplate): JsonResponse
@@ -110,7 +110,7 @@ class VoucherTemplateController extends Controller
 
         $template = $this->templates->replaceImage($voucherTemplate, $request->file('image'));
 
-        return apiResponse('Voucher template image replaced successfully', 200, VoucherTemplateResource::make($template));
+        return apiResponse(__('Voucher template image replaced successfully'), 200, VoucherTemplateResource::make($template));
     }
 
     /**
@@ -137,7 +137,7 @@ class VoucherTemplateController extends Controller
 
         $voucherTemplate->delete();
 
-        return apiResponse('Voucher template deleted successfully', 200, []);
+        return apiResponse(__('Voucher template deleted successfully'), 200, []);
     }
 
     /**

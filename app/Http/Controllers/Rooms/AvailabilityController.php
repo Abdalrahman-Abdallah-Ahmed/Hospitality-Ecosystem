@@ -23,7 +23,7 @@ class AvailabilityController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $roomTypeIds = $request->validated('room_type_ids');
@@ -34,7 +34,7 @@ class AvailabilityController extends Controller
             ->where('hotel_id', $hotel->id)
             ->whereIn('id', $roomTypeIds)
             ->count() !== count($roomTypeIds)) {
-            return apiResponse('One or more of the selected room types are invalid.', 422);
+            return apiResponse(__('One or more of the selected room types are invalid.'), 422);
         }
 
         $arrival = $request->validated('arrival_date');
@@ -43,7 +43,7 @@ class AvailabilityController extends Controller
         $this->availability->assertRange($hotel, $arrival, $departure);
 
         return apiResponse(
-            'Availability retrieved successfully.',
+            __('Availability retrieved successfully.'),
             200,
             AvailabilityResource::make($this->availability->forHotel($hotel, $arrival, $departure, $roomTypeIds)),
         );

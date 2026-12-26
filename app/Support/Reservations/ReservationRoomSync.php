@@ -4,13 +4,16 @@ namespace App\Support\Reservations;
 
 use App\Enums\ActorKind;
 use App\Enums\ReservationStatus;
+use App\Enums\RoomRefusal;
 use App\Enums\StayStatus;
+use App\Exceptions\RoomRefusedException;
 use App\Models\Reservation;
 use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Stay;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Words;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -46,14 +49,14 @@ class ReservationRoomSync
             $quantity = $item['quantity'] ?? 1;
 
             if (! is_int($quantity) && ! ctype_digit((string) $quantity) || (int) $quantity < 1 || (int) $quantity > self::MAX_UNITS) {
-                self::fail("rooms.{$index}.quantity", 'The quantity must be between 1 and '.self::MAX_UNITS.'.');
+                self::fail("rooms.{$index}.quantity", __('The quantity must be between 1 and :max.', ['max' => self::MAX_UNITS]));
             }
 
             $quantity = (int) $quantity;
             $roomId = $item['room_id'] ?? null;
 
             if ($roomId !== null && $quantity > 1) {
-                self::fail("rooms.{$index}.room_id", 'A physical room can only be set on a line with a quantity of 1.');
+                self::fail("rooms.{$index}.room_id", __('A physical room can only be set on a line with a quantity of 1.'));
             }
 
             for ($i = 0; $i < $quantity; $i++) {
@@ -75,7 +78,7 @@ class ReservationRoomSync
     public static function validateNewUnits(string $hotelId, array $units, bool $allowInactive = false): void
     {
         if ($units === []) {
-            self::fail('rooms', 'A reservation needs at least one room.');
+            self::fail('rooms', __('A reservation needs at least one room.'));
         }
 
         self::assertUnitCount(count($units));
@@ -90,7 +93,7 @@ class ReservationRoomSync
 
         foreach ($units as $unit) {
             if (! in_array($unit['room_type_id'], $types, true)) {
-                self::fail("rooms.{$unit['index']}.room_type_id", 'The selected room type is not available.');
+                self::fail("rooms.{$unit['index']}.room_type_id", __('The selected room type is not available.'));
             }
 
             if ($unit['room_id'] !== null) {
@@ -122,7 +125,7 @@ class ReservationRoomSync
     public static function diff(Reservation $reservation, array $items, ReservationStatus $statusBefore, bool $reactivating = false, array $upgradeLineIds = []): array
     {
         if (! $reactivating && in_array($statusBefore, [ReservationStatus::CHECKED_OUT, ReservationStatus::CANCELLED], true)) {
-            self::fail('rooms', "Rooms cannot be changed on a {$statusBefore->value} reservation.");
+            self::fail('rooms', __('Rooms cannot be changed on a :status reservation.', ['status' => Words::status($statusBefore)]));
         }
 
         $checkedIn = ! $reactivating && $statusBefore === ReservationStatus::CHECKED_IN;
@@ -139,7 +142,7 @@ class ReservationRoomSync
 
             if ($lineId === null) {
                 if ($checkedIn) {
-                    self::fail('rooms', 'Rooms cannot be added to a checked-in reservation; only room moves are allowed.');
+                    self::fail('rooms', __('Rooms cannot be added to a checked-in reservation; only room moves are allowed.'));
                 }
 
                 $newItems[$index] = $item;
@@ -150,13 +153,13 @@ class ReservationRoomSync
             $line = $live->get($lineId);
 
             if (! $line || isset($kept[$lineId])) {
-                self::fail("rooms.{$index}.id", 'The selected room line is not a live line of this reservation.');
+                self::fail("rooms.{$index}.id", __('The selected room line is not a live line of this reservation.'));
             }
 
             $kept[$lineId] = $index;
 
             if (isset($item['room_type_id']) && $item['room_type_id'] !== $line->room_type_id) {
-                self::fail("rooms.{$index}.room_type_id", "A line's room type cannot be changed; cancel the line and add a new one.");
+                self::fail("rooms.{$index}.room_type_id", __("A line's room type cannot be changed; cancel the line and add a new one."));
             }
 
             if (! array_key_exists('room_id', $item) || $item['room_id'] === $line->room_id) {
@@ -165,7 +168,7 @@ class ReservationRoomSync
 
             if ($item['room_id'] === null) {
                 if ($checkedIn) {
-                    self::fail("rooms.{$index}.room_id", "A checked-in guest's room can be changed but not cleared.");
+                    self::fail("rooms.{$index}.room_id", __("A checked-in guest's room can be changed but not cleared."));
                 }
             } else {
                 self::assertRoomFits($reservation->hotel_id, $item['room_id'], in_array($lineId, $upgradeLineIds, true) ? null : $line->room_type_id, "rooms.{$index}.room_id");
@@ -182,7 +185,7 @@ class ReservationRoomSync
         // (FR-012a asks staff to, before the last room checks out); a room
         // someone has checked into stays on it (FR-021).
         if ($checkedIn && $cancel->contains(fn (ReservationRoom $line) => self::hasArrived($line))) {
-            self::fail('rooms', 'Rooms cannot be removed from a checked-in reservation once their guests have checked in; only room moves are allowed.');
+            self::fail('rooms', __('Rooms cannot be removed from a checked-in reservation once their guests have checked in; only room moves are allowed.'));
         }
 
         // Expand the new items with their original request indexes.
@@ -196,7 +199,7 @@ class ReservationRoomSync
         $resultingCount = count($kept) + count($create);
 
         if ($resultingCount === 0) {
-            self::fail('rooms', 'A reservation needs at least one room; cancel the reservation instead.');
+            self::fail('rooms', __('A reservation needs at least one room; cancel the reservation instead.'));
         }
 
         self::assertUnitCount($resultingCount);
@@ -244,14 +247,18 @@ class ReservationRoomSync
             return true;
         }
 
-        self::fail('rooms', "The party ({$adults} adults, {$children} children) is larger than the booked rooms hold "
-            ."({$maxOccupancy} guests, {$adultCapacity} adults). Add rooms, or send capacity_override to save it anyway.");
+        throw RoomRefusedException::because('rooms', RoomRefusal::PARTY_TOO_LARGE, [
+            'adults' => $adults,
+            'children' => $children,
+            'max_occupancy' => $maxOccupancy,
+            'adult_capacity' => $adultCapacity,
+        ]);
     }
 
     public static function assertUnitCount(int $count): void
     {
         if ($count > self::MAX_UNITS) {
-            self::fail('rooms', 'A reservation can hold at most '.self::MAX_UNITS.' rooms.');
+            self::fail('rooms', trans_choice('A reservation can hold at most :count rooms.', self::MAX_UNITS));
         }
     }
 
@@ -270,11 +277,11 @@ class ReservationRoomSync
             : null;
 
         if (! $room) {
-            self::fail($key, 'The selected room is not available.');
+            self::fail($key, __('The selected room is not available.'));
         }
 
         if ($roomTypeId !== null && $room->room_type_id !== $roomTypeId) {
-            self::fail($key, "Room {$room->room_number} is not of the line's room type.");
+            self::fail($key, __("Room :room is not of the line's room type.", ['room' => $room->room_number]));
         }
     }
 
@@ -291,7 +298,7 @@ class ReservationRoomSync
             }
 
             if (isset($seen[$roomId])) {
-                self::fail("rooms.{$index}.room_id", 'The same room cannot be on two lines of one reservation.');
+                self::fail("rooms.{$index}.room_id", __('The same room cannot be on two lines of one reservation.'));
             }
 
             $seen[$roomId] = true;

@@ -38,11 +38,6 @@ dataset('guest and staff languages', [
     'Arabic guest, English staff' => ['ar', 'en'],
 ]);
 
-function glArabic(string $text): bool
-{
-    return preg_match('/\p{Arabic}/u', $text) === 1;
-}
-
 it('tells the guest about a booking in the guest\'s language', function (string $guestLanguage, string $staffLanguage) {
     $whatsApp = gsFakeWhatsApp();
     $hotel = avHotel();
@@ -54,7 +49,7 @@ it('tells the guest about a booking in the guest\'s language', function (string 
     app(BookingService::class)->confirm($booking);
 
     expect($whatsApp->sent)->toHaveCount(1)
-        ->and(glArabic($whatsApp->sent[0]['text']))->toBe($guestLanguage === 'ar');
+        ->and(isArabic($whatsApp->sent[0]['text']))->toBe($guestLanguage === 'ar');
 
     Notification::assertSentOnDemand(BookingUpdateNotification::class, fn ($mail) => $mail->locale === $guestLanguage);
 })->with('guest and staff languages');
@@ -76,7 +71,7 @@ it('tells the guest about a finished request in the guest\'s language', function
     expect($whatsApp->sent)->toBeEmpty();
     Notification::assertSentOnDemand(
         GuestRequestNoticeNotification::class,
-        fn ($mail) => $mail->locale === $guestLanguage && glArabic($mail->text) === ($guestLanguage === 'ar'),
+        fn ($mail) => $mail->locale === $guestLanguage && isArabic($mail->text) === ($guestLanguage === 'ar'),
     );
 })->with('guest and staff languages');
 
@@ -89,7 +84,7 @@ it('writes a proactive message in the guest\'s language', function (string $gues
     $rendered = app(ProactiveMessageRenderer::class)->render(ProactiveTrigger::UPCOMING_ACTIVITY, $guest, $hotel, null, $booking);
 
     expect($rendered['locale'])->toBe($guestLanguage)
-        ->and(glArabic($rendered['body']))->toBe($guestLanguage === 'ar');
+        ->and(isArabic($rendered['body']))->toBe($guestLanguage === 'ar');
 })->with('guest and staff languages');
 
 it('emails a voucher in the guest\'s language', function (string $guestLanguage, string $staffLanguage) {
@@ -103,5 +98,5 @@ it('emails a voucher in the guest\'s language', function (string $guestLanguage,
     app()->call([new SendReservationVoucherEmailJob($id), 'handle']);
 
     expect(VoucherEmailRequest::find($id)->language->value)->toBe($guestLanguage);
-    Mail::assertSent(ReservationVoucherMail::class, fn (ReservationVoucherMail $mail) => glArabic($mail->subjectLine()) === ($guestLanguage === 'ar'));
+    Mail::assertSent(ReservationVoucherMail::class, fn (ReservationVoucherMail $mail) => isArabic($mail->subjectLine()) === ($guestLanguage === 'ar'));
 })->with('guest and staff languages');

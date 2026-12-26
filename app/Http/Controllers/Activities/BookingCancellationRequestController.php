@@ -44,7 +44,7 @@ class BookingCancellationRequestController extends Controller
             ->orderBy('id')
             ->paginate($request->integer('per_page', 15));
 
-        return apiResponse('Cancellation requests fetched successfully.', 200, BookingCancellationRequestResource::collection($requests));
+        return apiResponse(__('Cancellation requests fetched successfully.'), 200, BookingCancellationRequestResource::collection($requests));
     }
 
     public function approve(ApproveCancellationRequest $request, Booking $booking): JsonResponse
@@ -52,7 +52,7 @@ class BookingCancellationRequestController extends Controller
         $this->authorize('updateStatus', $booking);
 
         if (! $this->cancellations->openRequest($booking)) {
-            return apiResponse('There is no open cancellation request for this booking.', 404);
+            return apiResponse(__('There is no open cancellation request for this booking.'), 404);
         }
 
         try {
@@ -61,7 +61,7 @@ class BookingCancellationRequestController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Booking cancelled at the guest\'s request.', 200, BookingResource::make($booking->fresh()->loadForDisplay()));
+        return apiResponse(__('Booking cancelled at the guest\'s request.'), 200, BookingResource::make($booking->fresh()->loadForDisplay()));
     }
 
     public function decline(DeclineCancellationRequest $request, Booking $booking): JsonResponse
@@ -69,7 +69,7 @@ class BookingCancellationRequestController extends Controller
         $this->authorize('updateStatus', $booking);
 
         if (! $this->cancellations->openRequest($booking)) {
-            return apiResponse('There is no open cancellation request for this booking.', 404);
+            return apiResponse(__('There is no open cancellation request for this booking.'), 404);
         }
 
         try {
@@ -79,6 +79,6 @@ class BookingCancellationRequestController extends Controller
             return apiResponse($e->getMessage(), 404);
         }
 
-        return apiResponse('Cancellation request declined.', 200, BookingCancellationRequestResource::make($task->load(['guest', 'booking.activity'])));
+        return apiResponse(__('Cancellation request declined.'), 200, BookingCancellationRequestResource::make($task->load(['guest', 'booking.activity'])));
     }
 }

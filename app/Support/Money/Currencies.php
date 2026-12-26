@@ -39,6 +39,6 @@ final class Currencies
     /** What a writer says when the hotel does not take the currency. */
     public static function message(string $code): string
     {
-        return strtoupper($code)." is not one of this hotel's currencies. Add it in Settings.";
+        return __(":currency is not one of this hotel's currencies. Add it in Settings.", ['currency' => strtoupper($code)]);
     }
 }

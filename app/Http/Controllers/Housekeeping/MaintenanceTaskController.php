@@ -23,7 +23,7 @@ class MaintenanceTaskController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $filters = (array) $request->input('filter', []);
@@ -46,7 +46,7 @@ class MaintenanceTaskController extends Controller
             'age_hours' => (int) $task->created_at->diffInHours(now()),
         ]);
 
-        return apiResponse('Maintenance tasks fetched successfully.', 200, [
+        return apiResponse(__('Maintenance tasks fetched successfully.'), 200, [
             'data' => $rows->values(),
             'meta' => [
                 'current_page' => $tasks->currentPage(),

@@ -8,6 +8,7 @@ use App\Http\Requests\Generic\GenericStoreRequest;
 use App\Http\Requests\Generic\GenericUpdateRequest;
 use App\Http\Resources\TaskCategoryResource;
 use App\Models\TaskCategory;
+use App\Support\Localization\Words;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Http\JsonResponse;
 
@@ -24,7 +25,7 @@ class TaskCategoryController extends Controller
 
         $taskCategories = GenericQuery::apply($query, $request);
 
-        return apiResponse('Task categories fetched successfully.', 200, TaskCategoryResource::collection($taskCategories));
+        return apiResponse(__('Task categories fetched successfully.'), 200, TaskCategoryResource::collection($taskCategories));
     }
 
     /**
@@ -38,7 +39,7 @@ class TaskCategoryController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $invalidRelation = invalidRelation($hotel, [
@@ -46,12 +47,12 @@ class TaskCategoryController extends Controller
         ]);
 
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         $taskCategory = TaskCategory::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        return apiResponse('Task category created successfully.', 201, TaskCategoryResource::make($taskCategory->load(['hotel', 'team'])));
+        return apiResponse(__('Task category created successfully.'), 201, TaskCategoryResource::make($taskCategory->load(['hotel', 'team'])));
     }
 
     /**
@@ -61,7 +62,7 @@ class TaskCategoryController extends Controller
     {
         $this->authorize('view', $taskCategory);
 
-        return apiResponse('Task category fetched successfully.', 200, TaskCategoryResource::make($taskCategory->load(['hotel', 'team'])));
+        return apiResponse(__('Task category fetched successfully.'), 200, TaskCategoryResource::make($taskCategory->load(['hotel', 'team'])));
     }
 
     /**
@@ -78,12 +79,12 @@ class TaskCategoryController extends Controller
         ]);
 
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         $taskCategory->update($validated);
 
-        return apiResponse('Task category updated successfully.', 200, TaskCategoryResource::make($taskCategory->load(['hotel', 'team'])));
+        return apiResponse(__('Task category updated successfully.'), 200, TaskCategoryResource::make($taskCategory->load(['hotel', 'team'])));
     }
 
     /**
@@ -94,6 +95,6 @@ class TaskCategoryController extends Controller
         $this->authorize('delete', $taskCategory);
         $taskCategory->delete();
 
-        return apiResponse('Task category deleted successfully.', 200);
+        return apiResponse(__('Task category deleted successfully.'), 200);
     }
 }

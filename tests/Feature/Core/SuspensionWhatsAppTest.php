@@ -53,10 +53,6 @@ function swGuest(Hotel $hotel, string $language = 'en'): Guest
     return gsGuest($hotel, ['preferred_language' => $language, 'phone_number' => '+201000000777']);
 }
 
-it('keeps the English reply equal to the existing unavailable reply', function () {
-    expect(__('suspension.guest_reply', [], 'en'))->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
-});
-
 it('gives a guest the fixed reply, in their language, with no AI run', function (string $language, string $expected) {
     $whatsApp = gsFakeWhatsApp();
     GuestConciergeAgent::fake()->preventStrayPrompts();
@@ -76,7 +72,7 @@ it('gives a guest the fixed reply, in their language, with no AI run', function 
 
     GuestConciergeAgent::assertNeverPrompted();
 })->with([
-    'English' => ['en', ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY],
+    'English' => ['en', "Sorry, I can't answer messages right now. Please contact the hotel directly for assistance."],
     'Arabic' => ['ar', 'عذراً، لا يمكنني الرد على الرسائل الآن. يرجى التواصل مع الفندق مباشرة للمساعدة.'],
 ]);
 
@@ -145,7 +141,7 @@ it('repeats a decided reply when its send is retried', function () {
     $job = swJob($guest, $hotel);
 
     expect(fn () => swRun($job))->toThrow(RuntimeException::class);
-    expect($job->inbound->fresh()->reply_text)->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+    expect($job->inbound->fresh()->reply_text)->toBe(__('suspension.guest_reply', [], 'en'));
 
     swRun($job);
 
@@ -189,7 +185,7 @@ it('leaves a turn that already started on its own path, without using up the dai
 
     swRun(swJob($guest, $hotel, 'Hello?'));
 
-    expect($whatsApp->sent[1]['text'])->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+    expect($whatsApp->sent[1]['text'])->toBe(__('suspension.guest_reply', [], 'en'));
 });
 
 it('still honors STOP, and does not use up the daily reply', function () {
@@ -207,7 +203,7 @@ it('still honors STOP, and does not use up the daily reply', function () {
     swRun(swJob($guest, $hotel));
 
     expect($whatsApp->sent)->toHaveCount(2)
-        ->and($whatsApp->sent[1]['text'])->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+        ->and($whatsApp->sent[1]['text'])->toBe(__('suspension.guest_reply', [], 'en'));
 });
 
 it('gives an unpaired admin the not-paired reply, which says nothing about suspension', function () {
@@ -232,7 +228,7 @@ it('gives a paired admin the fixed reply in English, even with other active hote
 
     swRun(swJob($admin, $a));
 
-    expect($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+    expect($whatsApp->sent[0]['text'])->toBe(__('suspension.guest_reply', [], 'en'));
     AdminAdvisorAgent::assertNeverPrompted();
 });
 
@@ -246,7 +242,7 @@ it('stops the AI for an admin with a soft-deleted default hotel in a suspended a
 
     swRun(swJob($admin->fresh(), null));
 
-    expect($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+    expect($whatsApp->sent[0]['text'])->toBe(__('suspension.guest_reply', [], 'en'));
     AdminAdvisorAgent::assertNeverPrompted();
 });
 
@@ -260,7 +256,7 @@ it('stops the AI for a guest whose suspended hotel was soft-deleted', function (
 
     swRun(swJob($guest, null));
 
-    expect($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+    expect($whatsApp->sent[0]['text'])->toBe(__('suspension.guest_reply', [], 'en'));
     GuestConciergeAgent::assertNeverPrompted();
 });
 
@@ -273,7 +269,7 @@ it('stops the AI for an admin with no hotel left in a suspended account', functi
 
     swRun(swJob($admin, null));
 
-    expect($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::UNAVAILABLE_REPLY);
+    expect($whatsApp->sent[0]['text'])->toBe(__('suspension.guest_reply', [], 'en'));
     AdminAdvisorAgent::assertNeverPrompted();
 });
 

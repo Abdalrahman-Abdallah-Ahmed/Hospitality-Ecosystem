@@ -1,5 +1,7 @@
 # Voucher Templates API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 **Feature**: Reservation Voucher with Uploadable Templates (SPEC-013, `specs/018-reservation-voucher`)
 
 **Date**: 2026-10-27

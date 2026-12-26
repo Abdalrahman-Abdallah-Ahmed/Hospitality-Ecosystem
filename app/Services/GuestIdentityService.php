@@ -85,7 +85,7 @@ class GuestIdentityService
             ->get() : collect();
 
         if ($phoneMatch && $emailMatches->isNotEmpty() && ! $emailMatches->contains('id', $phoneMatch->id)) {
-            throw ValidationException::withMessages(['guests' => 'The supplied phone number and email identify different guests.']);
+            throw ValidationException::withMessages(['guests' => __('The supplied phone number and email identify different guests.')]);
         }
 
         if ($phoneMatch) {
@@ -93,7 +93,7 @@ class GuestIdentityService
         }
 
         if ($emailMatches->count() > 1) {
-            throw ValidationException::withMessages(['guests' => 'The supplied email matches more than one guest at this hotel.']);
+            throw ValidationException::withMessages(['guests' => __('The supplied email matches more than one guest at this hotel.')]);
         }
 
         return $emailMatches->first();

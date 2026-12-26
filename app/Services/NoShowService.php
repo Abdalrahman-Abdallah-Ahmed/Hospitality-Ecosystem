@@ -13,6 +13,7 @@ use App\Models\Room;
 use App\Models\Stay;
 use App\Support\Audit\EventLogger;
 use App\Support\Bookings\AffectedBookings;
+use App\Support\Localization\Words;
 use App\Support\Reservations\ReservationLifecycle;
 use App\Support\Reservations\ReservationLock;
 use App\Support\Reservations\RoomAssignmentRules;
@@ -62,11 +63,11 @@ class NoShowService
             $reasons = $this->arrivalReasons($reservation);
 
             if (! ReservationLifecycle::allows($reservation->status, ReservationStatus::NO_SHOW, ReservationLifecycle::NO_SHOW)) {
-                $reasons['stays'][] = "Reservation is {$reservation->status->value}; only a pending or confirmed reservation can be a no-show.";
+                $reasons['stays'][] = __('Reservation is :status; only a pending or confirmed reservation can be a no-show.', ['status' => Words::status($reservation->status)]);
             }
 
             if ($live->contains(fn (Stay $stay) => in_array($stay->status, [StayStatus::IN_HOUSE, StayStatus::DEPARTED], true))) {
-                $reasons['stays'][] = 'Some rooms have checked in; mark the rooms that did not arrive one by one instead.';
+                $reasons['stays'][] = __('Some rooms have checked in; mark the rooms that did not arrive one by one instead.');
             }
 
             $this->throwIf($reasons);
@@ -101,11 +102,11 @@ class NoShowService
             $reasons = $this->arrivalReasons($reservation);
 
             if (! in_array($reservation->status, [ReservationStatus::PENDING, ReservationStatus::CONFIRMED, ReservationStatus::CHECKED_IN], true)) {
-                $reasons['stays'][] = "Reservation is {$reservation->status->value}; its rooms can't be marked as no-shows.";
+                $reasons['stays'][] = __("Reservation is :status; its rooms can't be marked as no-shows.", ['status' => Words::status($reservation->status)]);
             }
 
             if (! $stay->isLive() || $stay->status !== StayStatus::EXPECTED) {
-                $reasons['stays'][] = 'This room is '.($stay->isLive() ? $stay->status->value : 'cancelled').'; only a room waiting to check in can be a no-show.';
+                $reasons['stays'][] = __('This room is :status; only a room waiting to check in can be a no-show.', ['status' => Words::status($stay->isLive() ? $stay->status : StayStatus::CANCELLED)]);
             }
 
             $this->throwIf($reasons);
@@ -135,7 +136,7 @@ class NoShowService
             $live = $stays->filter(fn (Stay $stay) => $stay->isLive());
 
             if ($reservation->status !== ReservationStatus::NO_SHOW) {
-                throw CheckInOutException::for(['status' => ["Reservation is {$reservation->status->value}, not a no-show."]]);
+                throw CheckInOutException::for(['status' => [__('Reservation is :status, not a no-show.', ['status' => Words::status($reservation->status)])]]);
             }
 
             $before = $this->availability->footprint($reservation);
@@ -169,19 +170,19 @@ class NoShowService
             }
 
             if ($reservation->status === ReservationStatus::CHECKED_OUT) {
-                throw CheckInOutException::for(['stays' => ['This reservation is checked out; its no-show rooms are final.']]);
+                throw CheckInOutException::for(['stays' => [__('This reservation is checked out; its no-show rooms are final.')]]);
             }
 
             if (! in_array($reservation->status, [ReservationStatus::PENDING, ReservationStatus::CONFIRMED, ReservationStatus::CHECKED_IN, ReservationStatus::NO_SHOW], true)) {
-                throw CheckInOutException::for(['stays' => ["Reservation is {$reservation->status->value}; its rooms can't be restored."]]);
+                throw CheckInOutException::for(['stays' => [__("Reservation is :status; its rooms can't be restored.", ['status' => Words::status($reservation->status)])]]);
             }
 
             if (! $stay->isLive()) {
-                throw CheckInOutException::for(['stays' => ['This room was cancelled; there is nothing to restore.']]);
+                throw CheckInOutException::for(['stays' => [__('This room was cancelled; there is nothing to restore.')]]);
             }
 
             if ($stay->status !== StayStatus::NO_SHOW) {
-                throw CheckInOutException::for(['stays' => ["This room is {$stay->status->value}, not a no-show."]]);
+                throw CheckInOutException::for(['stays' => [__('This room is :status, not a no-show.', ['status' => Words::status($stay->status)])]]);
             }
 
             $before = $this->availability->footprint($reservation);
@@ -224,7 +225,7 @@ class NoShowService
             if ($room && ($clash = RoomAssignmentRules::reason($line, $room))) {
                 // Through the model, so the change is audited.
                 $line->update(['room_id' => null]);
-                $warnings[] = "{$clash} It was taken off this booking; assign another room before check-in.";
+                $warnings[] = RoomAssignmentRules::takenOffWarning($clash);
             }
 
             $this->stays->markExpected($stay);
@@ -287,7 +288,7 @@ class NoShowService
         $today = FrontDeskLists::today(Hotel::findOrFail($reservation->hotel_id));
 
         return $reservation->arrival_date->toDateString() > $today
-            ? ['stays' => ["The guest is due on {$reservation->arrival_date->toDateString()}; a no-show can be marked from the arrival day."]]
+            ? ['stays' => [__('The guest is due on :date; a no-show can be marked from the arrival day.', ['date' => $reservation->arrival_date->toDateString()])]]
             : [];
     }
 

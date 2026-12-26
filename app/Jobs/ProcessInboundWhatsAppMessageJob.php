@@ -32,6 +32,7 @@ use App\Services\WhatsAppMessageService;
 use App\Support\Ai\AiCostContext;
 use App\Support\Ai\AiRun;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
 use App\Support\Pitching\PitchTurn;
 use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
@@ -73,8 +74,6 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
     public const NOT_PAIRED_REPLY = 'This number is not yet paired to your account. Please pair your WhatsApp device from the dashboard before using the advisor here.';
 
     public const FAILED_REPLY = "Sorry, something went wrong on our side and I couldn't answer that. Please try again in a moment, or contact the hotel directly.";
-
-    public const UNAVAILABLE_REPLY = "Sorry, I can't answer messages right now. Please contact the hotel directly for assistance.";
 
     private const SUSPENDED_REPLY_SECONDS = 86400;
 
@@ -282,7 +281,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             ? $preferences->optOut($this->sender, GuestContactPreferenceService::SOURCE_GUEST)
             : $preferences->optIn($this->sender, GuestContactPreferenceService::SOURCE_GUEST));
 
-        $locale = $this->sender->preferred_language === 'ar' ? 'ar' : 'en';
+        $locale = Locale::forGuest($this->sender);
 
         return __($keyword === 'opt_out' ? 'proactive.opt_out.confirmed' : 'proactive.opt_out.resumed', [], $locale);
     }
@@ -317,9 +316,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             return null;
         }
 
-        $locale = $this->sender instanceof Guest && $this->sender->preferred_language === 'ar' ? 'ar' : 'en';
-
-        return __('suspension.guest_reply', [], $locale);
+        return $this->unavailableReply();
     }
 
     private function rememberSuspendedReply(string $reply): void
@@ -349,7 +346,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
     private function creditsExhaustedReply(): ?string
     {
         if (! $this->sender instanceof Guest) {
-            return __('billing.credits_exhausted');
+            return __('billing.credits_exhausted', [], Locale::forRecipient($this->sender));
         }
 
         if ($this->hotel) {
@@ -357,7 +354,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
                 $this->sender,
                 $this->hotel,
                 $this->reservation,
-                'The account is out of AI credits, so the concierge could not answer. The guest wrote: '.$this->messageText,
+                __('system_tasks.no_credits', ['message' => $this->messageText], Locale::forHotel($this->hotel)),
             );
         }
 
@@ -365,7 +362,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             return null;
         }
 
-        return __('billing.credits_exhausted_guest_reply', [], $this->sender->preferred_language === 'ar' ? 'ar' : 'en');
+        return __('billing.credits_exhausted_guest_reply', [], Locale::forGuest($this->sender));
     }
 
     /**
@@ -374,17 +371,17 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
      * silent: they are escalated to staff, and get the hotel's holding message
      * once per conversation until the AI opens again, with no AI call.
      */
-    private function holdingReply(string $prefix, CarbonInterface $until, string $why): ?string
+    private function holdingReply(string $prefix, CarbonInterface $until, string $reasonKey): ?string
     {
         if (! $this->sender instanceof Guest || ! $this->hotel) {
-            return self::UNAVAILABLE_REPLY;
+            return $this->unavailableReply();
         }
 
         app(GuestRequestService::class)->escalate(
             $this->sender,
             $this->hotel,
             $this->reservation,
-            "The hotel {$why}, so the concierge did not answer. The guest wrote: ".$this->messageText,
+            __("system_tasks.{$reasonKey}", ['message' => $this->messageText], Locale::forHotel($this->hotel)),
         );
 
         $key = "{$prefix}-reply:{$this->hotel->id}:{$this->phoneNumber}:{$until->getTimestamp()}";
@@ -394,10 +391,16 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         }
 
         $this->holdingReply = [$key, $until];
-        $locale = $this->sender->preferred_language === 'ar' ? 'ar' : 'en';
+        $locale = Locale::forGuest($this->sender);
 
         return HotelSettings::for($this->hotel)->get('ai_concierge.cap_holding_message')
             ?: __('concierge.cap_holding_reply', [], $locale);
+    }
+
+    /** The AI cannot answer now, in the sender's language: the same text a suspended hotel sends. */
+    private function unavailableReply(): string
+    {
+        return __('suspension.guest_reply', [], Locale::forRecipient($this->sender));
     }
 
     /** When the account's next billing period starts: a month after this one. */
@@ -458,7 +461,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         $cap = app(DailyAiMessageCap::class);
 
         if ($this->sender instanceof Guest && $this->hotel && $cap->reached($this->hotel)) {
-            return $this->holdingReply('ai-cap', $cap->resetsAt($this->hotel), 'reached its daily AI message limit');
+            return $this->holdingReply('ai-cap', $cap->resetsAt($this->hotel), 'daily_cap');
         }
 
         $inbound->update(['generation_started_at' => now()]);
@@ -469,12 +472,14 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             return $this->creditsExhaustedReply();
         } catch (HotelCreditLimitReachedException) {
             // Opens again when the period changes or the owner raises the limit.
-            return $this->holdingReply('hotel-credit-limit', $this->nextPeriodStart(), 'used its monthly AI credit limit');
+            return $this->holdingReply('hotel-credit-limit', $this->nextPeriodStart(), 'credit_limit');
         } catch (FeatureNotInPlanException) {
             // An admin asking the advisor on a plan without it (spec 044): say why.
-            return $this->sender instanceof Guest ? self::UNAVAILABLE_REPLY : __('billing.not_in_plan_whatsapp_reply');
+            return $this->sender instanceof Guest
+                ? $this->unavailableReply()
+                : __('billing.not_in_plan_whatsapp_reply', [], Locale::forRecipient($this->sender));
         } catch (AiRefusedException) {
-            return self::UNAVAILABLE_REPLY;
+            return $this->unavailableReply();
         } catch (Throwable $e) {
             report($e);
 

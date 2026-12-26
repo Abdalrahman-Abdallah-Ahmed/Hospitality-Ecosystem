@@ -1,5 +1,7 @@
 # Reservations API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the reservation management APIs the frontend team should use to build the reservations list/detail/create/edit UI.
 
 It covers the **admin-facing CRUD endpoints** only (`index`, `store`, `show`, `update`, `destroy`). It does **not** cover `POST /api/whatsapp-reservation`, which is a separate machine-to-machine ingestion endpoint used by the WhatsApp/AI extraction pipeline, not by the frontend.
@@ -1430,6 +1432,27 @@ including) the departure date by every live line of a `pending`, `confirmed` or
 room can go to a booking that arrives on the day the previous one departs. If two requests
 race, the loser gets `422` on `rooms` (or `assignments`): "A room on this booking was just
 taken by another reservation for overlapping nights. Reload and choose another room."
+
+**Refusals with a code (spec 053).** On create, update, room assignment and room move, these four `422`s
+also send `reasons`, with the same keys as `errors`. Read the code and its facts, never the text:
+
+```json
+{
+  "message": "Room 204 is booked for RES-0042 on overlapping nights.",
+  "errors": { "assignments.0.room_id": ["Room 204 is booked for RES-0042 on overlapping nights."] },
+  "reasons": { "assignments.0.room_id": { "code": "room_booked", "room_number": "204", "reservation_code": "RES-0042" } }
+}
+```
+
+| `code` | When | Facts |
+| --- | --- | --- |
+| `room_booked` | Another reservation holds the room on a shared night | `room_number`, `reservation_code` |
+| `room_checked_in` | The line's guest is in the house: use the room move | `room_number` |
+| `room_just_taken` | Another request took the room at the same moment: reload | none |
+| `party_too_large` | The party does not fit the rooms: add rooms or send `capacity_override` | `adults`, `children`, `max_occupancy`, `adult_capacity` |
+
+Their text stays in English, whatever `X-Locale` says, until the dashboard reads the codes. Other `422`s have
+no `reasons`.
 
 ### 8.1 Assign, change or remove rooms — `PUT /api/reservation/{id}/rooms`
 

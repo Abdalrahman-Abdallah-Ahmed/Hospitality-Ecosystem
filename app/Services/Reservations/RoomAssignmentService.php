@@ -6,7 +6,9 @@ use App\Enums\GuestSignal;
 use App\Enums\HousekeepingKind;
 use App\Enums\ReservationRoomStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\RoomRefusal;
 use App\Enums\StayStatus;
+use App\Exceptions\RoomRefusedException;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\ReservationRoom;
@@ -75,7 +77,7 @@ class RoomAssignmentService
                 $line = $lines->get($item['line_id']);
 
                 if (! $line) {
-                    throw ValidationException::withMessages(["assignments.{$index}.line_id" => 'This room line is not on the reservation.']);
+                    throw ValidationException::withMessages(["assignments.{$index}.line_id" => __('This room line is not on the reservation.')]);
                 }
 
                 $roomId = $item['room_id'] ?? null;
@@ -90,23 +92,21 @@ class RoomAssignmentService
                 if ($stay?->status === StayStatus::IN_HOUSE) {
                     $current = $stay->room?->room_number ?? $line->room?->room_number;
 
-                    throw ValidationException::withMessages([$key => "Room {$current} is checked in; move the guest with the room-move action."]);
+                    throw RoomRefusedException::because($key, RoomRefusal::ROOM_CHECKED_IN, ['room_number' => $current]);
                 }
 
                 if ($roomId !== null) {
                     $room = $rooms->get($roomId);
                     $upgrade = (bool) ($item['upgrade'] ?? false);
 
-                    if ($reason = RoomAssignmentRules::reason($line, $room, $upgrade, $nights, ignoreOwnReservation: true)) {
-                        throw ValidationException::withMessages([$key => $reason]);
-                    }
+                    RoomAssignmentRules::assertAssignable($line, $room, $key, $upgrade, $nights, ignoreOwnReservation: true);
 
                     if ($room->room_type_id !== $line->room_type_id) {
                         $upgrades[$line->id] = $room;
                     }
 
                     if ($room->isOutOfOrder()) {
-                        $warnings[] = "Room {$room->room_number} is out of order; return it to service before check-in.";
+                        $warnings[] = __('Room :room is out of order; return it to service before check-in.', ['room' => $room->room_number]);
                     }
                 }
 
@@ -140,7 +140,7 @@ class RoomAssignmentService
             $line = $stay?->reservationRoom;
 
             if (! $stay || $stay->status !== StayStatus::IN_HOUSE || ! $line) {
-                throw ValidationException::withMessages(['stay' => 'Only a guest in the house can be moved to another room.']);
+                throw ValidationException::withMessages(['stay' => __('Only a guest in the house can be moved to another room.')]);
             }
 
             $lines = $reservation->reservationRooms()->get()->keyBy('id');
@@ -148,7 +148,7 @@ class RoomAssignmentService
             $vacated = Room::withoutGlobalScope('hotel')->findOrFail($stay->room_id);
 
             if ($room?->id === $vacated->id) {
-                throw ValidationException::withMessages(['room_id' => "The guest is already in room {$vacated->room_number}."]);
+                throw ValidationException::withMessages(['room_id' => __('The guest is already in room :room.', ['room' => $vacated->room_number])]);
             }
 
             // Every night of the stay, not only those left (spec 020 FR-013):
@@ -156,16 +156,14 @@ class RoomAssignmentService
             // post-MVP), so another live booking of the room on an earlier
             // night is a real conflict to sort out first. The audit event
             // keeps which room the guest slept in before the move.
-            if ($why = RoomAssignmentRules::reason($line, $room, $upgrade, $this->nights($reservation))) {
-                throw ValidationException::withMessages(['room_id' => $why]);
-            }
+            RoomAssignmentRules::assertAssignable($line, $room, 'room_id', $upgrade, $this->nights($reservation));
 
             if ($room->isOutOfOrder()) {
-                throw ValidationException::withMessages(['room_id' => "Room {$room->room_number} is out of order."]);
+                throw ValidationException::withMessages(['room_id' => __('Room :room is out of order.', ['room' => $room->room_number])]);
             }
 
             if (DB::query()->fromSub(ReservationRoom::inHouseRoomIds(), 'in_house')->where('room_id', $room->id)->exists()) {
-                throw ValidationException::withMessages(['room_id' => "Room {$room->room_number} is occupied."]);
+                throw ValidationException::withMessages(['room_id' => __('Room :room is occupied.', ['room' => $room->room_number])]);
             }
 
             $this->write($reservation, $lines, [$line->id => $room->id], [$line->id => 'room_id'], 'room_id', $overbookOverride, allowInHouseMove: true, upgradeLineIds: $room->room_type_id !== $line->room_type_id ? [$line->id] : []);
@@ -315,6 +313,11 @@ class RoomAssignmentService
                 $lineId = preg_match('/^rooms\.(\d+)\./', $key, $match) ? $live->get((int) $match[1])?->id : null;
                 $field = $lineId !== null ? ($keys[$lineId] ?? $fallback) : $fallback;
                 $errors[$field] = [...($errors[$field] ?? []), ...$messages];
+            }
+
+            // One refusal on one field: it keeps its code and facts.
+            if ($e instanceof RoomRefusedException) {
+                throw $e->under(array_key_first($errors));
             }
 
             throw ValidationException::withMessages($errors);

@@ -50,6 +50,6 @@ class UpdateReservationRequest extends GenericUpdateRequest
      */
     public function messages(): array
     {
-        return ['room_id.prohibited' => 'Use rooms[] instead.'];
+        return ['room_id.prohibited' => __('Use rooms[] instead.')];
     }
 }

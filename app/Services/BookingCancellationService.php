@@ -12,6 +12,8 @@ use App\Models\Guest;
 use App\Models\Task;
 use App\Services\Bookings\BookingUpdates;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
+use App\Support\Localization\Words;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +48,7 @@ class BookingCancellationService
     public function request(Booking $booking, Guest $guest, ?string $reason): array
     {
         if ($booking->guest_id !== $guest->id || $booking->hotel_id !== $guest->hotel_id) {
-            throw new RuntimeException('That booking does not belong to this guest.');
+            throw new RuntimeException(__('That booking does not belong to this guest.'));
         }
 
         try {
@@ -55,19 +57,24 @@ class BookingCancellationService
                 $this->bookings->lock($booking);
 
                 if (! $booking->status->isEditable()) {
-                    throw new RuntimeException("The booking is already {$booking->status->value}, so it cannot be cancelled.");
+                    throw new RuntimeException(__('The booking is already :status, so it cannot be cancelled.', ['status' => Words::status($booking->status)]));
                 }
 
                 if ($open = $this->openRequest($booking)) {
                     return ['task' => $open, 'created' => false];
                 }
 
+                $language = Locale::forHotel($booking->hotel);
                 $task = new Task([
                     'hotel_id' => $booking->hotel_id,
                     'guest_id' => $booking->guest_id,
                     'reservation_id' => $booking->reservation_id,
                     'stay_id' => $booking->stay_id,
-                    'title' => "Cancellation request: {$booking->item_name} on ".($booking->scheduled_date?->toDateString() ?? 'no date')." ({$booking->reference})",
+                    'title' => __('system_tasks.cancellation_request', [
+                        'item' => $booking->item_name,
+                        'date' => $booking->scheduled_date?->toDateString() ?? __('system_tasks.no_date', [], $language),
+                        'reference' => $booking->reference,
+                    ], $language),
                     'description' => $reason !== null && trim($reason) !== '' ? trim($reason) : null,
                     'created_by' => CreatedBy::GUEST,
                     'status' => TaskStatus::PENDING,
@@ -109,9 +116,9 @@ class BookingCancellationService
         // cannot both win: the second finds it already answered.
         return DB::transaction(function () use ($booking, $reason, $guestNote) {
             $this->bookings->lock($booking);
-            $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException('There is no open cancellation request for this booking.');
+            $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException(__('There is no open cancellation request for this booking.'));
 
-            return $this->bookings->cancel($booking, $reason ?: ($open->description ?: 'Cancelled at the guest\'s request.'), guestNote: $guestNote);
+            return $this->bookings->cancel($booking, $reason ?: ($open->description ?: __('system_tasks.cancelled_on_request', [], Locale::forHotel($booking->hotel))), guestNote: $guestNote);
         });
     }
 
@@ -125,7 +132,7 @@ class BookingCancellationService
     {
         return DB::transaction(function () use ($booking, $note) {
             $this->bookings->lock($booking);
-            $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException('There is no open cancellation request for this booking.');
+            $open = $this->openRequest($booking, lock: true) ?? throw new RuntimeException(__('There is no open cancellation request for this booking.'));
 
             $open->forceFill([
                 'status' => TaskStatus::COMPLETED,

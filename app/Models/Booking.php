@@ -14,6 +14,7 @@ use App\Enums\PriceBasis;
 use App\Enums\TaskStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
+use App\Support\Localization\Words;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -247,9 +248,9 @@ class Booking extends Model
     public function paymentRefusal(): ?string
     {
         return match (true) {
-            $this->isPaid() => 'already paid',
-            ! $this->charge_model->settles() => 'included in the guest\'s package',
-            ! in_array($this->status, [BookingStatus::CONFIRMED, BookingStatus::REALISED, BookingStatus::NO_SHOW], true) => $this->status->value,
+            $this->isPaid() => __('already paid'),
+            ! $this->charge_model->settles() => __("included in the guest's package"),
+            ! in_array($this->status, [BookingStatus::CONFIRMED, BookingStatus::REALISED, BookingStatus::NO_SHOW], true) => Words::status($this->status),
             default => null,
         };
     }

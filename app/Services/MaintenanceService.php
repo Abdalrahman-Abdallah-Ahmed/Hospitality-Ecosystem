@@ -22,6 +22,7 @@ use App\Models\TaskCategory;
 use App\Models\User;
 use App\Support\Audit\EventLogger;
 use App\Support\Housekeeping\HousekeepingDefaults;
+use App\Support\Localization\Locale;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +66,7 @@ class MaintenanceService
             if ($inHouse) {
                 throw HousekeepingException::because(
                     'room',
-                    "Room {$room->room_number} has an in-house guest (stay {$inHouse->id}). Move the guest first.",
+                    __('Room :room has an in-house guest (stay :stay). Move the guest first.', ['room' => $room->room_number, 'stay' => $inHouse->id]),
                 );
             }
 
@@ -93,7 +94,7 @@ class MaintenanceService
             $room = $this->lockRoom($room->id);
 
             if (! $room->isOutOfOrder()) {
-                throw HousekeepingException::because('room', "Room {$room->room_number} is not out of order.");
+                throw HousekeepingException::because('room', __('Room :room is not out of order.', ['room' => $room->room_number]));
             }
 
             if (isset($changes['reason'])) {
@@ -123,7 +124,7 @@ class MaintenanceService
             $room = $this->lockRoom($room->id);
 
             if (! $room->isOutOfOrder()) {
-                throw HousekeepingException::because('room', "Room {$room->room_number} is not out of order.");
+                throw HousekeepingException::because('room', __('Room :room is not out of order.', ['room' => $room->room_number]));
             }
 
             $room->auditExtras = ['reason' => $note];
@@ -174,7 +175,7 @@ class MaintenanceService
                 return [
                     'task' => $existing,
                     'created' => false,
-                    'out_of_order' => ['requested' => $roomUnsellable, 'applied' => false, 'reason' => 'This issue was already reported.'],
+                    'out_of_order' => ['requested' => $roomUnsellable, 'applied' => false, 'reason' => __('This issue was already reported.')],
                 ];
             }
 
@@ -193,7 +194,7 @@ class MaintenanceService
                 // would carry a category that contradicts its (empty) team.
                 'task_category_id' => $defaults['maintenanceTeam'] ? $defaults['maintenanceCategory']?->id : null,
                 'created_by_user_id' => $reporter->id,
-                'title' => "Room {$room->room_number}: ".Str::limit($description, 60),
+                'title' => __('system_tasks.maintenance', ['room' => $room->room_number, 'issue' => Str::limit($description, 60)], Locale::forHotel($hotel)),
                 'description' => $description,
                 'created_by' => $byAi ? CreatedBy::AI : CreatedBy::MANUAL,
                 'status' => TaskStatus::PENDING,
@@ -232,11 +233,11 @@ class MaintenanceService
                 && TaskCategory::whereKey($task->task_category_id)->value('team_id') === $hotel->housekeeping_team_id);
 
         if (! $isHousekeeping) {
-            return 'Issues can only be reported on a housekeeping task.';
+            return __('Issues can only be reported on a housekeeping task.');
         }
 
         if (! $task->room_id) {
-            return 'This task is not for a room.';
+            return __('This task is not for a room.');
         }
 
         if ($task->isOpen()) {
@@ -248,7 +249,7 @@ class MaintenanceService
             && $task->completed_at->copy()->setTimezone($hotel->timezone)->toDateString()
                 === CarbonImmutable::now($hotel->timezone)->toDateString();
 
-        return $completedToday ? null : 'Issues can be reported on a housekeeping task while it is open or on the day it was completed.';
+        return $completedToday ? null : __('Issues can be reported on a housekeeping task while it is open or on the day it was completed.');
     }
 
     /**
@@ -270,11 +271,11 @@ class MaintenanceService
     private function outOfOrderFromIssue(Room $room, User $reporter, string $description, Task $task): array
     {
         if ($room->isOutOfOrder()) {
-            return ['requested' => true, 'applied' => false, 'reason' => 'The room is already out of order.'];
+            return ['requested' => true, 'applied' => false, 'reason' => __('The room is already out of order.')];
         }
 
         if (! Gate::forUser($reporter)->allows('setOutOfOrder', $room)) {
-            return ['requested' => true, 'applied' => false, 'reason' => 'You do not have permission to take rooms out of order.'];
+            return ['requested' => true, 'applied' => false, 'reason' => __('You do not have permission to take rooms out of order.')];
         }
 
         try {

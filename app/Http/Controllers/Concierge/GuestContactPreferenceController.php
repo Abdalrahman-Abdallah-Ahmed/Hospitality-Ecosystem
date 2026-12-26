@@ -24,6 +24,6 @@ class GuestContactPreferenceController extends Controller
             ? $preferences->optOut($guest, GuestContactPreferenceService::SOURCE_STAFF)
             : $preferences->optIn($guest, GuestContactPreferenceService::SOURCE_STAFF);
 
-        return apiResponse('Contact preference updated successfully.', 200, GuestResource::make($guest->refresh()));
+        return apiResponse(__('Contact preference updated successfully.'), 200, GuestResource::make($guest->refresh()));
     }
 }

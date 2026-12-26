@@ -27,7 +27,7 @@ class TaskInspectionController extends Controller
             $request->validated('note'),
         );
 
-        return apiResponse('Inspection recorded.', 200, [
+        return apiResponse(__('Inspection recorded.'), 200, [
             'task' => TaskResource::make($result['task']),
             'room' => RoomResource::make($result['room']->withReadiness()),
             'cleaning_task' => $result['cleaning_task'] ? TaskResource::make($result['cleaning_task']) : null,
