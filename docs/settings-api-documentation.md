@@ -201,6 +201,29 @@ Stored and returned only: no document reads these settings yet.
 - Mandatory kinds cannot be turned off, nor their email (`422`).
 - A user's own email choice wins over the hotel's default.
 
+## Language
+
+Send the language of the screen with every call, signed in or not (spec 053):
+
+```http
+X-Locale: ar
+```
+
+- `en` or `ar`. Missing or anything else means `en`; it is never an error.
+- It sets the language of `message` and `errors`, and changes nothing else. It is not saved.
+- Texts not translated yet arrive in English.
+- Read `body.reason`, never the text of a message:
+
+| Status | `body.reason` | When |
+| --- | --- | --- |
+| 403 | `super_admin_token` | A super admin's own token on a hotel route |
+| 403 | `unauthorized` | The user may not do this |
+| 422 | `account_has_owner` | A second owner for an account |
+
+A record that does not exist answers `404` with "Not Found"; the text no longer names a model.
+
+How texts are written and translated: [localization.md](localization.md).
+
 ## Personal settings
 
 | Method | Path | Body |
@@ -210,7 +233,8 @@ Stored and returned only: no document reads these settings yet.
 
 The answer is `{ language: { value, source: "user"|"hotel" }, quiet_hours, notification_preferences }`.
 
-- `language: null` goes back to the home hotel's default.
+- `language` is the user's one language: screens, notices and emails. `null` goes back to the home hotel's default.
+- A super admin saves theirs with `PATCH /api/superadmin/settings/me`, body `{ "language": "en"|"ar"|null }` (required). It answers `{ locale, locale_choice }`.
 - **Quiet hours**: no notice emails during them, in the notice's hotel's time (the home hotel's time for account notices). A window may run past midnight. In-app notices still arrive.
 - **Emailed even in quiet hours**: mandatory notices, `guest.escalated`, `ai_cap.reached` and `credit_limit.reached`.
 - The `PATCH` works for a read-only account and is refused during a support session.

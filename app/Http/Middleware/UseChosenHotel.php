@@ -35,7 +35,7 @@ class UseChosenHotel
 
         // The same answer whether the hotel exists or not, so it reveals nothing.
         if ($requested && ! in_array($requested, $hotelIds, true)) {
-            return apiResponse('This action is unauthorized.', 403);
+            return unauthorizedResponse();
         }
 
         $user = $request->user();

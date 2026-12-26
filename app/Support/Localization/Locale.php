@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Support\Localization;
+
+use App\Models\Guest;
+use App\Models\Hotel;
+use App\Support\Settings\HotelSettings;
+use Closure;
+
+/**
+ * The languages the system speaks (spec 053), listed once.
+ *
+ * DEFAULT is a constant on purpose: app()->setLocale() also rewrites
+ * `config('app.locale')`, so reading that as a fallback would hand one
+ * request's language to whatever asks next.
+ */
+class Locale
+{
+    public const SUPPORTED = ['en', 'ar'];
+
+    public const DEFAULT = 'en';
+
+    /** The language of a request, from its X-Locale header. */
+    public static function fromHeader(?string $header): string
+    {
+        $locale = strtolower(trim((string) $header));
+
+        return in_array($locale, self::SUPPORTED, true) ? $locale : self::DEFAULT;
+    }
+
+    /** The hotel's default language: what is saved for its whole team to read. */
+    public static function forHotel(Hotel $hotel): string
+    {
+        return (string) HotelSettings::for($hotel)->get('general.language');
+    }
+
+    /** A guest's messages follow the guest, never the request (FR-022). */
+    public static function forGuest(Guest $guest): string
+    {
+        return $guest->preferred_language === 'ar' ? 'ar' : self::DEFAULT;
+    }
+
+    /**
+     * Runs the callback in another language, then restores the current one,
+     * after an exception too.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    public static function as(string $locale, Closure $callback): mixed
+    {
+        $previous = app()->getLocale();
+        app()->setLocale($locale);
+
+        try {
+            return $callback();
+        } finally {
+            app()->setLocale($previous);
+        }
+    }
+}

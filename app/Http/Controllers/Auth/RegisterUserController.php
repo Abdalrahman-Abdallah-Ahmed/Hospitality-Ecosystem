@@ -11,7 +11,9 @@ use App\Http\Resources\UserResource;
 use App\Models\Hotel;
 use App\Models\User;
 use App\Notifications\WelcomeNotification;
+use App\Services\Settings\SettingsWriter;
 use App\Support\Audit\EventLogger;
+use App\Support\Settings\SettingsSection;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,13 +43,13 @@ class RegisterUserController extends Controller
         return redirect('/');
     }
 
-    public function apiStore(RegisterUserRequest $request)
+    public function apiStore(RegisterUserRequest $request, SettingsWriter $settings)
     {
         $validated = $request->validated();
 
         // One entry for the whole registration: the user has no hotel, and
         // nobody is signed in, while the records are being created.
-        [$user, $hotel] = EventLogger::withoutRecording(fn () => DB::transaction(function () use ($validated) {
+        [$user, $hotel] = EventLogger::withoutRecording(fn () => DB::transaction(function () use ($validated, $settings) {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -55,7 +57,7 @@ class RegisterUserController extends Controller
                 'role' => UserRole::ADMIN,
             ]);
 
-            $hotel = Hotel::create([
+            $hotel = new Hotel([
                 'name' => $validated['hotel']['name'],
                 'slug' => Str::slug($validated['hotel']['name']),
                 'city' => $validated['hotel']['city'],
@@ -67,6 +69,9 @@ class RegisterUserController extends Controller
                 'phone' => $validated['hotel']['phone'] ?? null,
                 'whatsapp_number' => $validated['hotel']['whatsapp_number'] ?? null,
             ]);
+            // Before the save: the hotel's default teams are made as it is created.
+            $settings->start($hotel, SettingsSection::GENERAL, ['language' => $validated['hotel']['language'] ?? null]);
+            $hotel->save();
 
             // The hotel's creating hook made its account, so this customer is
             // the owner of an account nobody else can already own.
@@ -85,7 +90,7 @@ class RegisterUserController extends Controller
 
         $user->notify(new WelcomeNotification($hotel->name));
 
-        return apiResponse('User registered successfully.', 201, [
+        return apiResponse(__('User registered successfully.'), 201, [
             // staffRole makes the resource include `permissions`, the same as
             // the login response.
             'user' => UserResource::make($user->load('staffRole')),

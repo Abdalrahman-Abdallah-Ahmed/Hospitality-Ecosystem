@@ -29,12 +29,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class DenySuperAdmin
 {
-    public const REFUSAL = 'Super admins use /api/superadmin.';
-
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()?->isSuperAdmin()) {
-            return apiResponse(self::REFUSAL, 403);
+            return apiResponse(__('Super admins use /api/superadmin.'), 403, ['reason' => 'super_admin_token']);
         }
 
         return $next($request);

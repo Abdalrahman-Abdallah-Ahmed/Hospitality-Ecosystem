@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\FullPhoneNumber;
+use App\Support\Localization\Locale;
 use App\Support\Money\Currencies;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -41,6 +42,7 @@ class RegisterUserRequest extends FormRequest
             'hotel.phone' => ['nullable', 'string', 'max:255', new FullPhoneNumber($country, allowShort: true)],
             'hotel.whatsapp_number' => ['nullable', 'string', 'max:255', new FullPhoneNumber($country)],
             'password' => ['required', 'confirmed', 'min:8'],
+            'hotel.language' => ['sometimes', 'string', Rule::in(Locale::SUPPORTED)],
         ];
     }
 }

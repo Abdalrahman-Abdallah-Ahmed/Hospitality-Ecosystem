@@ -21,7 +21,7 @@ class EnsureSuperAdmin
         $user = $request->user();
 
         if (! $user || ! $user->isSuperAdmin()) {
-            return apiResponse('This action is unauthorized.', 403);
+            return unauthorizedResponse();
         }
 
         return $next($request);

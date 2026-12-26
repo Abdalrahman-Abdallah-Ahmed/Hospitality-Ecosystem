@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Core;
 
 use App\Enums\NotificationKind;
+use App\Http\Controllers\Concerns\SavesPersonalSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Core\NotificationPreferenceResource;
 use App\Models\User;
-use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * The signed-in user's own settings (spec 039, FR-031, FR-052): the language
@@ -17,15 +19,17 @@ use Illuminate\Http\Request;
  */
 class PersonalSettingsController extends Controller
 {
+    use SavesPersonalSettings;
+
     public function show(Request $request): JsonResponse
     {
-        return apiResponse('Personal settings fetched successfully.', 200, $this->body($request->user()));
+        return apiResponse(__('Personal settings fetched successfully.'), 200, $this->body($request->user()));
     }
 
     public function update(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'language' => ['sometimes', 'nullable', 'string', 'in:en,ar'],
+            'language' => ['sometimes', 'nullable', 'string', Rule::in(Locale::SUPPORTED)],
             'quiet_hours' => ['sometimes', 'nullable', 'array'],
             'quiet_hours.start' => ['required_with:quiet_hours', 'date_format:H:i'],
             'quiet_hours.end' => ['required_with:quiet_hours', 'date_format:H:i'],
@@ -45,19 +49,9 @@ class PersonalSettingsController extends Controller
             ]);
         }
 
-        $changes = [];
+        $this->saveOwnSettings($user);
 
-        foreach ($user->getDirty() as $field => $to) {
-            $changes[$field] = ['from' => $user->getOriginal($field), 'to' => $to];
-        }
-
-        $user->save();
-
-        if ($changes !== []) {
-            EventLogger::record($user, 'settings_updated', changes: $changes, context: ['level' => 'personal']);
-        }
-
-        return apiResponse('Personal settings updated successfully.', 200, $this->body($user->fresh()));
+        return apiResponse(__('Personal settings updated successfully.'), 200, $this->body($user->fresh()));
     }
 
     /** @return array<string, mixed> */

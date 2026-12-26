@@ -18,10 +18,12 @@ class GuestRequestNoticeNotification extends Notification
      */
     public function __construct(
         public string $messageKey,
-        public string $language,
+        string $language,
         public array $replacements,
         public string $text,
-    ) {}
+    ) {
+        $this->locale = $language;
+    }
 
     /**
      * @return array<int, string>
@@ -35,7 +37,7 @@ class GuestRequestNoticeNotification extends Notification
     {
         return (new MailMessage)
             ->from(config('mail.from.address'), $this->replacements['hotel'])
-            ->subject(__("guest_notices.email_subject_{$this->messageKey}", $this->replacements, $this->language))
+            ->subject(__("guest_notices.email_subject_{$this->messageKey}", $this->replacements, $this->locale))
             ->line($this->text);
     }
 }

@@ -19,7 +19,7 @@ class EnsureNotImpersonating
     public function handle(Request $request, Closure $next): Response
     {
         if (CurrentImpersonation::token()) {
-            return apiResponse(CurrentImpersonation::REFUSAL, 403);
+            return apiResponse(CurrentImpersonation::refusal(), 403);
         }
 
         return $next($request);

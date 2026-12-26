@@ -17,8 +17,6 @@ use function Illuminate\Support\defer;
  */
 class PasswordResetController extends Controller
 {
-    public const LINK_REQUESTED = 'If an account exists for this email, a password reset link has been sent to it.';
-
     /**
      * The link is sent after the response, so an email with an account takes
      * no longer to answer than one without.
@@ -29,7 +27,7 @@ class PasswordResetController extends Controller
 
         defer(fn () => $users->requestReset($email));
 
-        return apiResponse(self::LINK_REQUESTED);
+        return apiResponse(__('If an account exists for this email, a password reset link has been sent to it.'));
     }
 
     public function store(ResetPasswordRequest $request, UserAdministration $users): JsonResponse
@@ -37,9 +35,9 @@ class PasswordResetController extends Controller
         $credentials = $request->safe()->only(['token', 'email', 'password']);
 
         if (! $users->completeReset($credentials)) {
-            return apiResponse('This password reset link is invalid or has expired.', 422);
+            return apiResponse(__('This password reset link is invalid or has expired.'), 422);
         }
 
-        return apiResponse('Password set successfully.');
+        return apiResponse(__('Password set successfully.'));
     }
 }

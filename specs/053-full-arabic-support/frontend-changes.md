@@ -1,0 +1,44 @@
+# Frontend changes: full Arabic support
+
+Read by the `frontend-apply-changes` skill ([tasks.md](tasks.md), T071), one section per released stage.
+Rules for every stage: [contracts/dashboard.md](contracts/dashboard.md). API:
+[contracts/localization-api.md](contracts/localization-api.md). Arabic words: the term list in the
+backend's `docs/localization.md`.
+
+## Stage 1: foundation, language choice and sign-in
+
+Do these in order. The backend must be live first.
+
+1. **Reasons before language**
+   - [ ] Replace the three message comparisons with `body.reason`: `super_admin_token` in
+     `src/lib/http.ts`, `unauthorized` in `src/components/users/userRefusal.ts`, `account_has_owner` in
+     `src/components/users/UserAccessModal.tsx`. Nothing may compare a `message` after this
+2. **Base**
+   - [ ] Add the translation library (`next-intl` without a language in the URL is recommended) with `en`
+     and `ar` files, and a check that both have the same keys and placeholders
+   - [ ] Right `lang` and `dir` on `<html>` in the first response, no flash; the component library gets the
+     same language, with Western digits and the Gregorian calendar
+   - [ ] Send `X-Locale` from `apiFetch`, `apiUpload` and the direct sign-in, register and reset calls
+3. **Choosing**
+   - [ ] Before sign-in: the link's `lang`, else the language saved on the device, else the browser's if it
+     is Arabic or English, else English. After sign-in: `user.locale`
+   - [ ] A switcher on every screen and on the sign-in pages. It shows at once, keeps typed form values,
+     and saves to `PATCH /api/settings/me`, or `PATCH /api/superadmin/settings/me` for a super admin
+   - [ ] In a support session keep the current language and save nothing. If saving fails, keep the
+     language on screen and say it was not saved
+   - [ ] Personal settings: "Language" now covers the screens too, not only notices
+4. **Language of a new hotel**
+   - [ ] An optional `language` field on the super admin's account and hotel forms, and `hotel.language` on
+     registration, which starts as the language on screen
+5. **Shared layout and first screens**
+   - [ ] Shared components, sidebar, header and dialogs use start and end instead of left and right; only
+     icons that show a direction are mirrored; no state or id depends on a translated label
+   - [ ] `dir="auto"` for text people typed; phone numbers, emails, links, codes and times stay left to right
+   - [ ] Number, date and phone fields accept ٠–٩ and ۰–۹ and send 0–9
+   - [ ] Translate login, two-factor, register, forgot and reset password, and the two-factor setup screen
+   - [ ] Lint refuses new hard-coded text and left/right styles in translated files
+6. **Tests**
+   - [ ] Playwright: sign in in Arabic; an invitation link with `lang=ar`; switch with an unsaved form
+     open; two users with different languages; no overflow at phone, tablet and desktop widths
+
+Other screens stay in English inside the right-to-left layout until their stage.

@@ -18,7 +18,10 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class CurrentImpersonation
 {
-    public const REFUSAL = 'This action is not available while impersonating.';
+    public static function refusal(): string
+    {
+        return __('This action is not available while impersonating.');
+    }
 
     public static function token(): ?PersonalAccessToken
     {
@@ -41,7 +44,7 @@ class CurrentImpersonation
     public static function refuseDuringSession(): void
     {
         if (self::token()) {
-            throw new DomainRuleException(self::REFUSAL, 403);
+            throw new DomainRuleException(self::refusal(), 403);
         }
     }
 

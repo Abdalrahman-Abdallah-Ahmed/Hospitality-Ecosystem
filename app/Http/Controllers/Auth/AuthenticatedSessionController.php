@@ -57,7 +57,7 @@ class AuthenticatedSessionController extends Controller
         if (! EventLogger::withoutRecording(fn () => $guard->once(Arr::only($credentials, ['email', 'password'])))) {
             $this->recordFailedSignIn($guard->getLastAttempted(), 'password');
 
-            return apiResponse('Invalid credentials.', 401);
+            return apiResponse(__('Invalid credentials.'), 401);
         }
 
         $user = $guard->user();
@@ -70,7 +70,7 @@ class AuthenticatedSessionController extends Controller
 
         // Two-factor on: the password alone issues no token (spec 039, FR-037).
         if ($user->hasTwoFactor()) {
-            return apiResponse('Two-factor code required.', 200, [
+            return apiResponse(__('Two-factor code required.'), 200, [
                 'two_factor_required' => true,
                 'challenge' => app(LoginChallenge::class)->issue($user, $credentials['device_name'] ?? null),
             ]);
@@ -151,7 +151,7 @@ class AuthenticatedSessionController extends Controller
         $token = app(SessionIssuer::class)->issue($user, $request, $deviceName, $enrolOnly);
         $this->recordSignIn($user, 'signed_in', actor: $user);
 
-        return apiResponse('Authenticated successfully.', 200, [
+        return apiResponse(__('Authenticated successfully.'), 200, [
             'token' => $token,
             'token_type' => 'Bearer',
             // staffRole makes the resource include `permissions`, so the client
@@ -170,7 +170,7 @@ class AuthenticatedSessionController extends Controller
             $this->recordSignIn($request->user(), 'signed_out', actor: $request->user());
         }
 
-        return apiResponse('Logged out successfully.');
+        return apiResponse(__('Logged out successfully.'));
     }
 
     private function recordFailedSignIn(?User $user, string $reason, EventResult $result = EventResult::FAILED): void

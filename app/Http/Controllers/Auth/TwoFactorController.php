@@ -24,8 +24,8 @@ class TwoFactorController extends Controller
         $started = $this->twoFactor->start($request->user());
 
         return $started
-            ? apiResponse('Scan the code with your authenticator app, then confirm a code.', 200, $started)
-            : apiResponse('Two-factor login is already on.', 409);
+            ? apiResponse(__('Scan the code with your authenticator app, then confirm a code.'), 200, $started)
+            : apiResponse(__('Two-factor login is already on.'), 409);
     }
 
     public function confirm(Request $request, SessionIssuer $issuer): JsonResponse
@@ -50,7 +50,7 @@ class TwoFactorController extends Controller
             $current->delete();
         }
 
-        return apiResponse('Two-factor login is on. Keep these recovery codes somewhere safe.', 200, $body);
+        return apiResponse(__('Two-factor login is on. Keep these recovery codes somewhere safe.'), 200, $body);
     }
 
     public function regenerate(Request $request): JsonResponse
@@ -58,10 +58,10 @@ class TwoFactorController extends Controller
         $request->validate(['password' => ['required', 'string', 'current_password:sanctum']]);
 
         if (! $request->user()->hasTwoFactor()) {
-            return apiResponse('Two-factor login is off.', 409);
+            return apiResponse(__('Two-factor login is off.'), 409);
         }
 
-        return apiResponse('New recovery codes. The old ones no longer work.', 200, [
+        return apiResponse(__('New recovery codes. The old ones no longer work.'), 200, [
             'recovery_codes' => $this->twoFactor->regenerateCodes($request->user()),
         ]);
     }
@@ -74,11 +74,11 @@ class TwoFactorController extends Controller
         $user = $request->user();
 
         if ($this->twoFactor->required($user)) {
-            return apiResponse('Your account requires two-factor login for admins.', 409);
+            return apiResponse(__('Your account requires two-factor login for admins.'), 409);
         }
 
         $this->twoFactor->disable($user);
 
-        return apiResponse('Two-factor login is off.');
+        return apiResponse(__('Two-factor login is off.'));
     }
 }

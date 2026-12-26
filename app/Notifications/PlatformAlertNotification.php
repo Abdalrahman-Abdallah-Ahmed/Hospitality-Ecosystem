@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Support\Localization\Locale;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -21,7 +22,10 @@ class PlatformAlertNotification extends Notification
     public function __construct(
         public readonly string $subject,
         public readonly array $lines,
-    ) {}
+    ) {
+        // English whoever's request raised it (spec 053).
+        $this->locale = Locale::DEFAULT;
+    }
 
     /**
      * @return array<int, string>

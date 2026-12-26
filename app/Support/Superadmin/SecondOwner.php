@@ -18,8 +18,6 @@ class SecondOwner
 {
     public const INDEX = 'users_one_owner_per_account';
 
-    public const MESSAGE = 'This account already has an owner.';
-
     /**
      * @template T
      *
@@ -34,7 +32,7 @@ class SecondOwner
             return $callback();
         } catch (QueryException $e) {
             if (self::matches($e)) {
-                throw new DomainRuleException(self::MESSAGE, 422);
+                throw new DomainRuleException(__('This account already has an owner.'), 422, 'account_has_owner');
             }
 
             throw $e;

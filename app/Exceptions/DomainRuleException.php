@@ -17,7 +17,11 @@ use RuntimeException;
  */
 class DomainRuleException extends RuntimeException
 {
-    public function __construct(string $message, public readonly int $status = 422)
+    /**
+     * @param  string|null  $reason  `body.reason`, which a client reads instead of the text
+     * @param  array<string, mixed>  $extra  other facts for the body, sent only with a reason
+     */
+    public function __construct(string $message, public readonly int $status = 422, public readonly ?string $reason = null, public readonly array $extra = [])
     {
         parent::__construct($message);
     }
@@ -28,12 +32,6 @@ class DomainRuleException extends RuntimeException
             return null;
         }
 
-        return apiResponse($this->getMessage(), $this->status, $this->body());
-    }
-
-    /** The response body; null unless a subclass carries more (BillingRuleException). */
-    protected function body(): mixed
-    {
-        return null;
+        return apiResponse($this->getMessage(), $this->status, $this->reason ? ['reason' => $this->reason, ...$this->extra] : null);
     }
 }

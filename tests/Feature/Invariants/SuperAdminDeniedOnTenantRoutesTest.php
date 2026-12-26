@@ -112,7 +112,7 @@ it('answers 403 to a super admin on every hotel route, for records that do not e
         $uri = '/'.preg_replace_callback('/\{[^}]+\}/', fn () => (string) Str::uuid(), $route->uri());
         $response = $this->actingAs($superAdmin, 'sanctum')->json($method, $uri, [], apiHeaders());
 
-        if ($response->status() !== 403 || $response->json('message') !== DenySuperAdmin::REFUSAL) {
+        if ($response->status() !== 403 || $response->json('body.reason') !== 'super_admin_token') {
             $answered[] = "{$name} → {$response->status()}";
         }
     }

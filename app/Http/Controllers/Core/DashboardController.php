@@ -24,7 +24,7 @@ class DashboardController extends Controller
     public function generalData(Request $request, DashboardSummary $summary)
     {
         if (! $request->user()->hasPermission(Permission::DASHBOARD_VIEW)) {
-            return apiResponse('This action is unauthorized.', 403);
+            return unauthorizedResponse();
         }
 
         $hotel = $request->user()->hotel;

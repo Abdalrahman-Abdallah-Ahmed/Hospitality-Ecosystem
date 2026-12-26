@@ -124,7 +124,9 @@ class AppServiceProvider extends ServiceProvider
         // Password emails open the frontend's page. This API has no web route
         // for the built-in notification to link to.
         ResetPassword::createUrlUsing(fn ($user, string $token) => config('app.frontend_url')
-            .'/reset-password?token='.$token.'&email='.urlencode($user->getEmailForPasswordReset()));
+            .'/reset-password?token='.$token.'&email='.urlencode($user->getEmailForPasswordReset())
+            // The email is written in the recipient's language, and the page opens in it (spec 053).
+            .'&lang='.app()->getLocale());
     }
 
     /**

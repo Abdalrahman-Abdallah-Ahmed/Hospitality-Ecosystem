@@ -1,6 +1,22 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 3.1.0 → 3.1.1
+Bump rationale: PATCH — the frontend's versions are brought up to date. The file named Next.js
+16.2.11, but the frontend runs 16.4.5. Both versions are now written as ranges (`^16.4`,
+`^19.2`), as the backend's Laravel version already is, so a routine update no longer breaks a
+MUST. A new major version still needs an amendment. No principle or rule changes. Found by
+/speckit-analyze C1 on specs/053-full-arabic-support.
+
+Modified principles: none.
+Modified sections: Domain Model and Product Constraints → Technology Stack (frontend bullet).
+Added sections: none. Removed sections: none.
+Templates: not modified (they read the constitution at runtime).
+Follow-up (outside this command): specs/053-full-arabic-support/plan.md Constitution Check
+should cite v3.1.1.
+Deferred TODOs: none.
+
+Previous (3.1.0) report follows.
 Version change: 3.0.1 → 3.1.0
 Bump rationale: MINOR — materially expanded guidance. Email to a guest was only a fallback for
 when WhatsApp rules forbid a message. Booking updates (what happened to the guest's own activity
@@ -301,7 +317,7 @@ Implementation MUST:
   required, Laravel AI SDK, Sanctum for API auth, Laravel queues/jobs for asynchronous work,
   Laravel Notifications where appropriate, and Pest for tests. It exposes a JSON API and is
   the authoritative source of operational data.
-- Frontend MUST remain a separate application on Next.js `16.2.11` and React `19.2.4`,
+- Frontend MUST remain a separate application on Next.js `^16.4` and React `^19.2`,
   communicating only through the JSON API.
 - MVP does not require WebSockets or other realtime transport; API refresh/polling is
   acceptable.
@@ -608,4 +624,4 @@ These rules MUST NOT be violated without an explicit, recorded architectural dec
   verify adherence to the Core Principles and Non-Negotiable Rules. Complexity or deviation
   MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 3.1.0 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-12-22
+**Version**: 3.1.1 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-12-26

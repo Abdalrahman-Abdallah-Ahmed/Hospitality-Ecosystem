@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Superadmin;
 
+use App\Support\Localization\Locale;
 use App\Support\Money\Currencies;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,6 +33,7 @@ class StoreHotelRequest extends FormRequest
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:255'],
             'whatsapp_number' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'language' => ['sometimes', 'string', Rule::in(Locale::SUPPORTED)],
         ];
     }
 }

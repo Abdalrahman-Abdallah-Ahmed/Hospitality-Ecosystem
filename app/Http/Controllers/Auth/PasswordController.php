@@ -36,6 +36,6 @@ class PasswordController extends Controller
 
         EventLogger::record($user, 'password_changed', context: ['signed_out_others' => $signOut]);
 
-        return apiResponse('Password changed successfully.', 200, ['signed_out_others' => $signOut]);
+        return apiResponse(__('Password changed successfully.'), 200, ['signed_out_others' => $signOut]);
     }
 }

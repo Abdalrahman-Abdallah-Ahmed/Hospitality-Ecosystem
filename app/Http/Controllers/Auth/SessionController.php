@@ -20,7 +20,7 @@ class SessionController extends Controller
     {
         $sessions = $this->sessions($request->user())->orderByDesc('last_used_at')->orderByDesc('id')->get();
 
-        return apiResponse('Sessions fetched successfully.', 200, SessionResource::collection($sessions)->resolve());
+        return apiResponse(__('Sessions fetched successfully.'), 200, SessionResource::collection($sessions)->resolve());
     }
 
     public function destroy(Request $request, string $session): JsonResponse
@@ -33,7 +33,7 @@ class SessionController extends Controller
 
         EventLogger::record($request->user(), 'session_revoked', context: ['session_id' => (string) $token->getKey()]);
 
-        return apiResponse('Session ended successfully.');
+        return apiResponse(__('Session ended successfully.'));
     }
 
     public function destroyOthers(Request $request): JsonResponse
@@ -42,7 +42,7 @@ class SessionController extends Controller
 
         EventLogger::record($request->user(), 'session_revoked', context: ['others' => $revoked]);
 
-        return apiResponse('Other sessions ended successfully.', 200, ['revoked' => $revoked]);
+        return apiResponse(__('Other sessions ended successfully.'), 200, ['revoked' => $revoked]);
     }
 
     private function sessions(User $user): MorphMany

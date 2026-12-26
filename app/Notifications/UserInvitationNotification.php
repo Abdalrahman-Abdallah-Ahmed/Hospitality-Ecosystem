@@ -26,10 +26,10 @@ class UserInvitationNotification extends ResetPassword
         $hours = (int) (config('auth.passwords.invitations.expire') / 60);
 
         return (new MailMessage)
-            ->subject('Set your password for '.config('app.name'))
-            ->line('An account has been created for you. Set a password to sign in.')
-            ->action('Set your password', $url)
-            ->line("This link will expire in {$hours} hours.")
-            ->line('If you were not expecting this, you can ignore this email.');
+            ->subject(__('Set your password for :app', ['app' => config('app.name')]))
+            ->line(__('An account has been created for you. Set a password to sign in.'))
+            ->action(__('Set your password'), $url)
+            ->line(__('This link will expire in :hours hours.', ['hours' => $hours]))
+            ->line(__('If you were not expecting this, you can ignore this email.'));
     }
 }

@@ -4,6 +4,7 @@ namespace App\Support\Settings;
 
 use App\Enums\BookingConfirmationMode;
 use App\Enums\ConciergeTone;
+use App\Support\Localization\Locale;
 use App\Support\Money\Currencies;
 use App\Support\Proactive\ProactiveSettings;
 use Illuminate\Validation\Rule;
@@ -75,7 +76,7 @@ final class SettingsCatalog
                 'secondary_color' => ['nullable', 'string', self::HEX_COLOR],
                 'logo_path' => ['nullable', 'string', 'max:255'],
             ], default: [], mergeable: true, serverOnly: 'logo_path'),
-            new SettingsField('language', ['' => ['required', 'string', 'in:en,ar']], default: 'en'),
+            new SettingsField('language', ['' => ['required', 'string', Rule::in(Locale::SUPPORTED)]], default: Locale::DEFAULT),
             new SettingsField('currency', ['' => ['required', 'string', Rule::in(Currencies::codes())]], levels: ['hotel'], inheritable: false, column: 'currency'),
             // Beside the hotel's own (spec 052): Hotel::currencies().
             new SettingsField('accepted_currencies', [
@@ -197,8 +198,8 @@ final class SettingsCatalog
             new SettingsField('sign_off', $text(300)),
             new SettingsField('reply_languages', [
                 '' => ['required', 'array', 'min:1', 'list'],
-                '*' => ['string', 'in:en,ar', 'distinct'],
-            ], default: ['en', 'ar']),
+                '*' => ['string', Rule::in(Locale::SUPPORTED), 'distinct'],
+            ], default: Locale::SUPPORTED),
             new SettingsField('working_hours', [
                 '' => ['nullable', 'array'],
                 'days' => ['required_with:working_hours', 'array', 'min:1'],

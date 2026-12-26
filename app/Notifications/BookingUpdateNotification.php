@@ -16,7 +16,10 @@ class BookingUpdateNotification extends Notification
         public string $hotelName,
         public string $subject,
         public string $text,
-    ) {}
+        string $language,
+    ) {
+        $this->locale = $language;
+    }
 
     /**
      * @return array<int, string>

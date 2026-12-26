@@ -104,6 +104,30 @@ class SettingsWriter
     }
 
     /**
+     * Puts starting values in a record that is about to be created, for those
+     * that have to be in the row at once (spec 053: a new hotel's language,
+     * which its default teams are named in). The caller saves it. A null value
+     * is left out, so the record inherits it.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function start(Hotel|HotelGroup $new, SettingsSection $section, array $values): void
+    {
+        $values = array_filter($values, fn (mixed $value) => $value !== null);
+
+        if ($values === []) {
+            return;
+        }
+
+        $level = $new instanceof Hotel ? 'hotel' : 'account';
+        $fields = SettingsCatalog::fieldsAt($section, $level);
+
+        $this->checkKeys($fields, $level, $values, [], false);
+        $this->validate($fields, $values);
+        $this->store($new, $section, $level, $fields, $values, []);
+    }
+
+    /**
      * An account-wide change affects every hotel of the account, so each one's
      * log gets an entry (spec 050, FR-018a), tied together by `change_id`.
      *

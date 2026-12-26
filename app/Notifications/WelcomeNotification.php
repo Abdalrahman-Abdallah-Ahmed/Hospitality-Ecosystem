@@ -34,10 +34,10 @@ class WelcomeNotification extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Welcome to '.config('app.name'))
-            ->greeting("Welcome, {$notifiable->name}!")
-            ->line("Your account and your hotel, {$this->hotelName}, are ready.")
-            ->line('Sign in to add your rooms, invite your staff and set up your concierge.')
-            ->line('If you did not create this account, you can ignore this email.');
+            ->subject(__('Welcome to :app', ['app' => config('app.name')]))
+            ->greeting(__('Welcome, :name!', ['name' => $notifiable->name]))
+            ->line(__('Your account and your hotel, :hotel, are ready.', ['hotel' => $this->hotelName]))
+            ->line(__('Sign in to add your rooms, invite your staff and set up your concierge.'))
+            ->line(__('If you did not create this account, you can ignore this email.'));
     }
 }

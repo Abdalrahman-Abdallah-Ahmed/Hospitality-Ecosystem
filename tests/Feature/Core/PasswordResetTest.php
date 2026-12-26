@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Auth\PasswordResetController;
 use App\Models\EventLog;
 use App\Models\User;
 use App\Models\WhatsAppDevice;
@@ -166,7 +165,7 @@ it('emails a reset link the user can set a new password with', function () {
     $user = User::factory()->create();
 
     forgotRequest($this, $user->email)->assertOk()
-        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+        ->assertJsonPath('message', 'If an account exists for this email, a password reset link has been sent to it.');
 
     $token = null;
     Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $mail) use (&$token) {
@@ -184,7 +183,7 @@ it('answers an unknown email the same way and sends nothing', function () {
     Notification::fake();
 
     forgotRequest($this, 'nobody@example.com')->assertOk()
-        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+        ->assertJsonPath('message', 'If an account exists for this email, a password reset link has been sent to it.');
 
     Notification::assertNothingSent();
     expect(DB::table('password_reset_tokens')->count())->toBe(0);
@@ -197,7 +196,7 @@ it('sends nothing to a user whose suspended customer refuses them at login', fun
     $hotel->hotelGroup->forceFill(['suspended_at' => now()])->save();
 
     forgotRequest($this, $user->email)->assertOk()
-        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+        ->assertJsonPath('message', 'If an account exists for this email, a password reset link has been sent to it.');
 
     Notification::assertNothingSent();
 });
@@ -208,7 +207,7 @@ it('sends one link a minute per user, and answers the second request the same', 
 
     forgotRequest($this, $user->email)->assertOk();
     forgotRequest($this, $user->email)->assertOk()
-        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+        ->assertJsonPath('message', 'If an account exists for this email, a password reset link has been sent to it.');
 
     Notification::assertSentToTimes($user, ResetPassword::class, 1);
 });
@@ -228,7 +227,7 @@ it('answers the same when the mail cannot be sent', function () {
     Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('mail down'));
 
     forgotRequest($this, $user->email)->assertOk()
-        ->assertJsonPath('message', PasswordResetController::LINK_REQUESTED);
+        ->assertJsonPath('message', 'If an account exists for this email, a password reset link has been sent to it.');
 });
 
 it('validates the email', function () {

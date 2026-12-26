@@ -26,6 +26,15 @@ function apiResponse(string $message, int $code = 200, mixed $body = null)
     ], $code);
 }
 
+/**
+ * The refusal a policy gives, for a check made outside one. FrameworkErrors
+ * adds the same reason to a policy's own.
+ */
+function unauthorizedResponse()
+{
+    return apiResponse(__('This action is unauthorized.'), 403, ['reason' => 'unauthorized']);
+}
+
 function unsetAttributes(array $attributes, array $keysToUnset): array
 {
     foreach ($keysToUnset as $key) {

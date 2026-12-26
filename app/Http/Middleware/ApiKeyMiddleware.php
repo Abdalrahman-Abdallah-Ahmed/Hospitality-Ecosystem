@@ -36,6 +36,6 @@ class ApiKeyMiddleware
 
     private function invalidKey(): Response
     {
-        return response()->json(['message' => 'Invalid API key.'], 401);
+        return response()->json(['message' => __('Invalid API key.')], 401);
     }
 }

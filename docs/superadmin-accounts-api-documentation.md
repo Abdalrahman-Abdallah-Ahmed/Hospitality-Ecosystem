@@ -115,6 +115,8 @@ Responses use the same hotel object as [the hotel API](hotel-api-documentation.m
 
 `name` and `slug` are required. `timezone`, `currency`, `country_code`, `city`, `address`, `email`, `phone` and `whatsapp_number` are optional and saved with their country code (`422` when they cannot be, see [Phone numbers](guest-api-documentation.md#phone-numbers)). A new hotel without a timezone or currency takes the account's defaults.
 
+`language` (`en` or `ar`) is optional for a new account and a new hotel (spec 053). A hotel without one uses its account's, else English. It is changed later in the general settings.
+
 A new hotel gets its default teams and categories. It has no owner of its own: the account's owner, if it has one, reaches it at once.
 
 ### Slugs and restoring

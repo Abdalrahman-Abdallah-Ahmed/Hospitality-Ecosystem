@@ -105,6 +105,7 @@ Creates a new user account.
 - `email`: required, valid email, max 255 characters, must be unique in `users`
 - `password`: required, minimum 8 characters
 - `password_confirmation`: required because password must be confirmed
+- `hotel.language`: optional, `en` or `ar` (spec 053): the new hotel's default language, English when missing
 
 ### Success Response
 
@@ -317,6 +318,8 @@ With a super admin's [impersonation token](superadmin-impersonation-api-document
 ## 4. Forgot Password
 
 A user who forgot their password asks for a reset link here. Public: API key only, no login. The emailed link is the same one a super admin can send (see [superadmin-accounts-api-documentation.md](superadmin-accounts-api-documentation.md)), and the user sets the new password with [Set a New Password](#5-set-a-new-password).
+
+The links in password emails end with `&lang=en` or `&lang=ar`, the recipient's language: open the page in it (spec 053).
 
 ### Endpoint
 

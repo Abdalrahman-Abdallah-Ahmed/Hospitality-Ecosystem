@@ -13,8 +13,8 @@ use App\Models\Concerns\SavesFullPhoneNumbers;
 use App\Services\Metering\MeteringService;
 use App\Services\Notifications\NotificationChannels;
 use App\Support\Impersonation\CurrentImpersonation;
+use App\Support\Localization\Locale;
 use App\Support\PhoneNumber;
-use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
 use Database\Factories\UserFactory;
 use DateTimeInterface;
@@ -392,7 +392,7 @@ class User extends Authenticatable implements HasLocalePreference
 
         $home = $this->hotel_id ? Hotel::withTrashed()->find($this->hotel_id) : null;
 
-        return $home ? (string) HotelSettings::for($home)->get('general.language') : (string) config('app.locale');
+        return $home ? Locale::forHotel($home) : Locale::DEFAULT;
     }
 
     /**

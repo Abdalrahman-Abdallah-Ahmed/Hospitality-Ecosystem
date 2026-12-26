@@ -89,8 +89,8 @@ it('tells a stranger nothing about a suspended hotel', function (string $method)
 
     $response = spRequest($this, spUser($own), $method, "/api/hotel/{$a->id}", ['city' => 'Cairo'])->assertForbidden();
 
-    expect($response->json('body.reason'))->toBeNull()
-        ->and($response->json('body.scope'))->toBeNull();
+    // The same refusal as for any hotel they can't reach.
+    expect($response->json('body'))->toBe(['reason' => 'unauthorized']);
 })->with(['GET', 'PUT', 'PATCH']);
 
 it('gives an owner the suspended answer on a suspended hotel, and writes nothing', function (string $method) {
@@ -314,7 +314,7 @@ it('refuses a header naming a hotel out of reach, the same way every time', func
     $user = spUser($a, [$gone], $role, $attributes);
     $gone->delete();
     $headers = ['X-Hotel-Id' => $header($b, $elsewhere, $gone)];
-    $plain = ['message' => 'This action is unauthorized.', 'code' => 403, 'body' => null];
+    $plain = ['message' => 'This action is unauthorized.', 'code' => 403, 'body' => ['reason' => 'unauthorized']];
 
     spRequest($this, $user, 'GET', '/api/team', headers: $headers)->assertForbidden()->assertExactJson($plain);
     spRequest($this, $user, 'POST', '/api/team', ['name' => 'Refused'], $headers)->assertForbidden()->assertExactJson($plain);

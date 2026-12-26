@@ -629,7 +629,7 @@ it('refuses an account owner on every section', function (string $section) {
         ->getJson("/api/superadmin/dashboard/{$section}")
         ->assertForbidden();
 
-    expect($response->json('body'))->toBeNull();
+    expect($response->json('body'))->toBe(['reason' => 'unauthorized']);
 })->with('dashboard sections');
 
 it('refuses a hotel admin before looking at the window', function (string $section) {

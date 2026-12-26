@@ -104,3 +104,11 @@ it('uses the stored home hotel for the country, not the hotel the request works 
     expect($admin->fresh()->phone_number)->toBe('+201121212122')
         ->and($admin->hotel_id)->toBe($home->id);
 });
+
+it('saves a number typed with Arabic-Indic digits in Western ones (spec 053)', function () {
+    [$admin, $hotel] = upnAdmin();
+
+    upnCall($this, $admin, 'POST', '/api/users', [
+        'hotel_id' => $hotel->id, 'name' => 'New Hire', 'email' => 'arabic@example.test', 'password' => 'Password123!', 'phone_number' => '٠١١٢١٢١٢١٢٢',
+    ])->assertCreated()->assertJsonPath('body.phone_number', '+201121212122');
+});

@@ -51,7 +51,7 @@ it('refuses paying from an impersonation session', function () {
     $this->withHeaders([...apiHeaders(), 'Authorization' => "Bearer {$token}"])
         ->postJson("/api/subscription/orders/{$order->id}/pay")
         ->assertForbidden()
-        ->assertJsonPath('message', CurrentImpersonation::REFUSAL);
+        ->assertJsonPath('message', CurrentImpersonation::refusal());
 });
 
 it('refuses a super admin own token on the payment routes', function () {

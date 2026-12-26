@@ -30,7 +30,7 @@ class AiAdvisorController extends Controller
         $user = $request->user();
 
         if (! $user->isAdmin()) {
-            return apiResponse('This action is unauthorized.', 403);
+            return unauthorizedResponse();
         }
 
         if (! $user->hotel) {

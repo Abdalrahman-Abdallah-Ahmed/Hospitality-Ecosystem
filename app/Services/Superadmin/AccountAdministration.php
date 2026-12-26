@@ -4,8 +4,11 @@ namespace App\Services\Superadmin;
 
 use App\Exceptions\DomainRuleException;
 use App\Models\HotelGroup;
+use App\Services\Settings\SettingsWriter;
 use App\Services\Superadmin\Concerns\AppliesAuditedChanges;
 use App\Support\Audit\EventLogger;
+use App\Support\Settings\SettingsSection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,13 +19,17 @@ class AccountAdministration
 {
     use AppliesAuditedChanges;
 
+    public function __construct(private readonly SettingsWriter $settings) {}
+
     /**
      * @param  array<string, mixed>  $attributes
      */
     public function create(array $attributes): HotelGroup
     {
         return DB::transaction(function () use ($attributes) {
-            $account = HotelGroup::create($attributes);
+            $account = new HotelGroup(Arr::except($attributes, 'language'));
+            $this->settings->start($account, SettingsSection::GENERAL, Arr::only($attributes, 'language'));
+            $account->save();
 
             EventLogger::recordPlatform('platform.account.created', $account);
 

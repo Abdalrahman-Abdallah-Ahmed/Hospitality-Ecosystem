@@ -8,8 +8,10 @@ use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureTwoFactorEnrolled;
 use App\Http\Middleware\ResolveTenant;
+use App\Http\Middleware\SetRequestLocale;
 use App\Http\Middleware\UseChosenHotel;
 use App\Http\Middleware\VerifyWhatsAppWebhookSignature;
+use App\Support\Localization\FrameworkErrors;
 use App\Support\Reservations\RoomHoldConflict;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Database\QueryException;
@@ -43,6 +45,9 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // First of all, so a refusal by any later step is in the screen's language (spec 053).
+        $middleware->prepend(SetRequestLocale::class);
+
         $middleware->alias([
             'auth' => Authenticate::class,
             'api.key' => ApiKeyMiddleware::class,
@@ -95,6 +100,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (QueryException $e, Request $request) => RoomHoldConflict::matches($e)
             ? response()->json(['message' => RoomHoldConflict::MESSAGE, 'errors' => ['rooms' => [RoomHoldConflict::MESSAGE]]], 422)
             : null);
+
+        // The framework's own error texts, in the request's language (spec 053).
+        $exceptions->respond(FrameworkErrors::localize(...));
 
         // Unhandled errors go to Sentry once each, scrubbed (spec 017 FR-027).
         // With no DSN configured Sentry is off and this does nothing.

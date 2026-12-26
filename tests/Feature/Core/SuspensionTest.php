@@ -330,12 +330,13 @@ it('tells a stranger nothing about a suspended hotel', function () {
     foreach (['GET', 'PUT'] as $method) {
         $response = spRequest($this, $stranger, $method, "/api/hotel/{$suspended->id}", ['city' => 'Cairo'])->assertForbidden();
 
-        expect($response->json('body.reason'))->toBeNull();
+        // The same refusal as for any hotel they can't reach.
+        expect($response->json('body'))->toBe(['reason' => 'unauthorized']);
     }
 
     $response = spRequest($this, $stranger, 'GET', '/api/user', headers: ['X-Hotel-Id' => $suspended->id])->assertForbidden();
 
-    expect($response->json('body.reason'))->toBeNull();
+    expect($response->json('body'))->toBe(['reason' => 'unauthorized']);
 });
 
 it('refuses a suspended hotel to its owner on its own routes, after authorization', function () {

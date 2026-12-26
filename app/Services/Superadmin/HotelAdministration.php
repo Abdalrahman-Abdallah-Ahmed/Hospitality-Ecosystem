@@ -7,9 +7,12 @@ use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\User;
 use App\Services\Billing\PlanLimits;
+use App\Services\Settings\SettingsWriter;
 use App\Services\Superadmin\Concerns\AppliesAuditedChanges;
 use App\Support\Audit\EventLogger;
+use App\Support\Settings\SettingsSection;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,6 +26,7 @@ class HotelAdministration
 
     public function __construct(
         private readonly PlanLimits $planLimits,
+        private readonly SettingsWriter $settings,
     ) {}
 
     /**
@@ -34,7 +38,10 @@ class HotelAdministration
      */
     public function create(HotelGroup $account, array $attributes): Hotel
     {
-        return TenantContext::withoutScope(fn () => DB::transaction(function () use ($account, $attributes) {
+        $language = Arr::only($attributes, 'language');
+        $attributes = Arr::except($attributes, 'language');
+
+        return TenantContext::withoutScope(fn () => DB::transaction(function () use ($account, $attributes, $language) {
             $trashed = Hotel::onlyTrashed()->where('slug', $attributes['slug'])->first();
 
             if ($trashed && $trashed->hotel_group_id !== $account->getKey()) {
@@ -48,17 +55,24 @@ class HotelAdministration
                 $trashed->restore();
                 $trashed->update($attributes);
 
+                if ($language !== []) {
+                    $this->settings->update($trashed, SettingsSection::GENERAL, $language);
+                }
+
                 EventLogger::recordPlatform('platform.hotel.created', $trashed, context: ['restored' => true]);
 
                 return $trashed->refresh();
             }
 
-            $hotel = Hotel::create([
+            $hotel = new Hotel([
                 'timezone' => $account->default_timezone,
                 'currency' => $account->default_currency,
                 ...$attributes,
                 'hotel_group_id' => $account->getKey(),
             ]);
+            // Before the save: the hotel's default teams are made as it is created.
+            $this->settings->start($hotel, SettingsSection::GENERAL, $language);
+            $hotel->save();
 
             EventLogger::recordPlatform('platform.hotel.created', $hotel);
 

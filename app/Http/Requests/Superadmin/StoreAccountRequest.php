@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Superadmin;
 
+use App\Support\Localization\Locale;
 use App\Support\Money\Currencies;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,7 @@ class StoreAccountRequest extends FormRequest
             'country_code' => ['sometimes', 'nullable', 'string', 'size:2'],
             'default_currency' => ['sometimes', 'string', Rule::in(Currencies::codes())],
             'default_timezone' => ['sometimes', 'string', 'timezone'],
+            'language' => ['sometimes', 'string', Rule::in(Locale::SUPPORTED)],
         ];
     }
 }

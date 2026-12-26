@@ -1,0 +1,65 @@
+# Arabic and English (spec 053)
+
+The system speaks English and Arabic. This page is the rules and the term list. The API details are in
+[settings-api-documentation.md](settings-api-documentation.md#language).
+
+## Which language
+
+| Text | Language |
+| --- | --- |
+| API messages, validation errors, labels, exported files | The request's `X-Locale` header, else English |
+| Staff notices and emails | Each recipient's own: their choice, else their home hotel's, else English |
+| Guest messages and vouchers | The guest's |
+| Text saved for the whole team (system task titles, AI insights, starter content) | The hotel's default language |
+| Platform operational alerts, command line, logs | English |
+
+## Writing a text
+
+1. Wrap it in `__('The sentence.')` and keep the English wording. Arabic goes in `lang/ar.json`.
+2. Inserted values are placeholders: `__('Room :room is not ready.', ['room' => $number])`.
+3. A count that changes the wording uses `trans_choice()`. Arabic needs several plural forms.
+4. A constant cannot call `__()`, so a sentence is returned by a method.
+5. Sets of names go in keyed files (`lang/{en,ar}/*.php`), with the same keys in both.
+6. A new field gets its name in `attributes` of both `validation.php` files, as on the form.
+7. A guest text always passes its language (`Locale::forGuest()`), and an email sent to an address
+   sets `->locale()`. Never let a guest text follow the request.
+8. Text typed by people is shown as typed. Never translate it.
+
+`tests/Feature/Invariants/TranslationCompletenessTest.php` fails when a sentence has no Arabic. Folders
+not translated yet are listed in it as pending; a finished folder is removed from that list.
+
+Who translates what: the API translates what it sends and writes to files. The dashboard translates
+what it writes itself, including its own status labels.
+
+## Term list
+
+**Status: approved by the owner on 2026-12-26.** Every later text follows this table (FR-027).
+
+| English | Arabic | Note |
+| --- | --- | --- |
+| Reservation | الحجز | A room reservation. |
+| Booking (activity) | حجز النشاط | Never just "الحجز", which is the room reservation. |
+| Stay | الإقامة | |
+| Check-in | تسجيل الوصول | |
+| Check-out | تسجيل المغادرة | |
+| No-show | عدم الحضور | |
+| Guest | النزيل | |
+| Room type | نوع الغرفة | |
+| Housekeeping | التدبير المنزلي | |
+| Maintenance | الصيانة | |
+| Activity | النشاط | |
+| Voucher | قسيمة الحجز | As on the printed voucher. |
+| Sale | عملية البيع | "المبيعات" for the screen. |
+| Task | المهمة | |
+| Team | الفريق | |
+| Staff role | الدور الوظيفي | |
+| Permission | الصلاحية | |
+| Credits (AI) | رصيد الذكاء الاصطناعي | |
+| Plan | الخطة | |
+| Insight | الرؤية التحليلية | |
+| Recommendation | التوصية | |
+| AI concierge | المساعد الذكي | As guests and notices call it today. |
+| AI advisor | المستشار الذكي | |
+| Support session | جلسة الدعم | A super admin acting as a hotel user. |
+| Account | الحساب | |
+| Hotel | الفندق | |

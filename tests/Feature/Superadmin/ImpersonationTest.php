@@ -1231,7 +1231,7 @@ it('refuses to change a user or issue a token during a session, whichever code t
     ];
 
     foreach ($attempts as $attempt) {
-        expect($attempt)->toThrow(DomainRuleException::class, CurrentImpersonation::REFUSAL);
+        expect($attempt)->toThrow(DomainRuleException::class, CurrentImpersonation::refusal());
     }
 
     app('auth')->forgetGuards();
@@ -1299,4 +1299,17 @@ it('keeps a super admin\'s platform change out of the hotel\'s log (spec 050)', 
         ->and(imEvents('platform.user.updated'))->toBe(1)
         ->and(imEvents('hotel.updated'))->toBe(0)
         ->and(imEvents('user.updated'))->toBe(0);
+});
+
+it('keeps the screen\'s language in a session without changing the user\'s own (spec 053)', function () {
+    [, $hotel] = spAccount('arabic-session');
+    $user = spUser($hotel);
+    $user->forceFill(['locale' => 'en'])->save();
+    $token = impersonationTokenFor($this, imSuperAdmin(), $user);
+
+    imRequest($this, $token, 'PATCH', '/api/settings/me', ['language' => 'ar'], ['X-Locale' => 'ar'])
+        ->assertForbidden()
+        ->assertJsonPath('message', __('This action is not available while impersonating.', [], 'ar'));
+
+    expect($user->fresh()->locale)->toBe('en');
 });

@@ -16,6 +16,7 @@ use App\Http\Controllers\Superadmin\KnowledgeDocumentController;
 use App\Http\Controllers\Superadmin\KnowledgeRebuildController;
 use App\Http\Controllers\Superadmin\OrderController as SuperadminOrderController;
 use App\Http\Controllers\Superadmin\PaymentController as SuperadminPaymentController;
+use App\Http\Controllers\Superadmin\PersonalSettingsController;
 use App\Http\Controllers\Superadmin\PlanController;
 use App\Http\Controllers\Superadmin\StaffRoleController;
 use App\Http\Controllers\Superadmin\TeamController;
@@ -53,6 +54,9 @@ use Illuminate\Support\Facades\Route;
 // plus `super_admin`.
 Route::get('/usage', [UsageController::class, 'index']);
 Route::get('/ai-cost', [AiCostController::class, 'index']);
+
+// The super admin's own language (spec 053).
+Route::patch('/settings/me', [PersonalSettingsController::class, 'update']);
 
 // Global knowledge: what every hotel's assistant reads. It lives here, and
 // only here, so nothing outside the super-admin stack can change it.

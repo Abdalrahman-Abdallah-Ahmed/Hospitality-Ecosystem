@@ -16,6 +16,7 @@ use App\Models\Task;
 use App\Notifications\GuestRequestNoticeNotification;
 use App\Services\WhatsAppMessageService;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
 use App\Support\PhoneNumber;
 use App\Support\Tenancy\TenantContext;
 use App\Support\WhatsApp\MessagingWindow;
@@ -154,7 +155,7 @@ class SendGuestRequestNoticeJob implements HasHotel, ShouldQueue
             return;
         }
 
-        $locale = $guest->preferred_language === 'ar' ? 'ar' : 'en';
+        $locale = Locale::forGuest($guest);
         $replacements = $this->replacements($task, $guest, $hotel, $locale);
         $text = __("guest_notices.{$key}", $replacements, $locale);
         $phone = PhoneNumber::digits($guest->phone_number);

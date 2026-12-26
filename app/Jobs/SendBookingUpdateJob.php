@@ -15,6 +15,7 @@ use App\Notifications\BookingUpdateNotification;
 use App\Services\Bookings\BookingUpdates;
 use App\Services\WhatsAppMessageService;
 use App\Support\Ai\ConversationAppender;
+use App\Support\Localization\Locale;
 use App\Support\PhoneNumber;
 use App\Support\Settings\HotelSettings;
 use App\Support\Tenancy\TenantContext;
@@ -153,7 +154,7 @@ class SendBookingUpdateJob implements HasHotel, ShouldQueue
             default => null,
         }, function () use ($guest, $hotel, $subject, $text) {
             retry(self::RETRY_BACKOFF_MS, fn () => Notification::route('mail', $guest->email)
-                ->notify(new BookingUpdateNotification($hotel->name, $subject, $text)));
+                ->notify(new BookingUpdateNotification($hotel->name, $subject, $text, Locale::forGuest($guest))));
         });
     }
 
@@ -201,7 +202,7 @@ class SendBookingUpdateJob implements HasHotel, ShouldQueue
     private function message(Collection $updates, Guest $guest, Hotel $hotel): array
     {
         $update = $updates->first();
-        $locale = $guest->preferred_language === 'ar' ? 'ar' : 'en';
+        $locale = Locale::forGuest($guest);
         $bookings = Booking::withTrashed()->whereKey($updates->pluck('booking_id'))
             ->orderBy('scheduled_date')->orderBy('scheduled_time')->orderBy('id')->get();
         $key = $update->kind->value;

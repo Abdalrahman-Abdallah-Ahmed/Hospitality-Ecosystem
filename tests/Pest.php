@@ -24,7 +24,6 @@ use App\Enums\PaymentMethodKind;
 use App\Enums\Permission;
 use App\Enums\SubscriptionState;
 use App\Enums\UserRole;
-use App\Http\Middleware\DenySuperAdmin;
 use App\Jobs\Billing\EnforceBillingStandingJob;
 use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Jobs\PrepareReservationImportJob;
@@ -2355,7 +2354,7 @@ function impersonationTokenFor($test, User $superAdmin, User $target): string
  */
 function assertSuperAdminRefused(TestResponse $response): TestResponse
 {
-    return $response->assertForbidden()->assertJsonPath('message', DenySuperAdmin::REFUSAL);
+    return $response->assertForbidden()->assertJsonPath('body.reason', 'super_admin_token');
 }
 
 /*
