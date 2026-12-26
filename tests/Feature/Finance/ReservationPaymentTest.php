@@ -1,9 +1,12 @@
 <?php
 
 use App\Enums\Permission;
+use App\Enums\ReservationRoomStatus;
 use App\Enums\ReservationStatus;
 use App\Models\Hotel;
 use App\Models\Reservation;
+use App\Models\ReservationRoom;
+use App\Models\Room;
 use App\Models\Sale;
 use App\Models\User;
 use App\Support\Reservations\ReservationCreator;
@@ -48,7 +51,7 @@ it('records a deposit and then the rest, each as a Rooms sale', function () {
         ->assertJsonPath('body.currency', 'EUR')
         ->assertJsonPath('body.sold_at', '2026-09-10T12:00:00.000000Z')
         ->assertJsonPath('body.guest.id', $reservation->guest_id)
-        ->assertJsonPath('body.reservation', ['id' => $reservation->id, 'code' => $reservation->reservation_id])
+        ->assertJsonPath('body.reservation', ['id' => $reservation->id, 'code' => $reservation->reservation_id, 'rooms' => []])
         ->assertJsonPath('body.booking', null)
         ->assertJsonPath('body.room', null)
         ->assertJsonPath('body.created_by.id', $admin->id);
@@ -270,6 +273,87 @@ it('keeps a deposit after the reservation is cancelled or deleted', function () 
     fdGet($this, $admin, "/api/sales/{$sale}")->assertOk()
         ->assertJsonPath('body.voided', false)
         ->assertJsonPath('body.reservation.code', $reservation->reservation_id);
+});
+
+// The reservation's rooms on its sales
+
+/** @return list<array{id: string, room_number: string}> */
+function rpRooms(Room ...$rooms): array
+{
+    return array_map(fn (Room $room) => ['id' => $room->id, 'room_number' => $room->room_number], array_values($rooms));
+}
+
+it('shows the reservation\'s room on every answer about its sale, and stores none', function () {
+    [$hotel, $type, $rooms] = fdHotel(1);
+    $admin = adminOfHotel($hotel);
+    $reservation = fdBook($hotel, $type, [$rooms[0]->id]);
+    $expected = rpRooms($rooms[0]);
+
+    $sale = rpPay($this, $admin, $reservation, ['amount' => 50])->assertCreated()
+        ->assertJsonPath('body.room', null)
+        ->assertJsonPath('body.reservation.rooms', $expected)
+        ->json('body.id');
+
+    fdGet($this, $admin, '/api/sales')->assertOk()->assertJsonPath('body.data.0.reservation.rooms', $expected);
+    fdGet($this, $admin, "/api/sales/{$sale}")->assertOk()->assertJsonPath('body.reservation.rooms', $expected);
+    fdGet($this, $admin, "/api/reservation/{$reservation->id}")->assertOk()->assertJsonPath('body.payments.0.reservation.rooms', $expected);
+    fdPost($this, $admin, "/api/sales/{$sale}/void", ['reason' => 'Wrong'])->assertOk()->assertJsonPath('body.reservation.rooms', $expected);
+
+    expect(Sale::withoutGlobalScopes()->sole()->room_id)->toBeNull();
+});
+
+it('lists the live rooms in line order, without cancelled or unassigned lines', function () {
+    [$hotel, $type, $rooms] = fdHotel(4);
+    $admin = adminOfHotel($hotel);
+    $reservation = fdBook($hotel, $type, [$rooms[2]->id, null, $rooms[0]->id, $rooms[1]->id]);
+    $sale = makeSale($hotel, ['reservation_id' => $reservation->id]);
+    $shown = fn () => fdGet($this, $admin, "/api/sales/{$sale->id}")->assertOk()->json('body.reservation.rooms');
+
+    $lines = $reservation->reservationRooms()->with('room')->get()->filter(fn (ReservationRoom $line) => $line->room !== null);
+    expect($shown())->toHaveCount(3)->toBe(rpRooms(...$lines->pluck('room')));
+
+    $lines->first()->forceFill(['status' => ReservationRoomStatus::CANCELLED])->saveQuietly();
+    expect($shown())->toBe(rpRooms(...$lines->skip(1)->pluck('room')));
+});
+
+it('still shows the rooms of a deleted reservation', function () {
+    [$hotel, $type, $rooms] = fdHotel(1);
+    $reservation = fdBook($hotel, $type, [$rooms[0]->id]);
+    $sale = makeSale($hotel, ['reservation_id' => $reservation->id]);
+    ReservationCreator::delete($reservation);
+
+    fdGet($this, adminOfHotel($hotel), "/api/sales/{$sale->id}")->assertOk()
+        ->assertJsonPath('body.reservation', ['id' => $reservation->id, 'code' => $reservation->reservation_id, 'rooms' => rpRooms($rooms[0])]);
+});
+
+it('keeps the reservation null on a sale without one', function () {
+    [$hotel] = fdHotel(1);
+    $sale = makeSale($hotel);
+
+    fdGet($this, adminOfHotel($hotel), "/api/sales/{$sale->id}")->assertOk()->assertJsonPath('body.reservation', null);
+});
+
+it('lists one sale or ten with the same number of queries', function () {
+    [$hotel, $type, $rooms] = fdHotel(10);
+    $admin = adminOfHotel($hotel);
+    $sell = fn (Room $room) => makeSale($hotel, ['reservation_id' => fdBook($hotel, $type, [$room->id])->id]);
+    $count = function (int $sales) use ($admin) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        fdGet($this, $admin, '/api/sales?per_page=50')->assertOk()->assertJsonCount($sales, 'body.data');
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    $sell($rooms[0]);
+    $count(1);   // warms what is read once per process
+    $one = $count(1);
+    foreach (array_slice([...$rooms], 1) as $room) {
+        $sell($room);
+    }
+
+    expect($count(10))->toBe($one);
 });
 
 // Another currency (spec 052). rpSetup's hotel is in USD and also takes EUR.

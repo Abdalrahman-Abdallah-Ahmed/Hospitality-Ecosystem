@@ -50,3 +50,6 @@
 
 - **Decision**: `Reservation::primaryGuest()` at the time of payment. No stay or room is stored.
 - **Rationale**: A reservation can have several rooms, and a deposit comes before any stay. The sale shows the reservation's code instead.
+- **Note (2026-12-26)**: The API now also shows the reservation's current rooms, as `reservation.rooms` on
+  the sale. They are read from the reservation's lines when the answer is built; still no room or stay is
+  stored on the sale, and `room` keeps its meaning (the room at the time of sale).

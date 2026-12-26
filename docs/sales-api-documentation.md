@@ -60,10 +60,13 @@ Employees without a staff role have none of these permissions.
   `food_drinks` (everyday restaurant, bar and room service), `other` (shop, laundry and the rest) or
   `rooms` (a [reservation payment](#record-a-reservation-payment); never typed or imported).
 - `source`: `manual`, `booking`, `import`, `reservation`.
-- `reservation` is `{ "id": "…", "code": "RES-0042" }` on a room payment, and shows the code of a
-  deleted reservation too.
+- `reservation` is set on a room payment, for a deleted reservation too:
+  `{ "id": "…", "code": "RES-0042", "rooms": [{ "id": "…", "room_number": "204" }] }`.
+  `rooms` are the rooms the reservation has **now**, each once, without cancelled lines. It is always
+  an array: `[]` while no room is assigned, and once the whole reservation is cancelled.
 - `guest`, `room`, `booking`, `reservation`, `created_by` and `voided_by` can be null, and so can `guest.name`.
-- `room` is the room the guest had **at the time of sale**, even if they moved later.
+- `room` is the room the guest had **at the time of sale**, even if they moved later. It is always null
+  on a room payment; show `reservation.rooms` there.
 
 ## List and totals
 
