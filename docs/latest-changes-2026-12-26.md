@@ -24,3 +24,13 @@ One migration adds `sales.reservation_id`.
 
 See [sales-api-documentation.md](sales-api-documentation.md) and
 [reservations-api-documentation.md](reservations-api-documentation.md#payments).
+
+## Sales are always on
+
+The `FEATURE_SALES` setting is removed. This replaces the "off by default" notes above and in
+`latest-changes-2026-12-25.md`.
+
+- Every hotel has the `/api/sales` endpoints, the two payment endpoints, payment fields on
+  bookings and reservations, settlement figures, and the `sales` permission group.
+- `sales_enabled` on the hotel is always `true`.
+- Deploy: `FEATURE_SALES` can be removed from the environment; rebuild the config and route caches.

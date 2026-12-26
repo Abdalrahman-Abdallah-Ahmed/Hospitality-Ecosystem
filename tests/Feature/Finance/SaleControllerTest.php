@@ -8,7 +8,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
-    config(['app.api_key' => 'test-api-key', 'features.sales' => true]);
+    config(['app.api_key' => 'test-api-key']);
 });
 
 // Adding
@@ -224,6 +224,20 @@ it('records room payments only on the reservation', function () {
     fdPost($this, adminOfHotel($hotel), '/api/sales', ['item' => 'Room', 'category' => 'rooms', 'amount' => 100])
         ->assertUnprocessable()
         ->assertJsonPath('errors.category.0', 'Record room payments on the reservation, with Mark as paid.');
+
+    expect(Sale::withoutGlobalScopes()->count())->toBe(0);
+});
+
+it('writes no sale anywhere in a stay', function () {
+    [$hotel, $type, $rooms] = fdHotel(1);
+    $admin = adminOfHotel($hotel);
+    [$stay] = fdStays(fdBook($hotel, $type, [$rooms[0]->id]));
+
+    fdPost($this, $admin, "/api/stays/{$stay->id}/check-in")->assertOk();
+    $booking = abBook($hotel, abActivity($hotel), now($hotel->timezone)->toDateString(), attributes: ['stay_id' => $stay->id]);
+    fdPost($this, $admin, "/api/booking/{$booking->id}/status", ['status' => 'confirmed'])->assertOk();
+    fdPost($this, $admin, "/api/booking/{$booking->id}/status", ['status' => 'realised'])->assertOk();
+    fdPost($this, $admin, "/api/stays/{$stay->id}/check-out")->assertOk();
 
     expect(Sale::withoutGlobalScopes()->count())->toBe(0);
 });

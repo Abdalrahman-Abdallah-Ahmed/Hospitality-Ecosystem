@@ -72,11 +72,8 @@ metric becomes misleading.
 | `realisation_rate` | Did the guest actually attend? | Bookings |
 | `settlement_rate` | Did money arrive, where money was due? | The sales |
 
-*Changed 2026-10-30 (spec 019):* `settlement_rate`, `settled_value` and
-`settled_value_by_currency` are **absent** from the response while
-sales are switched off (`FEATURE_SALES`, off by default; see
-[sales-api-documentation.md](sales-api-documentation.md#switched-off-by-default)).
-The other figures are unaffected.
+*Changed 2026-12-26:* `settlement_rate`, `settled_value` and `settled_value_by_currency` are
+always present; sales can no longer be switched off.
 
 ### `fulfilment_gap` — the diagnostic
 

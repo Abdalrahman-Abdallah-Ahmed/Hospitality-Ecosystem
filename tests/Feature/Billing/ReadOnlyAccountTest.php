@@ -65,7 +65,6 @@ it('refuses writes with 402 and keeps reads working (US3-2, US3-3)', function ()
 });
 
 it('shows sales but records none while read-only (spec 049)', function () {
-    config(['features.sales' => true]);
     [$owner, $account, [$hotel]] = blAccount();
     $sale = makeSale($hotel);
     $booking = slBooking($hotel);

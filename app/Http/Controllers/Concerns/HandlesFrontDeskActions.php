@@ -42,7 +42,7 @@ trait HandlesFrontDeskActions
     private function checkedIn(array $result): JsonResponse
     {
         return apiResponse('Checked in.', 200, [
-            'reservation' => ReservationResource::make($result['reservation']->loadBalance()),
+            'reservation' => ReservationResource::make($result['reservation']->loadPaidAmount()),
             'stays' => StayResource::collection($result['stays']),
             'warnings' => $result['warnings'],
         ]);
@@ -54,7 +54,7 @@ trait HandlesFrontDeskActions
     private function checkedOut(array $result): JsonResponse
     {
         return apiResponse('Checked out.', 200, [
-            'reservation' => ReservationResource::make($result['reservation']->loadBalance()),
+            'reservation' => ReservationResource::make($result['reservation']->loadPaidAmount()),
             'stays' => StayResource::collection($result['stays']),
             'cleaning_tasks' => TaskResource::collection($result['cleaning_tasks']),
             'activity_bookings' => AffectedBookingsResource::make($result['activity_bookings']),
@@ -70,7 +70,7 @@ trait HandlesFrontDeskActions
     private function noShowResult(string $message, array $result): JsonResponse
     {
         return apiResponse($message, 200, [
-            'reservation' => ReservationResource::make($result['reservation']->loadBalance()),
+            'reservation' => ReservationResource::make($result['reservation']->loadPaidAmount()),
             'stays' => StayResource::collection($result['stays']),
             'warnings' => $result['warnings'],
             'activity_bookings' => AffectedBookingsResource::make($result['activity_bookings']),

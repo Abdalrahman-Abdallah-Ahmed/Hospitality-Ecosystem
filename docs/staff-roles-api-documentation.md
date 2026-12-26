@@ -254,7 +254,7 @@ Validation errors (`422`) use Laravel's default shape `{ "message": "...", "erro
 
 Returns everything a role editor needs: all permissions grouped by resource, plus the defaults for employees without a role. Labels are English display text generated from the values.
 
-*Changed 2026-12-25 (spec 049):* while sales are switched off (`FEATURE_SALES`, off by default) the `sales` group is left out, because its endpoints answer `404`. Roles that already hold `sales.*` keep it. The `transactions` group no longer exists: a role that held it holds nothing in its place, so grant the new permissions.
+*Changed 2026-12-25 (spec 049):* the `transactions` group no longer exists: a role that held it holds nothing in its place, so grant the new permissions.
 
 HTTP `200`:
 

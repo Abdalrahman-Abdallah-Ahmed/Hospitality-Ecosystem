@@ -10,7 +10,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
-    config(['app.api_key' => 'test-api-key', 'features.sales' => true]);
+    config(['app.api_key' => 'test-api-key']);
 });
 
 it('records the full payment of a booking as one sale and changes nothing on the booking', function (string $status) {

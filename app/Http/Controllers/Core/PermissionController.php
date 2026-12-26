@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Core;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\StaffRole;
-use App\Support\Features;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
 
@@ -21,10 +20,6 @@ class PermissionController extends Controller
         $this->authorize('viewAny', StaffRole::class);
 
         $groups = collect(Permission::cases())
-            // While sales are off their endpoints answer 404, so the role
-            // editor does not offer them. Roles keep what they already hold.
-            ->reject(fn (Permission $permission) => $permission->group() === Features::SALES
-                && ! Features::enabled(Features::SALES))
             ->groupBy(fn (Permission $permission) => $permission->group())
             ->map(fn ($permissions, string $group) => [
                 'group' => $group,

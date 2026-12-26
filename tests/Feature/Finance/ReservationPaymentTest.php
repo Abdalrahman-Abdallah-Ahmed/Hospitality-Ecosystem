@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
-    config(['app.api_key' => 'test-api-key', 'features.sales' => true]);
+    config(['app.api_key' => 'test-api-key']);
 });
 
 /** @return array{0: Hotel, 1: User, 2: Reservation} */

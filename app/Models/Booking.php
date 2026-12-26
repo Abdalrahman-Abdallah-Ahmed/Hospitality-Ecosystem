@@ -14,7 +14,6 @@ use App\Enums\PriceBasis;
 use App\Enums\TaskStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
-use App\Support\Features;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -227,14 +226,13 @@ class Booking extends Model
     }
 
     /**
-     * What to load for BookingResource to show whether it is paid: nothing
-     * while sales are switched off (spec 049).
+     * What to load for BookingResource to show whether it is paid (spec 049).
      *
      * @return list<string>
      */
     public static function paymentRelation(): array
     {
-        return Features::enabled(Features::SALES) ? ['activeSale'] : [];
+        return ['activeSale'];
     }
 
     public function isPaid(): bool

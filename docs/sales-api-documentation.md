@@ -16,18 +16,10 @@ These endpoints replaced `/api/transaction` on 2026-12-25; see
 > **Super admins:** a super admin's own token gets `403` on every endpoint here. They reach a hotel
 > only through an [impersonation session](superadmin-impersonation-api-documentation.md).
 
-## Switched off by default
+## Availability
 
-Sales are off unless the platform setting `FEATURE_SALES=true` is configured. It is the same for
-every hotel, and no endpoint or role can turn it on. While off, every endpoint here answers, for
-every role and before any permission check:
-
-```json
-HTTP 404
-{ "message": "The sales feature is not enabled.", "code": 404, "body": null }
-```
-
-`sales_enabled` on the [hotel](hotel-api-documentation.md) tells the frontend whether to show Sales.
+Sales are on for every hotel; who can use them is decided by the `sales.*` permissions.
+`sales_enabled` on the [hotel](hotel-api-documentation.md) is always `true`.
 
 ## Endpoints
 

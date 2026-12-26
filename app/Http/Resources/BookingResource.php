@@ -15,7 +15,7 @@ class BookingResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        // Loaded only while sales are on: Booking::paymentRelation(). Anyone who
+        // Present where Booking::paymentRelation() was loaded. Anyone who
         // sees the booking sees that it is paid; the sale itself needs its own
         // permission (spec 049).
         $showsPayment = $this->resource->relationLoaded('activeSale');

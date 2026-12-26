@@ -314,8 +314,7 @@ without it, `404` for another hotel's reservation, `422` for an unknown
 
 ## Payments
 
-*Added 2026-12-26 (spec 051).* Only while [sales are switched on](sales-api-documentation.md#switched-off-by-default);
-otherwise neither field is present.
+*Added 2026-12-26 (spec 051).* Both fields are always present (see [sales](sales-api-documentation.md#availability)).
 
 The list, the detail and the answers to create, update, check-in, check-out, no-show and room
 assignment carry the balance:

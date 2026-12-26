@@ -179,8 +179,7 @@ is paid when it has a sale that is not voided (`Booking::isPaid()`, one at most 
 index); never store that on the booking, and never let payment and booking status change each other.
 Who was in a room at a past moment comes from `App\Support\Stays\RoomOccupancy`, never from
 `stays.room_id`, which a room move overwrites. A reservation is paid in parts (spec 051), each a `rooms`
-sale; `App\Support\Sales\ReservationBalance` is the only place that works out its balance. All of it
-sits behind `FEATURE_SALES`, off by default.
+sale; `App\Support\Sales\ReservationBalance` is the only place that works out its balance.
 
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is

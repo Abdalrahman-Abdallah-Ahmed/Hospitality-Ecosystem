@@ -26,8 +26,6 @@
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
         <server name="APP_ENV" value="testing"/>
-        <env name="FEATURE_SALES" value="false" force="true"/>
-        <server name="FEATURE_SALES" value="false"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
         <server name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BILLING_GATEWAY_DRIVER" value="none" force="true"/>

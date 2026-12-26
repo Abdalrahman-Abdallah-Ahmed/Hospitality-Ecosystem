@@ -6,7 +6,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
-    config(['app.api_key' => 'test-api-key', 'features.sales' => true]);
+    config(['app.api_key' => 'test-api-key']);
 });
 
 it('adds up sales by currency and category, leaving voided ones out', function () {

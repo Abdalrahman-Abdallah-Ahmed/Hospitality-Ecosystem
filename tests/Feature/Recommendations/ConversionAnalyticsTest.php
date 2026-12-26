@@ -18,8 +18,6 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    // Sales are off by default (spec 049); these tests exercise it.
-    config(['features.sales' => true]);
 });
 
 function conversionReport(User $admin)

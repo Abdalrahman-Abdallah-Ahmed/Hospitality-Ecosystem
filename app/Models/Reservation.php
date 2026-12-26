@@ -9,7 +9,6 @@ use App\Enums\StayStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsEvents;
 use App\Support\Bookings\AffectedBookings;
-use App\Support\Features;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -238,19 +237,12 @@ class Reservation extends Model
     }
 
     /**
-     * For an API answer: the balance is shown only while sales are on, read
+     * For an API answer: the balance, read
      * with one subquery however many reservations there are.
      */
     public function scopeWithBalance(Builder $query): void
     {
-        if (Features::enabled(Features::SALES)) {
-            $query->withSum(self::paidAmount(), 'covered_amount');
-        }
-    }
-
-    public function loadBalance(): static
-    {
-        return Features::enabled(Features::SALES) ? $this->loadPaidAmount() : $this;
+        $query->withSum(self::paidAmount(), 'covered_amount');
     }
 
     /**

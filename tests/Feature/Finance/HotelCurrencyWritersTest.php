@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
-    config(['app.api_key' => 'test-api-key', 'features.sales' => true]);
+    config(['app.api_key' => 'test-api-key']);
 });
 
 /** A hotel in EGP that also takes USD. */

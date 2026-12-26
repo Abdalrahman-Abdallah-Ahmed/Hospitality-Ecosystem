@@ -175,7 +175,7 @@ class RoomController extends Controller
         );
 
         return apiResponse('Rooms updated.', 200, [
-            'reservation' => ReservationResource::make($result['reservation']->load(self::RESERVATION_RELATIONS)->loadBalance()),
+            'reservation' => ReservationResource::make($result['reservation']->load(self::RESERVATION_RELATIONS)->loadPaidAmount()),
             'warnings' => $result['warnings'],
         ]);
     }

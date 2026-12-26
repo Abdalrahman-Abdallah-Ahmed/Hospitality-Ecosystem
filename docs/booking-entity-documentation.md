@@ -13,10 +13,9 @@ separate from the two events either side of it.
 | **Booking** | **A commitment exists** | `bookings` — this entity |
 | Settlement | Money moved, whenever it moved | `sales` (spec 049) |
 
-*Changed 2026-12-25 (spec 049):* while sales are switched on (`FEATURE_SALES`, off by
-default), the booking list, detail and every changed booking carry `paid`, `can_be_paid`
+*Changed 2026-12-25 (spec 049):* the booking list, detail and every changed booking carry `paid`, `can_be_paid`
 (confirmed, attended or no-show, not `included`, not paid) and, for users with
-`sales.view`, `sale_id`. While off, none of the three is present. `transactions` is gone.
+`sales.view`, `sale_id`. `transactions` is gone.
 A booking is marked as paid with
 [`POST /api/booking/{id}/pay`](sales-api-documentation.md#mark-a-booking-as-paid).
 

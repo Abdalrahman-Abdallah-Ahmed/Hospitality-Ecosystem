@@ -33,7 +33,6 @@ use App\Services\NoShowService;
 use App\Services\Reservations\ReservationCommands;
 use App\Services\StayLifecycleService;
 use App\Support\Export\ReservationsExport;
-use App\Support\Features;
 use App\Support\RequestRules\GenericQuery;
 use App\Support\Reservations\ReservationCreator;
 use Illuminate\Database\Eloquent\Builder;
@@ -169,7 +168,7 @@ class ReservationController extends Controller
         });
 
         return $this->deprecated(
-            apiResponse('Reservation created successfully.'.$this->deprecationNote($reservation, $lifecycle), 201, ReservationResource::make($reservation->load(self::RELATIONS)->loadBalance())),
+            apiResponse('Reservation created successfully.'.$this->deprecationNote($reservation, $lifecycle), 201, ReservationResource::make($reservation->load(self::RELATIONS)->loadPaidAmount())),
             $reservation,
             $lifecycle,
         );
@@ -182,9 +181,9 @@ class ReservationController extends Controller
     {
         $this->authorize('view', $reservation);
 
-        $reservation->load(self::RELATIONS)->loadBalance();
+        $reservation->load(self::RELATIONS)->loadPaidAmount();
 
-        if (Features::enabled(Features::SALES) && $request->user()->can('viewAny', Sale::class)) {
+        if ($request->user()->can('viewAny', Sale::class)) {
             $reservation->load(['payments' => fn ($payments) => $payments->with(SaleResource::RELATIONS)]);
         }
 
@@ -250,7 +249,7 @@ class ReservationController extends Controller
             apiResponse(
                 'Reservation updated successfully.'.$this->deprecationNote($reservation, $lifecycle).collect($reservation->roomWarnings)->map(fn (string $warning) => " {$warning}")->implode(''),
                 200,
-                ReservationResource::make($reservation->load(self::RELATIONS)->loadBalance()),
+                ReservationResource::make($reservation->load(self::RELATIONS)->loadPaidAmount()),
             ),
             $reservation,
             $lifecycle,

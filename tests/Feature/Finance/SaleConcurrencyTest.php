@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 uses(DatabaseTruncation::class);
 
 beforeEach(function () {
-    config(['features.sales' => true, 'database.connections.pgsql_b' => config('database.connections.'.config('database.default'))]);
+    config(['database.connections.pgsql_b' => config('database.connections.'.config('database.default'))]);
 });
 
 afterEach(function () {

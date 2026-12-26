@@ -2,7 +2,6 @@
 
 use App\Http\Middleware\ApiKeyMiddleware;
 use App\Http\Middleware\DenySuperAdmin;
-use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureNotImpersonating;
 use App\Http\Middleware\EnsureNotSuspended;
 use App\Http\Middleware\EnsureSubscriptionActive;
@@ -56,7 +55,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'two_factor_enrolled' => EnsureTwoFactorEnrolled::class,
             'no_super_admin' => DenySuperAdmin::class,
             'super_admin' => EnsureSuperAdmin::class,
-            'feature' => EnsureFeatureEnabled::class,
             'whatsapp.signature' => VerifyWhatsAppWebhookSignature::class,
         ]);
 
@@ -65,10 +63,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // not found (404), instead of being loaded, validated and then
         // refused by the policy (spec 017 FR-005).
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenant::class);
-
-        // A switched-off feature answers before any of its records is looked
-        // up, so every id gets the same "not enabled" 404 (spec 019).
-        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureFeatureEnabled::class);
 
         // A suspended hotel leaves the tenant scope before any record is looked
         // up, so its record ids are not found (spec 024).

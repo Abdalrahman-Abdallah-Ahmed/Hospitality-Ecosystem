@@ -32,9 +32,6 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    // Sales are off by default (spec 049); on here so its routes are
-    // actually looked up and the isolation rules test them.
-    config(['features.sales' => true]);
 });
 
 /**

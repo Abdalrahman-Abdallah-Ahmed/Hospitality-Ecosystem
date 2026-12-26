@@ -262,19 +262,16 @@ Route::middleware('api.key')->group(function () {
         Route::get('/booking/{booking}', [BookingController::class, 'show']);
         Route::patch('/booking/{booking}', [BookingController::class, 'update']);
         Route::get('/analytics/conversion', [AnalyticsController::class, 'conversion']);
-        // Sales are off unless config('features.sales') is on (D11, spec 049).
-        Route::middleware('feature:sales')->group(function () {
-            Route::get('/sales/summary', [SaleController::class, 'summary']);
-            Route::get('/sales/stay-options', [SaleController::class, 'stayOptions']);
-            Route::get('/sales/import/template', [SaleController::class, 'importTemplate']);
-            Route::post('/sales/import', [SaleController::class, 'import']);
-            Route::get('/sales', [SaleController::class, 'index']);
-            Route::post('/sales', [SaleController::class, 'store']);
-            Route::get('/sales/{sale}', [SaleController::class, 'show']);
-            Route::post('/sales/{sale}/void', [SaleController::class, 'void']);
-            Route::post('/booking/{booking}/pay', [SaleController::class, 'pay']);
-            Route::post('/reservation/{reservation}/payments', [SaleController::class, 'payReservation']);
-        });
+        Route::get('/sales/summary', [SaleController::class, 'summary']);
+        Route::get('/sales/stay-options', [SaleController::class, 'stayOptions']);
+        Route::get('/sales/import/template', [SaleController::class, 'importTemplate']);
+        Route::post('/sales/import', [SaleController::class, 'import']);
+        Route::get('/sales', [SaleController::class, 'index']);
+        Route::post('/sales', [SaleController::class, 'store']);
+        Route::get('/sales/{sale}', [SaleController::class, 'show']);
+        Route::post('/sales/{sale}/void', [SaleController::class, 'void']);
+        Route::post('/booking/{booking}/pay', [SaleController::class, 'pay']);
+        Route::post('/reservation/{reservation}/payments', [SaleController::class, 'payReservation']);
         // Creating and deleting a hotel is a platform action: routes/superadmin.php.
         // The list keeps every hotel, because it is how a client chooses one.
         Route::resource('/hotel', HotelController::class)->except(['store', 'destroy', 'edit', 'create'])

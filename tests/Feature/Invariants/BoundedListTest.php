@@ -15,8 +15,6 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
-    // Sales are off by default (spec 049); its list route is paged too.
-    config(['features.sales' => true]);
 });
 
 it('pages every list route and refuses an oversized page', function () {
