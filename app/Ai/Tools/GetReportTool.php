@@ -120,7 +120,6 @@ class GetReportTool implements ReadsData, Tool
             'occupancy' => $figures['occupancy'],
             // One figure per currency; never add them together.
             'booking_value_today' => $figures['booking_value_today'],
-            'room_revenue_today' => $figures['room_revenue_today'],
         ];
     }
 

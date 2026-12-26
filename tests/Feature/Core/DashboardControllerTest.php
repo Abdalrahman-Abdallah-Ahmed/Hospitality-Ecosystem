@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\Sale;
 use App\Models\Stay;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -111,35 +113,84 @@ it('computes occupancy for a non-today date from stay events', function () {
     expect($occupancy['historical_supported'])->toBeTrue();
 });
 
-it('sums room_revenue_today from stays currently in house', function () {
-    [$admin, $hotel] = userWithOwnHotel();
-    $guest = Guest::create(['hotel_id' => $hotel->id, 'external_id' => 'ext-1', 'channel' => 'booking_com']);
+// Money received today
 
-    Stay::create([
+function dashboardSale(Hotel $hotel, float $amount, array $attributes = []): Sale
+{
+    return Sale::create([
         'hotel_id' => $hotel->id,
-        'guest_id' => $guest->id,
-        'planned_arrival_date' => now()->toDateString(),
-        'planned_departure_date' => now()->addDays(3)->toDateString(),
-        'status' => 'in_house',
-        'room_revenue' => 300,
+        'item' => 'Payment',
+        'category' => 'activities',
+        'amount' => $amount,
         'currency' => 'USD',
+        'sold_at' => now(),
+        'source' => 'manual',
+        ...$attributes,
     ]);
+}
 
-    // Not in house — must not count.
+it('counts only what was paid today, not the value of the reservation', function () {
+    [$admin, $hotel] = userWithOwnHotel();
+    $guest = abGuest($hotel);
+    $reservation = Reservation::create([
+        'hotel_id' => $hotel->id, 'guest_id' => $guest->id, 'reservation_id' => 'RES-PART',
+        'arrival_date' => now()->toDateString(), 'departure_date' => now()->addDays(3)->toDateString(),
+        'reservation_value' => 1000, 'currency' => 'USD',
+    ]);
     Stay::create([
-        'hotel_id' => $hotel->id,
-        'guest_id' => $guest->id,
-        'planned_arrival_date' => now()->toDateString(),
-        'planned_departure_date' => now()->addDays(3)->toDateString(),
-        'status' => 'expected',
-        'room_revenue' => 500,
+        'hotel_id' => $hotel->id, 'guest_id' => $guest->id, 'status' => 'in_house',
+        'planned_arrival_date' => now()->toDateString(), 'planned_departure_date' => now()->addDays(3)->toDateString(),
+        'room_revenue' => 1000, 'currency' => 'USD',
+    ]);
+    $body = fn () => fdGet($this, $admin, '/api/dashboard')->assertOk()->json('body');
+
+    expect($body()['received_today'])->toBe([['currency' => 'USD', 'amount' => '0.00']])
+        ->and($body())->not->toHaveKey('room_revenue_today');
+
+    // A payment shows at once, although the rest of the dashboard is cached.
+    dashboardSale($hotel, 400, [
+        'category' => 'rooms', 'source' => 'reservation', 'reservation_id' => $reservation->id,
+        'covered_amount' => 400, 'covered_currency' => 'USD',
     ]);
 
-    $response = $this->withHeaders(dashboardApiHeaders())->actingAs($admin, 'sanctum')
-        ->getJson('/api/dashboard');
+    expect($body()['received_today'])->toBe([['currency' => 'USD', 'amount' => '400.00']])
+        ->and($body()['booking_value_today'])->toBe([['currency' => 'USD', 'amount' => '1000.00']]);
+});
 
-    $response->assertOk();
-    expect($response->json('body.room_revenue_today'))->toBe([['currency' => 'USD', 'amount' => '300.00']]);
+it('leaves out voided sales, other days and other hotels, and keeps currencies apart', function () {
+    [$admin, $hotel] = userWithOwnHotel();
+    [, $otherHotel] = userWithOwnHotel();
+    dashboardSale($hotel, 100);
+    dashboardSale($hotel, 50, ['currency' => 'EUR']);
+    dashboardSale($hotel, 7)->forceFill(['voided_at' => now(), 'void_reason' => 'Mistake'])->save();
+    dashboardSale($hotel, 9, ['sold_at' => now()->subDay()]);
+    dashboardSale($otherHotel, 11);
+
+    expect(fdGet($this, $admin, '/api/dashboard')->assertOk()->json('body.received_today'))
+        ->toBe([['currency' => 'USD', 'amount' => '100.00'], ['currency' => 'EUR', 'amount' => '50.00']]);
+});
+
+it('takes today as the hotel\'s own day', function () {
+    [$admin, $hotel] = userWithOwnHotel();
+    $hotel->update(['timezone' => 'Africa/Cairo']);
+    $this->travelTo('2026-01-10 23:00:00'); // already 01:00 on the 11th in Cairo
+    dashboardSale($hotel, 20);
+    dashboardSale($hotel, 30, ['sold_at' => '2026-01-10 21:00:00']);
+
+    expect(fdGet($this, $admin, '/api/dashboard')->assertOk()->json('body.received_today'))
+        ->toBe([['currency' => 'USD', 'amount' => '20.00']]);
+});
+
+it('shows received money only with sales.view, whoever filled the cache', function () {
+    [$admin, $hotel] = userWithOwnHotel();
+    dashboardSale($hotel, 100);
+    $without = fdEmployee($hotel, [Permission::DASHBOARD_VIEW]);
+    $with = fdEmployee($hotel, [Permission::DASHBOARD_VIEW, Permission::SALES_VIEW]);
+    $received = fn (User $user) => fdGet($this, $user, '/api/dashboard')->assertOk()->json('body.received_today');
+
+    expect($received($admin))->toBe([['currency' => 'USD', 'amount' => '100.00']])
+        ->and($received($without))->toBeNull()
+        ->and($received($with))->toBe([['currency' => 'USD', 'amount' => '100.00']]);
 });
 
 // VIP guests

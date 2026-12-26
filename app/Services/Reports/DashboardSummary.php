@@ -12,6 +12,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\Stay;
 use App\Models\Task;
+use App\Support\Sales\SaleQuery;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,8 +66,21 @@ class DashboardSummary
             'vip_guests' => $vipGuests,
             'occupancy' => $this->occupancyOn($hotel, $date, $today),
             'booking_value_today' => $this->perCurrency($hotel, Reservation::whereDate('created_at', $today), 'reservation_value'),
-            'room_revenue_today' => $this->perCurrency($hotel, Stay::where('status', StayStatus::IN_HOUSE), 'room_revenue'),
         ];
+    }
+
+    /**
+     * The money the hotel received today, on its own day, voided sales left
+     * out: the same sales as the sales list shows for that day. Kept out of
+     * for(), because it needs `sales.view` and the Admin AI never reads sales.
+     *
+     * @return list<array{currency: string, amount: string}>
+     */
+    public function receivedToday(Hotel $hotel): array
+    {
+        $today = CarbonImmutable::now($hotel->timezone ?: 'UTC')->toDateString();
+
+        return $this->perCurrency($hotel, SaleQuery::for($hotel, ['from' => $today, 'to' => $today])->active(), 'amount');
     }
 
     /**

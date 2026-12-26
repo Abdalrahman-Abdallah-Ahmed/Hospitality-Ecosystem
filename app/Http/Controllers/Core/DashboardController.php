@@ -46,11 +46,11 @@ class DashboardController extends Controller
         // resolve() only converts the outer level, nested resources (a
         // reservation's rooms, a VIP's stays) stay objects, and with
         // `cache.serializable_classes` off they come back from the cache as
-        // incomplete classes that encode as `{}`. plain() removes them. `v3`
-        // retires entries with the money figures as single numbers.
+        // incomplete classes that encode as `{}`. plain() removes them. `v4`
+        // retires entries that still hold `room_revenue_today`.
         $hotelIds = TenantContext::hotelIds();
         $scope = $hotelIds === null ? 'all' : md5(implode(',', collect($hotelIds)->sort()->all()));
-        $key = "dashboard:v3:{$scope}:".now()->toDateString().':'.($date?->toDateString() ?? 'today');
+        $key = "dashboard:v4:{$scope}:".now()->toDateString().':'.($date?->toDateString() ?? 'today');
 
         $data = Cache::remember($key, self::CACHE_SECONDS, function () use ($summary, $hotel, $date, $request) {
             // The figures live in DashboardSummary, shared with the Admin AI.
@@ -67,9 +67,13 @@ class DashboardController extends Controller
                 'vip_guests' => $this->plain(VipGuestResource::collection($figures['vip_guests']), $request),
                 'occupancy' => $figures['occupancy'],
                 'booking_value_today' => $figures['booking_value_today'],
-                'room_revenue_today' => $figures['room_revenue_today'],
             ];
         });
+
+        // Never cached: the entry above is shared by users who may not see sales.
+        $data['received_today'] = $request->user()->hasPermission(Permission::SALES_VIEW)
+            ? $summary->receivedToday($hotel)
+            : null;
 
         return apiResponse('Dashboard data fetched successfully.', 200, $data);
     }

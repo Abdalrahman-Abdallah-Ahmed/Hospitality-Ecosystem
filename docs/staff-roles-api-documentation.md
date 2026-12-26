@@ -76,7 +76,7 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `bookings.override_capacity` | `capacity_override: true` on `POST /api/booking` and `PATCH /api/booking/{id}` (never a default) |
 | `bookings.export` | `GET /api/booking/export` (*added 2026-11-03*; not a default) |
 | `conversations.view` | `GET /api/conversations`, `GET /api/conversations/{id}` (*added 2026-10-10*; never an employee default — guest conversations are protected guest data) |
-| `dashboard.view` | `GET /api/dashboard` |
+| `dashboard.view` | `GET /api/dashboard` (`received_today` also needs `sales.view`) |
 | `guests.view` | `GET /api/guest`, `GET /api/guest/{id}` |
 | `guests.create` | `POST /api/guest` |
 | `guests.update` | `PUT /api/guest/{id}`, `PUT /api/guest/{id}/contact-preference` |

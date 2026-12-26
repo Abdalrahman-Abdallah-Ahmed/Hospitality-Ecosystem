@@ -9,7 +9,7 @@ answer is `403`.
 hotels the caller can see, per server day and per `date`. Calls within that window return
 the same figures; a caller who can see a different set of hotels (a group admin, a super
 admin, a single-hotel employee), or a call for another `date`, is computed separately. The permission check runs on every call, before the cache
-is read.
+is read. `received_today` is not part of the cache.
 
 > **Super admins (spec 028, 2026-11-10):** a super admin's own token gets `403` `Super admins use /api/superadmin.` on every endpoint in this document, before any record is looked up. A super admin reaches a hotel only through an [impersonation session](superadmin-impersonation-api-documentation.md), which acts as the hotel user with that user's permissions.
 
@@ -118,7 +118,7 @@ HTTP `200 OK`:
       "historical_supported": true
     },
     "booking_value_today": [{ "currency": "EGP", "amount": "5000.00" }, { "currency": "USD", "amount": "100.00" }],
-    "room_revenue_today": [{ "currency": "EGP", "amount": "450.00" }]
+    "received_today": [{ "currency": "EGP", "amount": "450.00" }]
   }
 }
 ```
@@ -137,7 +137,7 @@ HTTP `200 OK`:
 | `vip_guests` | Guests flagged `is_vip` at the caller's hotel who are checked in now (a stay with `status: in_house`) or due to arrive today (`status: expected` with `planned_arrival_date` today), ordered by first name. Each entry has `id`, `first_name`, `last_name`, `preferred_language` and `stays`. `stays` holds only those matching stays, each with `room` loaded; `room` can be `null`. **No email or phone number:** this endpoint is open to every hotel user, and guest contact details are admin-only. Not affected by `?date=`. For every VIP guest, use `GET /api/guest?filter[is_vip]=true`. |
 | `occupancy` | See [Occupancy Object](#occupancy-object) below. **Replaces** the old flat `occupancy_percentage` field. |
 | `booking_value_today` | Sum of `reservation_value` of the reservations **created today** (`created_at`, not `arrival_date`), cancelled ones included, **one entry per currency** and never added together: the hotel's own first, then by code. With nothing to count, one `"0.00"` entry in the hotel's currency. |
-| `room_revenue_today` | Sum of `room_revenue` of the stays currently `in_house`, in the same per-currency shape. A stay's `room_revenue` comes from its reservation's `reservation_value`. |
+| `received_today` | Money the hotel received today: the sum of its sales (every category, reservation payments included) with `sold_at` on the hotel's current day, in its own timezone, voided ones left out, in the same per-currency shape. **`null` for a user without `sales.view`**: hide the figure. Never cached, so a payment shows at once. Not affected by `?date=`. |
 
 #### Occupancy Object
 
@@ -204,9 +204,10 @@ curl -X GET http://your-domain.com/api/dashboard \
 - These arrival/departure lists are **not** status-filtered — cancelled reservations for today still show up; filter client-side if that matters for the widget.
 - Rooms on a reservation are in `rooms[]`; a line's `room` can be `null` (unassigned) — null-check before reading `rooms[i].room.room_number`.
 - **New:** `vip_guests` / `vip_guests_count` list VIP guests checked in now or arriving today, with their current stay and room, for a VIP widget. They carry no contact details.
-- **Breaking change:** the old flat `occupancy_percentage` and `revenue_today` fields are gone. `occupancy_percentage` is now `occupancy.percentage`. `revenue_today` is renamed `booking_value_today` (same value, honest name) — the old name implied stay revenue, which is what `room_revenue_today` is for.
-- *2026-12-27 (spec 052), breaking:* `booking_value_today` and `room_revenue_today` are lists of `{ currency, amount }`, not single numbers. Show one figure per entry, in its own currency.
-- **`occupancy` and `room_revenue_today` now work for any date** (Phase 1 WP-2 shipped): `occupancy.occupied_rooms`/`percentage` are real numbers for a past/future `?date=` too (computed from `stays`, `basis: "stay_events"`), not `null` like they briefly were. `room_revenue_today` is a real sum of in-house stays' room revenue, not always `null` anymore.
+- **Breaking change:** the old flat `occupancy_percentage` and `revenue_today` fields are gone. `occupancy_percentage` is now `occupancy.percentage`. `revenue_today` is renamed `booking_value_today` (same value, honest name) — the old name implied money received, which is what `received_today` is for.
+- *2026-12-26, breaking:* `room_revenue_today` is removed. It was the full agreed value of every stay in house, whatever had been paid. Use `received_today`.
+- *2026-12-27 (spec 052), breaking:* `booking_value_today` is a list of `{ currency, amount }`, not a single number. Show one figure per entry, in its own currency.
+- **`occupancy` now works for any date** (Phase 1 WP-2 shipped): `occupancy.occupied_rooms`/`percentage` are real numbers for a past/future `?date=` too (computed from `stays`, `basis: "stay_events"`), not `null` like they briefly were.
 - A user with no hotel gets a `403`, not an empty dashboard. So does a super admin's own token, with `Super admins use /api/superadmin.`
 
 ## Related Docs
