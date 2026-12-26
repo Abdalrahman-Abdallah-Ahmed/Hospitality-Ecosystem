@@ -38,8 +38,6 @@ class HotelResource extends JsonResource
             'inspection_required' => (bool) $this->inspection_required,
             // Guest memories on or off for this hotel (SPEC-084 FR-032).
             'guest_memories_enabled' => (bool) ($this->guest_memories_enabled ?? true),
-            // Sales are part of every hotel; kept because the frontend reads it.
-            'sales_enabled' => true,
             'hotel_group' => HotelGroupResource::make($this->whenLoaded('hotelGroup')),
             // The setup wizard's state (spec 033), where the relation was loaded:
             // register, login, GET /user and GET /hotel/{id}, not the list.

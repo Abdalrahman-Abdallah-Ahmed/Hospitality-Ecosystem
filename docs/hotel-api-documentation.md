@@ -137,9 +137,6 @@ Field notes for the UI:
 - `inspection_required` (*added 2026-10-04*, default `false`): when `true`, a completed
   clean creates an inspection task and a room counts as ready only once inspected. Rooms
   cleaned before it was turned on still count as ready.
-- `sales_enabled` (read-only, spec 049; was `transactions_enabled`): always `true` since
-  2026-12-26, when [sales](sales-api-documentation.md) became part of every hotel. Sending it
-  has no effect.
 - `guest_memories_enabled` (*added 2026-10-10*, SPEC-084, default `true`): whether the
   hotel keeps [guest memories](guest-memories-api-documentation.md) — short notes about
   returning guests extracted after check-out — and whether the Concierge uses them. Turning it

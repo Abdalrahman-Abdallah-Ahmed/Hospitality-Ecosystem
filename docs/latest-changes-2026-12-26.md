@@ -32,5 +32,6 @@ The `FEATURE_SALES` setting is removed. This replaces the "off by default" notes
 
 - Every hotel has the `/api/sales` endpoints, the two payment endpoints, payment fields on
   bookings and reservations, settlement figures, and the `sales` permission group.
-- `sales_enabled` on the hotel is always `true`.
+- **Breaking:** `sales_enabled` is removed from the hotel. A client that hides Sales unless it is
+  `true` must stop reading it before this is deployed.
 - Deploy: `FEATURE_SALES` can be removed from the environment; rebuild the config and route caches.

@@ -19,7 +19,6 @@ These endpoints replaced `/api/transaction` on 2026-12-25; see
 ## Availability
 
 Sales are on for every hotel; who can use them is decided by the `sales.*` permissions.
-`sales_enabled` on the [hotel](hotel-api-documentation.md) is always `true`.
 
 ## Endpoints
 
