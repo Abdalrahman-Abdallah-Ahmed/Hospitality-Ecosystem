@@ -8,6 +8,7 @@ use App\Models\TaskCategory;
 use App\Models\Team;
 use App\Services\Settings\SettingsSectionHandler;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Words;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
@@ -106,13 +107,13 @@ class OperationsSection extends SettingsSectionHandler
 
         foreach (['housekeeping_team_id', 'maintenance_team_id'] as $field) {
             if ($invalid = invalidRelation($hotel, ['teams' => $after($field)])) {
-                $this->refuse("The selected {$invalid} does not belong to you.", 403);
+                $this->refuse(Words::notYours($invalid), 403);
             }
         }
 
         foreach (['cleaning_task_category_id', 'inspection_task_category_id', 'maintenance_task_category_id'] as $field) {
             if ($invalid = invalidRelation($hotel, ['taskCategories' => $after($field)])) {
-                $this->refuse("The selected {$invalid} does not belong to you.", 403);
+                $this->refuse(Words::notYours($invalid), 403);
             }
         }
 
@@ -126,14 +127,17 @@ class OperationsSection extends SettingsSectionHandler
             $team = $teamId ? Team::withoutGlobalScope('hotel')->find($teamId) : null;
 
             if ($team && ! $team->is_active) {
-                $this->refuse("The {$teamName} team must be active.", 422);
+                $this->refuse(__('The :team team must be active.', ['team' => __("words.operations.{$teamName}")]), 422);
             }
 
             foreach ($categories as $categoryField => $label) {
                 $categoryId = $after($categoryField);
 
                 if ($categoryId && $teamId && TaskCategory::withoutGlobalScope('hotel')->whereKey($categoryId)->value('team_id') !== $teamId) {
-                    $this->refuse("The {$label} task category must belong to the {$teamName} team.", 422);
+                    $this->refuse(__('The :category task category must belong to the :team team.', [
+                        'category' => __("words.operations.{$label}"),
+                        'team' => __("words.operations.{$teamName}"),
+                    ]), 422);
                 }
             }
         }

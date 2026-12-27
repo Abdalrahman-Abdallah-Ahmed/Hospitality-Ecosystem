@@ -35,7 +35,7 @@ trait ValidatesVoucherImage
         $types = [IMAGETYPE_PNG => 'image/png', IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_WEBP => 'image/webp'];
 
         if ($info === false || ! isset($types[$info[2]]) || $types[$info[2]] !== $file->getMimeType()) {
-            $validator->errors()->add('image.type', 'The image must be a real PNG, JPG or WebP file.');
+            $validator->errors()->add('image.type', __('The image must be a real PNG, JPG or WebP file.'));
 
             return;
         }
@@ -45,15 +45,15 @@ trait ValidatesVoucherImage
         $long = max($width, $height);
 
         if ($short < (int) config('vouchers.min_short_side_px')) {
-            $validator->errors()->add('image.dimensions_short_side', 'The shorter side of the image must be at least '.config('vouchers.min_short_side_px').' pixels.');
+            $validator->errors()->add('image.dimensions_short_side', __('The shorter side of the image must be at least :pixels pixels.', ['pixels' => config('vouchers.min_short_side_px')]));
         }
 
         if ($long > (int) config('vouchers.max_long_side_px')) {
-            $validator->errors()->add('image.dimensions_long_side', 'The longer side of the image must be at most '.config('vouchers.max_long_side_px').' pixels.');
+            $validator->errors()->add('image.dimensions_long_side', __('The longer side of the image must be at most :pixels pixels.', ['pixels' => config('vouchers.max_long_side_px')]));
         }
 
         if ($short > 0 && $long / $short > (float) config('vouchers.max_aspect_ratio')) {
-            $validator->errors()->add('image.ratio', 'The image proportions must be between 1:3 and 3:1.');
+            $validator->errors()->add('image.ratio', __('The image proportions must be between 1:3 and 3:1.'));
         }
     }
 }

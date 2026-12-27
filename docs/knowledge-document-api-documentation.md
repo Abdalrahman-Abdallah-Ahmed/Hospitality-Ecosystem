@@ -1,5 +1,7 @@
 # Knowledge Document API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 Knowledge documents are files a hotel uploads so its AI assistants can answer from them: house rules as a PDF, a spa menu as a Word file, a shuttle timetable as a spreadsheet, a photo of a price board. The system reads each file in the background, splits it into searchable passages, and shows the document's indexing status.
 
 Defined by `App\Http\Controllers\Knowledge\KnowledgeDocumentController` (the shared actions live in `App\Http\Controllers\Concerns\HandlesKnowledgeDocuments`), gated by `App\Policies\KnowledgeDocumentPolicy`, with the business rules in `App\Services\Knowledge\KnowledgeDocumentService`. Indexing is `App\Jobs\IndexKnowledgeDocumentJob`.

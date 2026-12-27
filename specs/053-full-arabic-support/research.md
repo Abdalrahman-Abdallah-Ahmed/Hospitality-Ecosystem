@@ -219,3 +219,15 @@ empty at the end of Stage 5.
   `X-Locale`. They now use the language of the person they go to.
 - The "something went wrong" (`FAILED_REPLY`) and "not paired" WhatsApp replies are still English only.
   T033 does not name them.
+
+## R18. Found while building Stage 3
+
+- A permission is named by its action ("View"), so `labels.permissions` is keyed by action, not by permission.
+- The page the payment provider shows has a language of its own (`lang`, else the browser's). It is now an
+  argument of `PaymentGateway::checkout()`, so our own refusals follow `X-Locale`.
+- The void reason written when an owner picks another plan is saved on the order, so it is in the account's
+  default language (`Locale::forAccount()`).
+- Slugs of new preset activity categories come from the item key, so "Spa & wellness" is `spa-and-wellness`, no
+  longer `spa-wellness`. Existing records keep theirs.
+- Activity log filters and notice preferences refused by the API still show codes in Arabic. The dashboard only
+  offers valid choices, so nobody meets them there.

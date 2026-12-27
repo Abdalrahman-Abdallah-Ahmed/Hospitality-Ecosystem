@@ -1,5 +1,7 @@
 # Notifications API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 The signed-in user's notices: the in-app inbox (spec 035) and, since spec 037, which notices also reach them by email. Every user sees and changes only their own.
 
 All endpoints sit under `/api`, behind the usual hotel route stack, for any signed-in hotel user. No staff-role permission is needed.

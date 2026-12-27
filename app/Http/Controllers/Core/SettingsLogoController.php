@@ -123,6 +123,6 @@ class SettingsLogoController extends Controller
             ? $this->view->hotel($subject->refresh(), $section)
             : $this->view->account($subject->refresh(), $section, $request->user());
 
-        return apiResponse('Logo updated successfully.', 200, $body);
+        return apiResponse(__('Logo updated successfully.'), 200, $body);
     }
 }

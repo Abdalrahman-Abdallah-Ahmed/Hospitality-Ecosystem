@@ -19,7 +19,7 @@ class HistoryController extends Controller
     {
         $this->authorize('viewAny', EventLog::class);
 
-        abort_unless(HistorySubjects::hasHistory($type), 404, 'Unknown record type.');
+        abort_unless(HistorySubjects::hasHistory($type), 404, __('Unknown record type.'));
 
         $modelClass = HistorySubjects::classFor($type);
         $morphType = (new $modelClass)->getMorphClass();
@@ -39,7 +39,7 @@ class HistoryController extends Controller
         $exists = $query->find($id) !== null
             || EventLog::query()->where('subject_type', $morphType)->where('subject_id', $id)->exists();
 
-        abort_unless($exists, 404, 'Record not found.');
+        abort_unless($exists, 404, __('Record not found.'));
 
         $events = EventLog::query()
             ->where('subject_type', $morphType)
@@ -51,6 +51,6 @@ class HistoryController extends Controller
             ->orderByDesc('id')
             ->paginate($request->integer('per_page', 15));
 
-        return apiResponse('Record history fetched successfully.', 200, EventLogResource::collection($events));
+        return apiResponse(__('Record history fetched successfully.'), 200, EventLogResource::collection($events));
     }
 }

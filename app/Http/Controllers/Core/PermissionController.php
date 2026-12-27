@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Core;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\StaffRole;
+use App\Support\Localization\Labels;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 
 class PermissionController extends Controller
 {
@@ -23,16 +23,16 @@ class PermissionController extends Controller
             ->groupBy(fn (Permission $permission) => $permission->group())
             ->map(fn ($permissions, string $group) => [
                 'group' => $group,
-                'label' => Str::headline($group),
+                'label' => Labels::permissionGroup($group),
                 'permissions' => $permissions->map(fn (Permission $permission) => [
                     'value' => $permission->value,
                     'action' => $permission->action(),
-                    'label' => Str::headline($permission->action()),
+                    'label' => Labels::permission($permission),
                 ])->values(),
             ])
             ->values();
 
-        return apiResponse('Permissions fetched successfully.', 200, [
+        return apiResponse(__('Permissions fetched successfully.'), 200, [
             'groups' => $groups,
             'employee_defaults' => array_map(
                 fn (Permission $permission) => $permission->value,

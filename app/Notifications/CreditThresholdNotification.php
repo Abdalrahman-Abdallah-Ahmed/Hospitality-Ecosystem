@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\Lang;
  * An account has used 80 % of its period's AI credits, or has none left
  * (spec 035, FR-024). Sent by mail and kept in the user's in-app list; each
  * channel is its own queued job, so a mail failure never loses the in-app one.
- * English only (plan, Complexity Tracking).
  */
 class CreditThresholdNotification extends Notification implements ShouldQueue
 {

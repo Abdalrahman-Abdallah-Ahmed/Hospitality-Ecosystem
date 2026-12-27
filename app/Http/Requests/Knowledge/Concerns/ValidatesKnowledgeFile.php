@@ -67,7 +67,7 @@ trait ValidatesKnowledgeFile
         $detected = strtolower((string) $file->getMimeType());
 
         if (in_array($extension, ['docx', 'xlsx'], true) && in_array($detected, self::ENCRYPTED_OFFICE_TYPES, true)) {
-            $validator->errors()->add($field, 'Password-protected Office files are not supported.');
+            $validator->errors()->add($field, __('Password-protected Office files are not supported.'));
 
             return;
         }
@@ -75,13 +75,13 @@ trait ValidatesKnowledgeFile
         $allowed = self::DETECTED_TYPES[$extension] ?? [];
 
         if (! in_array($detected, $allowed, true)) {
-            $validator->errors()->add($field, 'The file type does not match its extension.');
+            $validator->errors()->add($field, __('The file type does not match its extension.'));
 
             return;
         }
 
         if ($detected === 'application/zip' && ! $this->zipHas($file->getRealPath(), $extension === 'docx' ? 'word/document.xml' : 'xl/workbook.xml')) {
-            $validator->errors()->add($field, 'The file type does not match its extension.');
+            $validator->errors()->add($field, __('The file type does not match its extension.'));
         }
     }
 

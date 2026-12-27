@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\User;
+use App\Support\Audit\EventLabels;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -35,6 +36,7 @@ class EventLogResource extends JsonResource
             'context' => $this->context === null ? null : (Arr::except($this->context, $trimmed ? ['ip', 'hidden_fields'] : ['hidden_fields']) ?: null),
             'evidence_level' => $this->evidence_level,
             'reason' => $this->reason,
+            'labels' => EventLabels::for($this->resource, $this->changes, $this->context['changed_fields'] ?? []),
             'occurred_at' => $this->occurred_at,
             // The actor morphs; only a User has a resource of its own, so
             // anything else is handed back as the model serialises itself.

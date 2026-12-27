@@ -79,7 +79,7 @@ class VoucherLayoutRequest extends FormRequest
 
             foreach (['x' => 'w', 'y' => 'h'] as $origin => $size) {
                 if (is_numeric($box[$origin] ?? null) && is_numeric($box[$size] ?? null) && 1 + 1e-9 < $box[$origin] + $box[$size]) {
-                    $validator->errors()->add("{$prefix}.{$index}.{$size}", "The box must lie inside the image ({$origin} + {$size} ≤ 1).");
+                    $validator->errors()->add("{$prefix}.{$index}.{$size}", __('The box must lie inside the image (:origin + :size ≤ 1).', ['origin' => $origin, 'size' => $size]));
                 }
             }
         }
@@ -94,7 +94,8 @@ class VoucherLayoutRequest extends FormRequest
             $id = $layout[(int) $match[1]]['id'] ?? null;
 
             if (is_string($id) && $id !== '') {
-                $messages[$key] = array_map(fn (string $message) => str_contains($message, "(box {$id})") ? $message : "{$message} (box {$id})", $list);
+                $box = __('(box :id)', ['id' => $id]);
+                $messages[$key] = array_map(fn (string $message) => str_contains($message, $box) ? $message : "{$message} {$box}", $list);
             }
         }
 

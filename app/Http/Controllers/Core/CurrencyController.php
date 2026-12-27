@@ -14,6 +14,6 @@ class CurrencyController extends Controller
 {
     public function __invoke(): JsonResponse
     {
-        return apiResponse('Currencies fetched successfully.', 200, Currencies::codes());
+        return apiResponse(__('Currencies fetched successfully.'), 200, Currencies::codes());
     }
 }

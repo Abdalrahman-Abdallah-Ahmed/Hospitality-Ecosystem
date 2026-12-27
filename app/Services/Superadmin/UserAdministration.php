@@ -27,10 +27,6 @@ class UserAdministration
 {
     use AppliesAuditedChanges;
 
-    public const SUPER_ADMIN_REFUSAL = 'The super admin role cannot be assigned through the API.';
-
-    public const OWNER_DELETE_REFUSAL = 'Transfer ownership first: clear this user\'s owner role, then delete them.';
-
     /** A new user's first link, which lasts longer than a reset link. */
     private const FIRST_LINK_BROKER = 'invitations';
 
@@ -43,6 +39,11 @@ class UserAdministration
     public static function refusesSuperAdminGrant(?string $role): bool
     {
         return $role === UserRole::SUPER_ADMIN->value;
+    }
+
+    public static function superAdminRefusal(): string
+    {
+        return __('The super admin role cannot be assigned through the API.');
     }
 
     /**
@@ -58,11 +59,11 @@ class UserAdministration
         }
 
         if ($role !== UserRole::EMPLOYEE->value) {
-            return ['message' => 'Only employees can be given a staff role.', 'status' => 422];
+            return ['message' => __('Only employees can be given a staff role.'), 'status' => 422];
         }
 
         if (! $hotel || invalidRelation($hotel, ['staffRoles' => $staffRoleId])) {
-            return ['message' => 'The selected staff role does not belong to you.', 'status' => 403];
+            return ['message' => __('The selected staff role does not belong to you.'), 'status' => 403];
         }
 
         return null;
@@ -174,7 +175,7 @@ class UserAdministration
     {
         foreach ([self::RESET_BROKER, self::FIRST_LINK_BROKER] as $broker) {
             if (Password::broker($broker)->getRepository()->recentlyCreatedToken($user)) {
-                throw new DomainRuleException('A password email was sent to this user less than a minute ago.', 429);
+                throw new DomainRuleException(__('A password email was sent to this user less than a minute ago.'), 429);
             }
         }
 
@@ -213,7 +214,7 @@ class UserAdministration
     public function delete(User $user): void
     {
         if ($user->isOwner()) {
-            throw new DomainRuleException(self::OWNER_DELETE_REFUSAL, 409);
+            throw new DomainRuleException(__('Transfer ownership first: clear this user\'s owner role, then delete them.'), 409);
         }
 
         TenantContext::withoutScope(fn () => DB::transaction(function () use ($user) {
@@ -301,7 +302,7 @@ class UserAdministration
     private function refuseSuperAdminGrant(?string $role): void
     {
         if (self::refusesSuperAdminGrant($role)) {
-            throw new DomainRuleException(self::SUPER_ADMIN_REFUSAL, 403);
+            throw new DomainRuleException(self::superAdminRefusal(), 403);
         }
     }
 
@@ -317,7 +318,7 @@ class UserAdministration
         $groupRole = $attributes['group_role'] ?? null;
 
         if ($accountId !== null && $accountId !== $hotel->hotel_group_id) {
-            throw new DomainRuleException('The selected hotel does not belong to the selected account.', 422);
+            throw new DomainRuleException(__('The selected hotel does not belong to the selected account.'), 422);
         }
 
         if ($groupRole === null) {
@@ -325,7 +326,7 @@ class UserAdministration
         }
 
         if ($attributes['role'] !== UserRole::ADMIN->value) {
-            throw new DomainRuleException('Only admins can be given an account-wide role.', 422);
+            throw new DomainRuleException(__('Only admins can be given an account-wide role.'), 422);
         }
 
         return $hotel->hotel_group_id;
@@ -368,7 +369,7 @@ class UserAdministration
         $groupRole = $sent ? $input['group_role'] : $user->group_role;
 
         if (! $isAdmin && $sent && $groupRole !== null) {
-            throw new DomainRuleException('Only admins can be given an account-wide role.', 422);
+            throw new DomainRuleException(__('Only admins can be given an account-wide role.'), 422);
         }
 
         if (! $isAdmin || $groupRole === null) {
@@ -381,7 +382,7 @@ class UserAdministration
         $account = $user->account();
 
         if (! $account) {
-            throw new DomainRuleException('This user does not belong to an account.', 422);
+            throw new DomainRuleException(__('This user does not belong to an account.'), 422);
         }
 
         return ['group_role' => $groupRole, 'hotel_group_id' => $account->getKey()];
@@ -416,7 +417,7 @@ class UserAdministration
         $hotel = $user->hotel_id ? Hotel::find($user->hotel_id) : null;
 
         if ($teamId !== null && (! $hotel || invalidRelation($hotel, ['teams' => $teamId]))) {
-            throw new DomainRuleException('The selected team does not belong to you.', 403);
+            throw new DomainRuleException(__('The selected team does not belong to you.'), 403);
         }
 
         return $teamId;
@@ -443,7 +444,7 @@ class UserAdministration
             : 0;
 
         if ($inAccount !== count($added)) {
-            throw new DomainRuleException('A user can only be a member of hotels in their own account.', 422);
+            throw new DomainRuleException(__('A user can only be a member of hotels in their own account.'), 422);
         }
 
         $user->hotels()->detach(array_diff($current, $hotelIds));

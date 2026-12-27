@@ -13,8 +13,6 @@ use Illuminate\Notifications\Notification;
 /**
  * Tells the account owner, by mail and in-app, that an order was paid,
  * however it was paid (spec 036, FR-024).
- *
- * English only (plan, Complexity Tracking).
  */
 class PaymentNotification extends Notification implements ShouldQueue
 {

@@ -55,7 +55,7 @@ class VouchersSection extends SettingsSectionHandler
     {
         foreach ($defaults as $language => $templateId) {
             $language = VoucherLanguage::tryFrom((string) $language)
-                ?? throw ValidationException::withMessages(['values.default_templates' => "Unknown voucher language [{$language}]."]);
+                ?? throw ValidationException::withMessages(['values.default_templates' => __('Unknown voucher language [:language].', ['language' => $language])]);
 
             if ($templateId === null) {
                 VoucherTemplate::query()->defaultFor($language)->get()
@@ -66,7 +66,7 @@ class VouchersSection extends SettingsSectionHandler
 
             $template = VoucherTemplate::query()->whereKey($templateId)->where('language', $language->value)->first()
                 ?? throw ValidationException::withMessages([
-                    "values.default_templates.{$language->value}" => 'Choose one of this hotel\'s voucher templates in that language.',
+                    "values.default_templates.{$language->value}" => __('Choose one of this hotel\'s voucher templates in that language.'),
                 ]);
 
             $this->templates->update($template, ['is_default' => true]);

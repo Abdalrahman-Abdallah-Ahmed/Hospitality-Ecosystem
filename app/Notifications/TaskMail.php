@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Task;
+use App\Support\Localization\Labels;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -13,22 +14,22 @@ final class TaskMail
 {
     public static function describe(MailMessage $mail, Task $task): MailMessage
     {
-        $mail->line("**Task:** {$task->title}");
+        $mail->line(__('**Task:** :title', ['title' => $task->title]));
 
         if ($task->priority) {
-            $mail->line('**Priority:** '.ucfirst($task->priority->value));
+            $mail->line(__('**Priority:** :priority', ['priority' => Labels::enum($task->priority)]));
         }
 
         if ($task->due_date) {
-            $mail->line('**Due:** '.$task->due_date->format('Y-m-d H:i'));
+            $mail->line(__('**Due:** :date', ['date' => $task->due_date->format('Y-m-d H:i')]));
         }
 
         if ($task->room) {
-            $mail->line("**Room:** {$task->room->room_number}");
+            $mail->line(__('**Room:** :room', ['room' => $task->room->room_number]));
         }
 
         if ($task->guest) {
-            $mail->line('**Guest:** '.trim("{$task->guest->first_name} {$task->guest->last_name}"));
+            $mail->line(__('**Guest:** :guest', ['guest' => trim("{$task->guest->first_name} {$task->guest->last_name}")]));
         }
 
         if ($task->description) {

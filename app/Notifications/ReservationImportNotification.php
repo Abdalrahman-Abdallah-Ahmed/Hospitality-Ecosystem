@@ -50,7 +50,7 @@ class ReservationImportNotification extends Notification implements ShouldQueue
             return __('notifications.import_failed_body', ['file' => $this->import->file_name, 'hotel' => $this->hotelName(), 'reason' => $this->import->failure_reason]);
         }
 
-        $counts = collect($this->counts())->map(fn (int $count, string $outcome) => "{$outcome} {$count}")->implode(', ');
+        $counts = collect($this->counts())->map(fn (int $count, string $outcome) => __("words.import_outcomes.{$outcome}").' '.$count)->implode(', ');
 
         return __('notifications.import_completed_body', ['file' => $this->import->file_name, 'hotel' => $this->hotelName(), 'counts' => $counts]);
     }

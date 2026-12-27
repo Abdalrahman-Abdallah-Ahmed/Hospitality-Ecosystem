@@ -59,13 +59,13 @@ class HousekeepingRoutingNotification extends Notification implements ShouldQueu
     public function toMail(object $notifiable): MailMessage
     {
         $problem = $this->cause === 'no_team'
-            ? 'has no team to go to'
-            : 'was assigned to a team with no members';
+            ? __('An automatic task ":title" has no team to go to, so nobody was told about it.', ['title' => $this->task->title])
+            : __('An automatic task ":title" was assigned to a team with no members, so nobody was told about it.', ['title' => $this->task->title]);
 
         return (new MailMessage)
-            ->subject("Unassigned task at {$this->hotel->name}: {$this->task->title}")
+            ->subject(__('Unassigned task at :hotel: :title', ['hotel' => $this->hotel->name, 'title' => $this->task->title]))
             ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
-            ->line("An automatic task \"{$this->task->title}\" {$problem}, so nobody was told about it.")
-            ->line('Check the housekeeping and maintenance teams in the hotel settings, and add staff to those teams.');
+            ->line($problem)
+            ->line(__('Check the housekeeping and maintenance teams in the hotel settings, and add staff to those teams.'));
     }
 }

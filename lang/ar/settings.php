@@ -9,10 +9,10 @@ return [
     'sections' => [
         'general' => ['label' => 'عام'],
         'operations' => ['label' => 'التشغيل'],
-        'ai_concierge' => ['label' => 'الكونسيرج الذكي'],
-        'bookings' => ['label' => 'الحجوزات'],
+        'ai_concierge' => ['label' => 'المساعد الذكي'],
+        'bookings' => ['label' => 'حجوزات الأنشطة'],
         'invoice' => ['label' => 'الفواتير'],
-        'vouchers' => ['label' => 'القسائم'],
+        'vouchers' => ['label' => 'قسائم الحجز'],
         'notifications' => ['label' => 'الإشعارات'],
         'credit_budget' => ['label' => 'ميزانية الرصيد'],
         'security' => ['label' => 'الأمان'],
@@ -26,7 +26,7 @@ return [
         'set_and_reset' => 'لا يمكن تعيين :field وإعادة ضبطه في الطلب نفسه.',
         'server_only' => 'يُضبط :field برفع ملف، لا عبر تعديل الإعدادات.',
         'two_factor_failed' => 'الرمز غير صحيح أو انتهت صلاحية تسجيل الدخول. سجّل الدخول مجددًا.',
-        'two_factor_enrollment_required' => 'فعّل تسجيل الدخول بخطوتين للمتابعة.',
-        'two_factor_reset_self' => 'لإيقاف تسجيل الدخول بخطوتين لحسابك، استخدم إعدادات الأمان وأكّد كلمة المرور.',
+        'two_factor_enrollment_required' => 'فعّل التحقق بخطوتين للمتابعة.',
+        'two_factor_reset_self' => 'لإيقاف التحقق بخطوتين لحسابك، استخدم إعدادات الأمان وأكّد كلمة المرور.',
     ],
 ];

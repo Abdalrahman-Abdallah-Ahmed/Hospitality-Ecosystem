@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\PaymentAttempt;
 use App\Models\User;
 use App\Services\Billing\Gateway\PaymentDetails;
+use App\Support\Localization\Locale;
 use App\Support\Observability\PlatformAlerts;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ class PaymentAttempts
      *
      * @return array{attempt: PaymentAttempt, reused: bool}
      */
-    public function startCheckout(Order $order, User $by): array
+    public function startCheckout(Order $order, User $by, string $pageLanguage = Locale::DEFAULT): array
     {
         [$attempt, $reused] = DB::transaction(function () use ($order, $by) {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -80,7 +81,7 @@ class PaymentAttempts
         }
 
         try {
-            $session = $this->gateway->checkout($order, $attempt, (string) config('billing.gateway.return_url'));
+            $session = $this->gateway->checkout($order, $attempt, (string) config('billing.gateway.return_url'), $pageLanguage);
         } catch (GatewayUnavailable $e) {
             $this->fail($attempt, PaymentAttempt::PROVIDER_UNAVAILABLE);
 

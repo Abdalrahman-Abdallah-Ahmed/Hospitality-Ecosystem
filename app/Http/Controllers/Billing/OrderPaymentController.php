@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Billing\PaymentStartResource;
 use App\Models\Order;
 use App\Services\Billing\PaymentAttempts;
+use App\Support\Localization\Locale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -28,18 +29,10 @@ class OrderPaymentController extends Controller
         $lang = $request->validate(['lang' => ['nullable', 'string', 'in:ar,en']])['lang'] ?? null;
 
         // The provider page's language (spec 038): asked for, else the browser's,
-        // else English. Only for opening the page: staff billing messages stay
-        // English until a staff locale exists (lang/ar/billing.php).
-        $locale = app()->getLocale();
-        app()->setLocale($lang ?? $request->getPreferredLanguage(['en', 'ar']) ?? 'en');
+        // else English. Our own messages follow the request's (spec 053).
+        $started = $attempts->startCheckout($order, $request->user(), $lang ?? $request->getPreferredLanguage(Locale::SUPPORTED) ?? Locale::DEFAULT);
 
-        try {
-            $started = $attempts->startCheckout($order, $request->user());
-        } finally {
-            app()->setLocale($locale);
-        }
-
-        [$message, $code] = $started['reused'] ? ['Checkout in progress.', 200] : ['Checkout started.', 201];
+        [$message, $code] = $started['reused'] ? [__('Checkout in progress.'), 200] : [__('Checkout started.'), 201];
 
         return apiResponse($message, $code, PaymentStartResource::make($started));
     }

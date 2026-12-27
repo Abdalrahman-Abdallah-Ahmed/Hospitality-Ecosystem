@@ -1,5 +1,7 @@
 # AI Credits API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 For the frontend's credits screen: an account's AI credit balance, its history, credits used, and buying top-ups (spec 035).
 
 Every AI action costs a fixed number of credits (a guest reply, a recommendation, an insight run…). Credits come from the trial, each paid plan period, each month on the **Free plan** (spec 044: a small allowance, `source: "plan_period"`, for the concierge only; what is left of it expires when a paid plan starts), upgrades, top-up packs, and a one-time **onboarding allowance** per hotel for indexing its knowledge documents. All hotels of an account share one balance.

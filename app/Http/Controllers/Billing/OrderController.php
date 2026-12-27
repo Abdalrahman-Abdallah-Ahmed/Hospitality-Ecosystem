@@ -30,7 +30,7 @@ class OrderController extends Controller
             $query->overdue();
         }
 
-        return apiResponse('Orders fetched successfully.', 200, OrderResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Orders fetched successfully.'), 200, OrderResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function show(Request $request, string $order): JsonResponse
@@ -39,6 +39,6 @@ class OrderController extends Controller
 
         $order = Order::query()->where('subscription_id', $subscription->id)->with('lines')->withPaymentState()->findOrFail($order);
 
-        return apiResponse('Order fetched successfully.', 200, OrderResource::make($order));
+        return apiResponse(__('Order fetched successfully.'), 200, OrderResource::make($order));
     }
 }

@@ -65,7 +65,7 @@ class StoreVoucherTemplateRequest extends FormRequest
                 ->exists();
 
             if ($taken) {
-                $fail('A voucher template with this name already exists in this hotel.');
+                $fail(__('A voucher template with this name already exists in this hotel.'));
             }
         };
     }

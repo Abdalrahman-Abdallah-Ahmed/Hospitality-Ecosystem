@@ -66,7 +66,7 @@ it('reads a record\'s history from the same rows as the activity log (spec 050)'
     $logged = cmaRequest($this, $admin, 'GET', "/api/event-log?subject_type=guest&subject_id={$guest->id}")->assertOk()->json('body.data.0');
 
     expect($history['id'])->toBe($logged['id'])
-        ->and(array_keys($history))->toBe(['id', 'hotel_id', 'event_type', 'subject_type', 'subject_id', 'actor_type', 'actor_id', 'actor_kind', 'changes', 'context', 'evidence_level', 'reason', 'occurred_at', 'actor', 'created_at', 'updated_at']);
+        ->and(array_keys($history))->toBe(['id', 'hotel_id', 'event_type', 'subject_type', 'subject_id', 'actor_type', 'actor_id', 'actor_kind', 'changes', 'context', 'evidence_level', 'reason', 'labels', 'occurred_at', 'actor', 'created_at', 'updated_at']);
 
     $employee = cmaEmployee($hotel, [Permission::HISTORY_VIEW]);
     cmaRequest($this, $employee, 'GET', "/api/history/guest/{$guest->id}")->assertOk();

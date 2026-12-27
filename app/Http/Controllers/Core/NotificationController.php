@@ -37,7 +37,7 @@ class NotificationController extends Controller
             ->paginate($validated['per_page'] ?? 15);
 
         // The standard paginated body, with the unread count beside the page meta.
-        return apiResponse('Notifications fetched successfully.', 200, NotificationResource::collection($page)
+        return apiResponse(__('Notifications fetched successfully.'), 200, NotificationResource::collection($page)
             ->additional(['meta' => ['unread_count' => $visible->whereNull('read_at')->count()]]));
     }
 
@@ -46,7 +46,7 @@ class NotificationController extends Controller
         $notification = $request->user()->notifications()->findOrFail($notification);
         $notification->markAsRead();
 
-        return apiResponse('Notification marked as read.', 200, NotificationResource::make($notification));
+        return apiResponse(__('Notification marked as read.'), 200, NotificationResource::make($notification));
     }
 
     public function readAll(Request $request): JsonResponse
@@ -55,7 +55,7 @@ class NotificationController extends Controller
 
         $this->visible($request->user(), $validated)->whereNull('read_at')->update(['read_at' => now()]);
 
-        return apiResponse('Notifications marked as read.', 200);
+        return apiResponse(__('Notifications marked as read.'), 200);
     }
 
     /** @return array<string, list<mixed>> */

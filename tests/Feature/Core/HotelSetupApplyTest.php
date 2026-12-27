@@ -6,7 +6,6 @@ use App\Enums\PropertyPreset;
 use App\Enums\RoomStatusesEnum;
 use App\Models\ActivityCategory;
 use App\Models\EventLog;
-use App\Models\Hotel;
 use App\Models\HotelSetup;
 use App\Models\Room;
 use App\Models\RoomType;
@@ -29,30 +28,6 @@ beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
 });
-
-/**
- * @param  array<string, mixed>  $overrides
- * @return array<string, mixed>
- */
-function hsApplyBody(string $preset = 'city_hotel', array $overrides = []): array
-{
-    return [
-        'answers' => ['property_type' => 'hotel', 'size' => 'from_21_to_80', 'facilities' => []],
-        'preset' => $preset,
-        ...$overrides,
-    ];
-}
-
-/**
- * The names of one kind of record in a hotel, sorted.
- *
- * @param  class-string  $model
- * @return list<string>
- */
-function hsNames(string $model, Hotel $hotel): array
-{
-    return $model::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->orderBy('name')->pluck('name')->all();
-}
 
 // User Story 1: apply a preset
 

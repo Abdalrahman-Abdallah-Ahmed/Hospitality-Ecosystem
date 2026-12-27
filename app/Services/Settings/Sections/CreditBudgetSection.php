@@ -28,7 +28,7 @@ class CreditBudgetSection extends SettingsSectionHandler
 
         if ($invalid = array_filter($ids, fn (string $id) => ! Str::isUuid($id))) {
             throw ValidationException::withMessages([
-                'values.hotel_limits' => 'Hotel limits are keyed by hotel id; ['.implode(', ', $invalid).'] is not one.',
+                'values.hotel_limits' => __('Hotel limits are keyed by hotel id; [:ids] is not one.', ['ids' => implode(', ', $invalid)]),
             ]);
         }
 
@@ -36,7 +36,7 @@ class CreditBudgetSection extends SettingsSectionHandler
 
         if ($foreign = array_diff($ids, $own)) {
             throw ValidationException::withMessages([
-                'values.hotel_limits' => 'Unknown hotel ['.implode(', ', $foreign).'] for this account.',
+                'values.hotel_limits' => __('Unknown hotel [:ids] for this account.', ['ids' => implode(', ', $foreign)]),
             ]);
         }
 

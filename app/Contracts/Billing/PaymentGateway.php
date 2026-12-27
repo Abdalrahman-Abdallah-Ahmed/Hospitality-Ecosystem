@@ -33,8 +33,8 @@ interface PaymentGateway
 
     public function supportsCurrency(string $currency): bool;
 
-    /** A page where the owner pays this order. The order and attempt ids go to the provider as references. */
-    public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl): CheckoutSession;
+    /** A page where the owner pays this order. The order and attempt ids go to the provider as references; `$language` (`en`, `ar`) is the page's. */
+    public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl, string $language): CheckoutSession;
 
     /**
      * Verify the signature first, then normalize the event.

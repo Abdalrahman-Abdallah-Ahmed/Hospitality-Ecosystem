@@ -30,7 +30,7 @@ class ArticleCommands
     public function update(KnowledgeBaseArticle $article, array $attributes): KnowledgeBaseArticle
     {
         if ($article->hotel_id === null) {
-            throw new DomainRuleException('Article not found.', 404);
+            throw new DomainRuleException(__('Article not found.'), 404);
         }
 
         $article->update($attributes);

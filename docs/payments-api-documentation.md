@@ -166,7 +166,7 @@ By email and in the in-app list (`GET /api/notifications`). `type` values:
 | `billing.restored` | owner and admins | nothing is overdue any more |
 | `billing.payment_received` | owner | any payment, online or recorded by hand |
 
-`data` carries `title`, `body`, `account_id`, and where relevant `state`, `grace_ends_at`, `billing_suspension_ends_at`, `overdue`, `order_id`, `total_minor`, `currency`. English only.
+`data` carries `title`, `body`, `account_id`, and where relevant `state`, `grace_ends_at`, `billing_suspension_ends_at`, `overdue`, `order_id`, `total_minor`, `currency`. `title` and `body` are in the recipient's language.
 
 ## Provider webhook
 

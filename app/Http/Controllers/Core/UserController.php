@@ -29,8 +29,6 @@ class UserController extends Controller
      */
     private const ACCOUNT_ATTRIBUTES = ['hotel_group_id', 'group_role'];
 
-    private const ADMIN_GRANT_REFUSAL = 'Only the account owner can create or promote an admin.';
-
     private const RELATIONS = ['hotel', 'team', 'staffRole'];
 
     /**
@@ -52,7 +50,7 @@ class UserController extends Controller
 
         $users = GenericQuery::apply($query, $request);
 
-        return apiResponse('Users fetched successfully.', 200, UserResource::collection($users));
+        return apiResponse(__('Users fetched successfully.'), 200, UserResource::collection($users));
     }
 
     /**
@@ -63,11 +61,11 @@ class UserController extends Controller
         $this->authorize('create', User::class);
 
         if (UserAdministration::refusesSuperAdminGrant($request->validated('role'))) {
-            return apiResponse(UserAdministration::SUPER_ADMIN_REFUSAL, 403);
+            return apiResponse(UserAdministration::superAdminRefusal(), 403);
         }
 
         if ($this->refusesAdminGrant($request, null)) {
-            return apiResponse(self::ADMIN_GRANT_REFUSAL, 403);
+            return apiResponse(__('Only the account owner can create or promote an admin.'), 403);
         }
 
         $validated = $this->assignableAttributes($request);
@@ -75,13 +73,13 @@ class UserController extends Controller
         $hotel = $request->user()->hotel;
 
         if (! $hotel) {
-            return apiResponse('User does not have an associated hotel.', 403);
+            return apiResponse(__('User does not have an associated hotel.'), 403);
         }
 
         $teamId = $validated['team_id'] ?? null;
 
         if ($teamId && invalidRelation($hotel, ['teams' => $teamId])) {
-            return apiResponse('The selected team does not belong to you.', 403);
+            return apiResponse(__('The selected team does not belong to you.'), 403);
         }
 
         $role = $validated['role'] ?? UserRole::EMPLOYEE->value;
@@ -95,7 +93,7 @@ class UserController extends Controller
         $this->noticeStaffRoleChange($user, from: null, notices: $notices, actor: $request->user());
         $notices->adminAccessChanged($user, wasAdmin: false, groupRoleBefore: null);
 
-        return apiResponse('User created successfully.', 201, UserResource::make($user->load(self::RELATIONS)));
+        return apiResponse(__('User created successfully.'), 201, UserResource::make($user->load(self::RELATIONS)));
     }
 
     /**
@@ -105,7 +103,7 @@ class UserController extends Controller
     {
         $this->authorize('view', $user);
 
-        return apiResponse('User fetched successfully.', 200, UserResource::make($user->load(self::RELATIONS)));
+        return apiResponse(__('User fetched successfully.'), 200, UserResource::make($user->load(self::RELATIONS)));
     }
 
     /**
@@ -116,11 +114,11 @@ class UserController extends Controller
         $this->authorize('update', $user);
 
         if (UserAdministration::refusesSuperAdminGrant($request->validated('role'))) {
-            return apiResponse(UserAdministration::SUPER_ADMIN_REFUSAL, 403);
+            return apiResponse(UserAdministration::superAdminRefusal(), 403);
         }
 
         if ($this->refusesAdminGrant($request, $user)) {
-            return apiResponse(self::ADMIN_GRANT_REFUSAL, 403);
+            return apiResponse(__('Only the account owner can create or promote an admin.'), 403);
         }
 
         // An owner's role changes only through /api/superadmin, where the
@@ -128,7 +126,7 @@ class UserController extends Controller
         $changesRole = $request->safe()->has('role') && $request->validated('role') !== $user->role->value;
 
         if ($changesRole && $user->isOwner()) {
-            return apiResponse('An account owner\'s role can only be changed by a super admin.', 403);
+            return apiResponse(__('An account owner\'s role can only be changed by a super admin.'), 403);
         }
 
         $validated = $this->assignableAttributes($request);
@@ -137,7 +135,7 @@ class UserController extends Controller
         $teamId = $validated['team_id'] ?? $user->team_id;
 
         if ($teamId && (! $hotel || invalidRelation($hotel, ['teams' => $teamId]))) {
-            return apiResponse('The selected team does not belong to you.', 403);
+            return apiResponse(__('The selected team does not belong to you.'), 403);
         }
 
         $role = $validated['role'] ?? $user->role->value;
@@ -161,7 +159,7 @@ class UserController extends Controller
         $this->noticeStaffRoleChange($user, from: $previousStaffRoleId, notices: $notices, actor: $request->user());
         $notices->adminAccessChanged($user, $wasAdmin, $groupRoleBefore);
 
-        return apiResponse('User updated successfully.', 200, UserResource::make($user->load(self::RELATIONS)));
+        return apiResponse(__('User updated successfully.'), 200, UserResource::make($user->load(self::RELATIONS)));
     }
 
     /**
@@ -174,7 +172,7 @@ class UserController extends Controller
         $notices->adminRemoved($user);
         $user->delete();
 
-        return apiResponse('User deleted successfully.', 200);
+        return apiResponse(__('User deleted successfully.'), 200);
     }
 
     /**
@@ -194,7 +192,7 @@ class UserController extends Controller
 
         $twoFactor->reset($user, $request->user());
 
-        return apiResponse('Two-factor login was reset.', 200);
+        return apiResponse(__('Two-factor login was reset.'), 200);
     }
 
     /**

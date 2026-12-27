@@ -116,7 +116,7 @@ it('fails the attempt and answers provider unavailable when the provider cannot 
     [$owner, , $order] = coPendingTrial();
     app()->bind(PaymentGateway::class, fn () => new class extends FakeGateway
     {
-        public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl): CheckoutSession
+        public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl, string $language): CheckoutSession
         {
             throw new GatewayUnavailable;
         }

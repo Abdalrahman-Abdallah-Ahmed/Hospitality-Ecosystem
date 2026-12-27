@@ -24,6 +24,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\Billing\PlanLimits;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
 use App\Support\Setup\PresetCatalog;
 use App\Support\Setup\RoomNumberPlanner;
 use App\Support\Setup\SetupConflict;
@@ -70,7 +71,7 @@ class HotelSetupService
     {
         $presets = [];
 
-        foreach (PresetCatalog::all() as $preset) {
+        foreach (PresetCatalog::all(Locale::forHotel($hotel)) as $preset) {
             $existing = $this->existing($hotel, $preset);
             $mark = fn (array $item) => [...$item, 'exists' => isset($existing[$item['key']])];
 
@@ -127,7 +128,7 @@ class HotelSetupService
      */
     public function previewRooms(Hotel $hotel, PropertyPreset $presetKey, array $exclude, array $rooms, array $numbering): array
     {
-        $preset = PresetCatalog::get($presetKey);
+        $preset = PresetCatalog::get($presetKey, Locale::forHotel($hotel));
         $existing = $this->existing($hotel, $preset);
         $this->assertRoomsKept($preset, $exclude, $existing, $rooms);
 
@@ -160,13 +161,13 @@ class HotelSetupService
      */
     public function apply(Hotel $hotel, User $user, array $answers, PropertyPreset $presetKey, array $exclude, array $rooms, array $numbering): array
     {
-        $preset = PresetCatalog::get($presetKey);
+        $preset = PresetCatalog::get($presetKey, Locale::forHotel($hotel));
 
         try {
             return $this->applyLocked($hotel, $user, $answers, $preset, $exclude, $rooms, $numbering);
         } catch (UniqueConstraintViolationException) {
             // A room added by hand while this apply ran took one of its numbers.
-            throw new SetupConflict('A room number was taken while setting up. Check the preview and try again.');
+            throw new SetupConflict(__('A room number was taken while setting up. Check the preview and try again.'));
         }
     }
 
@@ -185,7 +186,7 @@ class HotelSetupService
             $setup = $this->setupOf($hotel);
 
             if ($setup?->isCompleted()) {
-                throw new SetupConflict('This hotel has already been set up.');
+                throw new SetupConflict(__('This hotel has already been set up.'));
             }
 
             $existing = $this->existing($hotel, $preset);
@@ -194,7 +195,7 @@ class HotelSetupService
             $plan = $this->planRooms($hotel, $preset, $rooms, $numbering);
 
             if ($this->counts($toCreate) === array_fill_keys(array_keys($this->counts($toCreate)), 0) && $plan['rooms'] === []) {
-                throw ValidationException::withMessages(['exclude' => 'Nothing is left to create. Skip the setup instead.']);
+                throw ValidationException::withMessages(['exclude' => __('Nothing is left to create. Skip the setup instead.')]);
             }
 
             // The plan's room limit (spec 044): the whole batch, or none of it.
@@ -262,7 +263,7 @@ class HotelSetupService
             $setup = $this->setupOf($hotel);
 
             if ($setup?->isCompleted()) {
-                throw new SetupConflict('This hotel has already been set up.');
+                throw new SetupConflict(__('This hotel has already been set up.'));
             }
 
             $setup ??= HotelSetup::create(['hotel_id' => $hotel->id, 'status' => HotelSetupStatus::NOT_COMPLETED]);
@@ -326,11 +327,11 @@ class HotelSetupService
             $setup = $this->setupOf($hotel);
 
             if (! $setup?->isCompleted()) {
-                throw new SetupConflict('This hotel has not been set up.');
+                throw new SetupConflict(__('This hotel has not been set up.'));
             }
 
             if ($blockers = $this->blockers($hotel, $setup)) {
-                throw new SetupConflict('The setup is already in use and cannot be undone.', $blockers);
+                throw new SetupConflict(__('The setup is already in use and cannot be undone.'), $blockers);
             }
 
             $created = $setup->created_records ?? [];
@@ -386,8 +387,8 @@ class HotelSetupService
 
     /**
      * Records of the preset that already exist in the hotel, by item key
-     * (research R6): same kind, same name ignoring case; a task category also
-     * under the same team.
+     * (research R6): same kind, same name ignoring case, in either language
+     * (spec 053); a task category also under the same team.
      *
      * @param  array<string, mixed>  $preset
      * @return array<string, string> item key => record id
@@ -404,11 +405,16 @@ class HotelSetupService
         $categories = TaskCategory::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->get(['id', 'name', 'team_id'])
             ->mapWithKeys(fn (TaskCategory $category) => [$category->team_id.'|'.Str::lower($category->name) => $category->id])->all();
 
+        $locale = Locale::forHotel($hotel);
         $found = [];
-        $match = function (array $items, array $index) use (&$found): void {
+        $match = function (array $items, array $index, string $prefix = '') use (&$found, $locale): void {
             foreach ($items as $item) {
-                if ($id = $index[Str::lower($item['name'])] ?? null) {
-                    $found[$item['key']] = $id;
+                foreach (PresetCatalog::names($item['key'], $locale) as $name) {
+                    if ($id = $index[$prefix.Str::lower($name)] ?? null) {
+                        $found[$item['key']] = $id;
+
+                        break;
+                    }
                 }
             }
         };
@@ -419,12 +425,8 @@ class HotelSetupService
         $match($preset['activity_categories'], $activityCategories);
 
         foreach ($preset['teams'] as $team) {
-            $teamId = $found[$team['key']] ?? null;
-
-            foreach ($team['task_categories'] as $category) {
-                if ($teamId && ($id = $categories[$teamId.'|'.Str::lower($category['name'])] ?? null)) {
-                    $found[$category['key']] = $id;
-                }
+            if ($teamId = $found[$team['key']] ?? null) {
+                $match($team['task_categories'], $categories, $teamId.'|');
             }
         }
 
@@ -585,7 +587,8 @@ class HotelSetupService
             $record = ActivityCategory::create([
                 'hotel_id' => $hotel->id,
                 'name' => $category['name'],
-                'slug' => Str::slug($category['name']),
+                // From the key: an Arabic name would leave it empty.
+                'slug' => Str::slug(Str::after($category['key'], '.')),
                 'description' => $category['description'],
             ]);
             $ids[$category['key']] = $created['activity_category'][] = $record->id;
@@ -707,7 +710,7 @@ class HotelSetupService
 
         foreach ($rooms as $i => $line) {
             if (isset($excluded[$line['key']])) {
-                throw ValidationException::withMessages(["rooms.{$i}.key" => "The room type {$line['key']} was left out."]);
+                throw ValidationException::withMessages(["rooms.{$i}.key" => __('The room type :key was left out.', ['key' => $line['key']])]);
             }
         }
     }

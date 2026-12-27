@@ -4,7 +4,9 @@ namespace App\Support\Localization;
 
 use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\HotelGroup;
 use App\Models\User;
+use App\Support\Settings\AccountSettings;
 use App\Support\Settings\HotelSettings;
 use Closure;
 
@@ -33,6 +35,12 @@ class Locale
     public static function forHotel(Hotel $hotel): string
     {
         return (string) HotelSettings::for($hotel)->get('general.language');
+    }
+
+    /** The account's default language: what is saved on its orders. */
+    public static function forAccount(HotelGroup $account): string
+    {
+        return (string) AccountSettings::for($account)->get('general.language');
     }
 
     /** A guest's messages follow the guest, never the request (FR-022). */

@@ -134,25 +134,7 @@ enum MeterFeature: string
      */
     public function label(): string
     {
-        return match ($this) {
-            self::AI_MESSAGES => 'AI messages',
-            self::AI_INSIGHTS_GENERATED => 'AI insights',
-            self::RECOMMENDATIONS_GENERATED => 'Recommendations generated',
-            self::RECOMMENDATIONS_DELIVERED => 'Recommendations delivered',
-            self::EMBEDDINGS_GENERATED => 'Knowledge base indexing',
-            self::KNOWLEDGE_PAGES_READ => 'Knowledge pages read by AI',
-            self::GUEST_MEMORY_EXTRACTIONS => 'Guest memory extractions',
-            self::BOOKINGS_CREATED => 'Bookings created',
-            self::BOOKINGS_REALISED => 'Bookings realised',
-            self::CONVERSATIONS_HANDLED => 'Conversations handled',
-            self::SALE_ROWS_IMPORTED => 'Sale rows imported',
-            self::PROACTIVE_MESSAGES_SENT => 'Proactive messages sent',
-            self::PROPERTIES => 'Hotels',
-            self::USERS => 'Users',
-            self::GUESTS => 'Guests',
-            self::STAYS => 'Stays',
-            self::ROOMS => 'Rooms',
-        };
+        return __('labels.features.'.$this->value);
     }
 
     /**

@@ -136,7 +136,7 @@ class VoucherTemplateService
         try {
             DB::transaction(fn () => $template->save());
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['name' => ['A voucher template with this name already exists in this hotel.']]);
+            throw ValidationException::withMessages(['name' => [__('A voucher template with this name already exists in this hotel.')]]);
         }
     }
 

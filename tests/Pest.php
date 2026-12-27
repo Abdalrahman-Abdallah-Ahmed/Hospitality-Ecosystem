@@ -34,6 +34,7 @@ use App\Models\AdvisorConversation;
 use App\Models\AiInsights;
 use App\Models\Booking;
 use App\Models\BookingUpdate;
+use App\Models\Concerns\RecordsEvents;
 use App\Models\CreditRateSet;
 use App\Models\EventLog;
 use App\Models\Guest;
@@ -108,6 +109,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -2464,6 +2466,30 @@ function hsCall(User $user, string $method, string $uri, array $payload = [], ?H
     return spRequest(test(), $user, $method, $uri, $payload, $hotel ? ['X-Hotel-Id' => $hotel->id] : []);
 }
 
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function hsApplyBody(string $preset = 'city_hotel', array $overrides = []): array
+{
+    return [
+        'answers' => ['property_type' => 'hotel', 'size' => 'from_21_to_80', 'facilities' => []],
+        'preset' => $preset,
+        ...$overrides,
+    ];
+}
+
+/**
+ * The names of one kind of record in a hotel, sorted.
+ *
+ * @param  class-string  $model
+ * @return list<string>
+ */
+function hsNames(string $model, Hotel $hotel): array
+{
+    return $model::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->orderBy('name')->pluck('name')->all();
+}
+
 /*
  * Billing fixtures (spec 034), shared by tests/Feature/Billing and the
  * margin and isolation tests.
@@ -3026,6 +3052,20 @@ function cmaRepeatedChanges(iterable $entries): array
 function hotelSpeaks(Hotel $hotel, string $language): void
 {
     $hotel->forceFill(['settings' => ['general' => ['language' => $language]]])->save();
+}
+
+/**
+ * Every model the activity log records through RecordsEvents.
+ *
+ * @return list<class-string<Model>>
+ */
+function recordedModels(): array
+{
+    return collect(File::files(app_path('Models')))
+        ->map(fn ($file) => 'App\\Models\\'.$file->getFilenameWithoutExtension())
+        ->filter(fn (string $class) => class_exists($class) && in_array(RecordsEvents::class, class_uses_recursive($class), true))
+        ->values()
+        ->all();
 }
 
 function isArabic(?string $text): bool

@@ -24,7 +24,7 @@ class StaffRoleController extends Controller
 
         $staffRoles = GenericQuery::apply(StaffRole::withCount('users'), $request);
 
-        return apiResponse('Staff roles fetched successfully.', 200, StaffRoleResource::collection($staffRoles));
+        return apiResponse(__('Staff roles fetched successfully.'), 200, StaffRoleResource::collection($staffRoles));
     }
 
     /**
@@ -36,7 +36,7 @@ class StaffRoleController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('You must belong to a hotel.', 403);
+            return apiResponse(__('You must belong to a hotel.'), 403);
         }
 
         $staffRole = StaffRole::create([
@@ -44,7 +44,7 @@ class StaffRoleController extends Controller
             'hotel_id' => $hotel->id,
         ]);
 
-        return apiResponse('Staff role created successfully.', 201, StaffRoleResource::make($staffRole->loadCount('users')));
+        return apiResponse(__('Staff role created successfully.'), 201, StaffRoleResource::make($staffRole->loadCount('users')));
     }
 
     /**
@@ -54,7 +54,7 @@ class StaffRoleController extends Controller
     {
         $this->authorize('view', $staffRole);
 
-        return apiResponse('Staff role fetched successfully.', 200, StaffRoleResource::make($staffRole->loadCount('users')));
+        return apiResponse(__('Staff role fetched successfully.'), 200, StaffRoleResource::make($staffRole->loadCount('users')));
     }
 
     /**
@@ -71,7 +71,7 @@ class StaffRoleController extends Controller
             $staffRole->users()->each(fn (User $employee) => $notices->accessChanged($employee, $request->user(), AccessChangedNotification::PERMISSIONS_CHANGED, $staffRole));
         }
 
-        return apiResponse('Staff role updated successfully.', 200, StaffRoleResource::make($staffRole->loadCount('users')));
+        return apiResponse(__('Staff role updated successfully.'), 200, StaffRoleResource::make($staffRole->loadCount('users')));
     }
 
     /**
@@ -85,11 +85,11 @@ class StaffRoleController extends Controller
         $this->authorize('delete', $staffRole);
 
         if ($staffRole->users()->exists()) {
-            return apiResponse('This staff role is still assigned to employees. Reassign them before deleting it.', 422);
+            return apiResponse(__('This staff role is still assigned to employees. Reassign them before deleting it.'), 422);
         }
 
         $staffRole->delete();
 
-        return apiResponse('Staff role deleted successfully.', 200);
+        return apiResponse(__('Staff role deleted successfully.'), 200);
     }
 }

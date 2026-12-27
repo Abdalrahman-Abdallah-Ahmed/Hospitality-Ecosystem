@@ -1,5 +1,7 @@
 # Hotel Setup API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 The setup wizard a new owner sees after registering (spec 033). It recommends one of six presets from a few answers, then creates that preset's room types, teams, task categories, staff roles and activity categories in the hotel. It can also create rooms, numbered in one of five formats, with an optional price per night for each room type. An owner can undo the setup while nothing depends on it, or dismiss the reminder and set the hotel up by hand.
 
 Defined by `App\Http\Controllers\Core\HotelSetupController`. The presets live in `App\Support\Setup\PresetCatalog`.
@@ -125,10 +127,10 @@ The hotel's setup state is also on the hotel object in `POST /api/register`, `PO
 }
 ```
 
-- **`exists: true`** means the hotel already has a record of that kind with that name, ignoring case; for a task category, also under the same team. Every hotel starts with the Housekeeping team (Cleaning, Inspection) and the Maintenance team (Maintenance), so those always show as existing. Show them as "already set up", not as items to tick. They are never created twice, never left out, and never removed by undo.
+- **`exists: true`** means the hotel already has a record of that kind with that name, in English or Arabic, ignoring case (so a hotel that changed language gets no second Housekeeping team); for a task category, also under the same team. Every hotel starts with the Housekeeping team (Cleaning, Inspection) and the Maintenance team (Maintenance), so those always show as existing. Show them as "already set up", not as items to tick. They are never created twice, never left out, and never removed by undo.
 - **`summary`** counts only what would be created, the items with `exists: false`.
 - **`unit: "bed"`** (the hostel's dorm types) means each "room" is one bed. Label the count "beds" on screen 4.
-- **Item names are English.** Owners can rename them later. Translate the question options, preset names and formats from their keys.
+- **Item names and descriptions are in the hotel's default language** (spec 053), not the request's: they are the names the apply will save. Show them as received. Owners can rename them later. Translate the question options, preset names and formats from their keys.
 
 ## POST /api/hotel-setup/recommendation
 
@@ -155,7 +157,7 @@ The rules, first match wins:
 | `hotel_small` | `hotel` with `up_to_20` | `small_hotel` |
 | `default` | Anything else | `city_hotel` |
 
-**Show the reason by translating `rule`**, in English and Arabic. `reason` is an English fallback only.
+`reason` is in the request's language (spec 053). `rule` is the code behind it, for a client that words the reason itself.
 
 `422` when:
 - `property_type` is missing or unknown;

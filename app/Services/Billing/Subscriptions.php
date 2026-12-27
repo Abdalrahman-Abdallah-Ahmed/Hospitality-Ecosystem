@@ -20,6 +20,7 @@ use App\Notifications\BillingStandingNotification;
 use App\Services\Notifications\StaffNotices;
 use App\Support\Audit\EventLogger;
 use App\Support\Billing\BillingPeriods;
+use App\Support\Localization\Locale;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +78,7 @@ class Subscriptions
             $pending = $subscription->pendingOrder()->first();
 
             if ($pending && $pending->paid_at === null && ! $pending->isVoided()) {
-                $this->orders->void($pending, 'Replaced by another plan choice.', $by);
+                $this->orders->void($pending, __('Replaced by another plan choice.', locale: Locale::forAccount($subscription->account)), $by);
             }
 
             $terms = $this->catalogue->snapshot($version);
@@ -393,7 +394,7 @@ class Subscriptions
             }
 
             if ($endsAt->lte(now()) || $endsAt->lte($subscription->trial_ends_at)) {
-                throw new DomainRuleException('The new trial end must be later than now and than the current end.', 422);
+                throw new DomainRuleException(__('The new trial end must be later than now and than the current end.'), 422);
             }
 
             $subscription->forceFill(['trial_ends_at' => $endsAt, 'trial_reminders_sent' => []])->save();
@@ -435,7 +436,7 @@ class Subscriptions
     public function setCustomTerms(Subscription $subscription, array $custom, string $reason): Subscription
     {
         return $this->locked($subscription, function (Subscription $subscription) use ($custom, $reason) {
-            $version = $subscription->planVersion ?? throw new DomainRuleException('Assign a plan before setting custom terms.', 422);
+            $version = $subscription->planVersion ?? throw new DomainRuleException(__('Assign a plan before setting custom terms.'), 422);
 
             // A Free account never gets an order, so a price there would never be charged (R10).
             if ($subscription->state === SubscriptionState::FREE && ($custom['price_minor'] ?? 0) > 0) {

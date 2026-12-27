@@ -59,7 +59,7 @@ class EventLogController extends Controller
             ->paginate($request->integer('per_page', 25))
             ->withQueryString();
 
-        return apiResponse('Activity log fetched successfully.', 200, EventLogEntryResource::collection($page));
+        return apiResponse(__('Activity log fetched successfully.'), 200, EventLogEntryResource::collection($page));
     }
 
     /**
@@ -71,8 +71,8 @@ class EventLogController extends Controller
         $this->authorize('browse', EventLog::class);
 
         $hotel = resolveHotel($request->user())
-            ?? abort(403, 'You must belong to a hotel.');
+            ?? abort(403, __('You must belong to a hotel.'));
 
-        return apiResponse('Activity log filters fetched successfully.', 200, EventLogFilters::choices($hotel));
+        return apiResponse(__('Activity log filters fetched successfully.'), 200, EventLogFilters::choices($hotel));
     }
 }

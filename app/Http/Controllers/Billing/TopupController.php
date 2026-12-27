@@ -29,7 +29,7 @@ class TopupController extends Controller
 
         $packs = TopupPack::query()->where('status', PlanStatus::PUBLISHED)->orderBy('credits')->get();
 
-        return apiResponse('Top-up packs fetched successfully.', 200, TopupPackResource::collection($packs));
+        return apiResponse(__('Top-up packs fetched successfully.'), 200, TopupPackResource::collection($packs));
     }
 
     public function store(Request $request, Orders $orders): JsonResponse
@@ -49,11 +49,11 @@ class TopupController extends Controller
         $order = $orders->forTopup($subscription, $pack, $request->user());
 
         if (! $order->wasRecentlyCreated) {
-            return apiResponse('This top-up is already waiting for payment.', 200, OrderResource::make($order));
+            return apiResponse(__('This top-up is already waiting for payment.'), 200, OrderResource::make($order));
         }
 
         EventLogger::recordPlatform('billing.credits_topup_ordered', $order, context: ['topup_pack_id' => $pack->id]);
 
-        return apiResponse('Top-up ordered. Its credits are added once the order is paid.', 201, OrderResource::make($order));
+        return apiResponse(__('Top-up ordered. Its credits are added once the order is paid.'), 201, OrderResource::make($order));
     }
 }

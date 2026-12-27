@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Guest;
+use App\Support\Audit\EventLabels;
 use App\Support\Audit\HiddenText;
 use App\Support\Audit\HistorySubjects;
 use Illuminate\Http\Request;
@@ -50,6 +51,7 @@ class EventLogEntryResource extends JsonResource
             'changes' => $changes,
             'changed_fields' => $context['changed_fields'] ?? [],
             'hidden_fields' => $hidden,
+            'labels' => EventLabels::for($this->resource, $changes, [...($context['changed_fields'] ?? []), ...$hidden]),
             'account_wide' => ($context['level'] ?? null) === 'account',
             'context' => Arr::except($context, [...self::INTERNAL_CONTEXT, ...($this->actorIsPlatformOrGone() ? ['ip'] : [])]) ?: null,
             'ai' => $this->ai_category === null ? null : [

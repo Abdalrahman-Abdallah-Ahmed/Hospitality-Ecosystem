@@ -30,7 +30,7 @@ class GatewayWebhookController extends Controller
             // The application log, not the audit log, so unsigned traffic cannot flood it.
             Log::warning('Payment webhook refused: signature does not verify.', ['provider' => $provider, 'ip' => $request->ip()]);
 
-            return apiResponse('Invalid signature.', 400);
+            return apiResponse(__('Invalid signature.'), 400);
         }
 
         $event = $intake->record($gateway, $data);

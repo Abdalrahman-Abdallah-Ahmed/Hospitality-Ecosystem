@@ -1,5 +1,7 @@
 # Usage Metering API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 WP-8 of Phase 2 v2.0. The system now records **what each account used**, so
 that a future pricing decision is made against real data rather than a guess.
 

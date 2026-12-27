@@ -87,3 +87,42 @@ No earlier stage named it. The backend messages it shows are translated; the res
 - [ ] Reuse the reservation, stay, task status and priority labels Stage 2 added
 - [ ] `dir="auto"` on guest names, task titles, and insight titles and descriptions. Insights stay in English until
   Stage 4
+
+## Stage 3, part 2: hotel administration
+
+The backend must be live first. Everything here is additive: no code, field or status changed.
+
+1. **Names now come from the backend, in the language of `X-Locale`**
+   - [ ] Role editor: show the `label` of each group and permission from `GET /api/permissions`
+   - [ ] Activity log and record history: each entry has `labels`. Show `labels.event`, `labels.fields[name]` and
+     `labels.values[field][value]`, and the value as received when it has no label (text people typed). Show
+     `labels.reason ?? reason`. `EVENT_LABELS`, `REASON_LABELS` and `humanize()` in
+     `src/components/activity-log/activityLogDisplay.ts`, and `verbLabel()` in `src/components/common/RecordHistory.tsx`,
+     are then not needed for events, fields and reasons
+
+     ```json
+     { "labels": { "event": "عُدّل الحجز", "reason": null, "fields": { "status": "الحالة" },
+       "values": { "status": { "pending": "قيد الانتظار", "confirmed": "مؤكد" } } } }
+     ```
+
+   - [ ] Its filters: `GET /api/event-log/filters` has `labels.event_types` and `labels.subject_types`, by code. Keep
+     filtering by the codes. Actor kinds, results and AI categories stay your own labels
+   - [ ] Usage and credits: show the `label`, `basis`, `note` and `delivered_reason` received
+   - [ ] Load permissions, the activity log, record history, settings and usage again after a language change
+2. **Setup wizard**
+   - [ ] Item names and descriptions, in the catalog and after applying, are in the **hotel's** default language, because
+     those names are saved. Show them as received, with `dir="auto"`
+   - [ ] `reason` of the recommendation follows `X-Locale`, so `RECOMMENDATION_COPY` in `PresetReviewStep.tsx` can go
+   - [ ] Translate the questions, preset names, numbering formats, steps and undo blockers: the backend sends only codes
+3. **Screens**
+   - [ ] Translate setup, hotel and account settings, users, staff roles, hotel policies, activity log, record history,
+     notifications, billing (plans, orders, payments, top-ups), credits, usage, reports, knowledge documents and articles,
+     and voucher templates
+   - [ ] Use the words of the backend's `lang/ar/labels.php` and `lang/ar/settings.php` for the labels you keep
+   - [ ] Show `message` and `errors` as received
+4. **Text people or the system wrote**
+   - [ ] `dir="auto"` on role, team, category, policy, article and document names, typed reasons, order reasons and notices
+   - [ ] Emails, IP addresses, order references, amounts and times stay left to right
+5. **Tests**
+   - [ ] Playwright in Arabic: run the setup wizard, edit a role, save a setting with one mistake, read an old activity log
+     entry in both languages, choose a plan

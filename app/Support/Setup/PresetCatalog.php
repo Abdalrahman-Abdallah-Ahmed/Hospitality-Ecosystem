@@ -5,23 +5,25 @@ namespace App\Support\Setup;
 use App\Enums\Permission;
 use App\Enums\PropertyPreset;
 use App\Enums\RoomNumberingFormat;
+use App\Support\Localization\Locale;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * The setup presets (spec 033): what each one creates in a hotel.
  *
  * Product data, kept in code so it is versioned and tested with the rules
  * that read it (research R2). Every item has a stable key the client uses to
- * leave items out and to give room counts. The Housekeeping and Maintenance
- * teams and their Cleaning, Inspection and Maintenance categories carry the
- * names HotelOperationalDefaults gives every hotel, so a preset reuses them
- * instead of creating a second set (research R1).
+ * leave items out and to give room counts, and its name and description are in
+ * lang/{en,ar}/setup.php under that key (spec 053). HotelOperationalDefaults
+ * gives every hotel the Housekeeping and Maintenance teams and their Cleaning,
+ * Inspection and Maintenance categories from the same keys, so a preset reuses
+ * them instead of creating a second set (research R1).
  *
  * @phpstan-type RoomTypeItem array{key: string, name: string, description: string, adult_capacity: int, child_capacity: int, max_occupancy: int, beds: list<array{type: string, count: int}>, unit: string, prefix_code: string}
- * @phpstan-type CategoryItem array{key: string, name: string, description: string}
- * @phpstan-type TeamItem array{key: string, name: string, description: string, task_categories: list<CategoryItem>}
+ * @phpstan-type NamedItem array{key: string, name: string, description: string}
+ * @phpstan-type TeamItem array{key: string, name: string, description: string, task_categories: list<NamedItem>}
  * @phpstan-type StaffRoleItem array{key: string, name: string, description: string, permissions: list<Permission>}
- * @phpstan-type ActivityCategoryItem array{key: string, name: string, description: string}
- * @phpstan-type Preset array{key: PropertyPreset, numbering_suggestion: RoomNumberingFormat, room_types: list<RoomTypeItem>, teams: list<TeamItem>, staff_roles: list<StaffRoleItem>, activity_categories: list<ActivityCategoryItem>, settings: array<string, string>}
+ * @phpstan-type Preset array{key: PropertyPreset, numbering_suggestion: RoomNumberingFormat, room_types: list<RoomTypeItem>, teams: list<TeamItem>, staff_roles: list<StaffRoleItem>, activity_categories: list<NamedItem>, settings: array<string, string>}
  */
 class PresetCatalog
 {
@@ -38,17 +40,79 @@ class PresetCatalog
     ];
 
     /**
+     * @param  string  $locale  the hotel's default language: what is created is named in it
      * @return list<Preset>
      */
-    public static function all(): array
+    public static function all(string $locale = Locale::DEFAULT): array
     {
-        return array_map(self::get(...), PropertyPreset::cases());
+        return array_map(fn (PropertyPreset $preset) => self::get($preset, $locale), PropertyPreset::cases());
     }
 
     /**
+     * @param  string  $locale  the hotel's default language: what is created is named in it
      * @return Preset
      */
-    public static function get(PropertyPreset $preset): array
+    public static function get(PropertyPreset $preset, string $locale = Locale::DEFAULT): array
+    {
+        $items = self::items($preset);
+
+        foreach (['room_types', 'teams', 'staff_roles', 'activity_categories'] as $kind) {
+            $items[$kind] = array_map(fn (array $item) => self::named($item, $preset, $locale), $items[$kind]);
+        }
+
+        return $items;
+    }
+
+    /** An item's name in one language. */
+    public static function name(string $key, string $locale): string
+    {
+        return __("setup.{$key}.name", locale: $locale);
+    }
+
+    /**
+     * Every name an item can already have in a hotel, whose language may have
+     * changed since (research R7), the given language's first.
+     *
+     * @return list<string>
+     */
+    public static function names(string $key, string $locale): array
+    {
+        return array_map(
+            fn (string $language) => self::name($key, $language),
+            array_values(array_unique([$locale, ...Locale::SUPPORTED])),
+        );
+    }
+
+    /**
+     * An item with its name and description, and a team's categories with theirs.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private static function named(array $item, PropertyPreset $preset, string $locale): array
+    {
+        // A preset may describe a shared item in its own words.
+        $own = "setup.{$item['key']}.description_{$preset->value}";
+        $description = Lang::has($own, $locale) ? $own : "setup.{$item['key']}.description";
+
+        if (isset($item['task_categories'])) {
+            $item['task_categories'] = array_map(fn (array $category) => self::named($category, $preset, $locale), $item['task_categories']);
+        }
+
+        return [
+            'key' => $item['key'],
+            'name' => self::name($item['key'], $locale),
+            'description' => __($description, locale: $locale),
+            ...$item,
+        ];
+    }
+
+    /**
+     * What a preset holds, before its texts are added.
+     *
+     * @return array<string, mixed>
+     */
+    private static function items(PropertyPreset $preset): array
     {
         return match ($preset) {
             PropertyPreset::SMALL_HOTEL => self::smallHotel(),
@@ -61,7 +125,7 @@ class PresetCatalog
     }
 
     /**
-     * @return Preset
+     * @return array<string, mixed>
      */
     private static function smallHotel(): array
     {
@@ -69,29 +133,29 @@ class PresetCatalog
             'key' => PropertyPreset::SMALL_HOTEL,
             'numbering_suggestion' => RoomNumberingFormat::SEQUENCE,
             'room_types' => [
-                self::roomType('single', 'Single', 'A room for one guest.', 1, 0, 1, [['single', 1]], 'SGL'),
-                self::roomType('double', 'Double', 'A room for two with a double bed.', 2, 0, 2, [['double', 1]], 'DBL'),
-                self::roomType('twin', 'Twin', 'A room for two with two single beds.', 2, 0, 2, [['single', 2]], 'TWN'),
-                self::roomType('family', 'Family', 'A room for two adults and two children.', 2, 2, 4, [['double', 1], ['single', 2]], 'FAM'),
+                self::roomType('single', 1, 0, 1, [['single', 1]], 'SGL'),
+                self::roomType('double', 2, 0, 2, [['double', 1]], 'DBL'),
+                self::roomType('twin', 2, 0, 2, [['single', 2]], 'TWN'),
+                self::roomType('family', 2, 2, 4, [['double', 1], ['single', 2]], 'FAM'),
             ],
             'teams' => [
                 self::housekeeping([]),
                 self::maintenance([]),
-                self::team('front_desk', 'Front Desk', 'Reception and guest requests.', [
-                    self::category('front_desk', 'guest_request', 'Guest request', 'Something a guest asked for.'),
+                self::team('front_desk', [
+                    self::category('front_desk', 'guest_request'),
                 ]),
             ],
             'staff_roles' => [self::frontDeskRole(), self::housekeeperRole()],
             'activity_categories' => [
-                self::activityCategory('dining', 'Dining', 'Breakfast, meals and drinks.'),
-                self::activityCategory('local_tours', 'Local tours', 'Trips and tours nearby.'),
+                self::activityCategory('dining'),
+                self::activityCategory('local_tours'),
             ],
             'settings' => self::defaultSettings(),
         ];
     }
 
     /**
-     * @return Preset
+     * @return array<string, mixed>
      */
     private static function cityHotel(): array
     {
@@ -99,30 +163,30 @@ class PresetCatalog
             'key' => PropertyPreset::CITY_HOTEL,
             'numbering_suggestion' => RoomNumberingFormat::BY_FLOOR,
             'room_types' => [
-                self::roomType('standard_single', 'Standard Single', 'A standard room for one guest.', 1, 0, 1, [['single', 1]], 'SSG'),
-                self::roomType('standard_double', 'Standard Double', 'A standard room for two with a queen bed.', 2, 0, 2, [['queen', 1]], 'SDB'),
-                self::roomType('twin', 'Twin', 'A room for two with two single beds.', 2, 0, 2, [['single', 2]], 'TWN'),
-                self::roomType('deluxe', 'Deluxe', 'A larger room for two with a king bed.', 2, 0, 2, [['king', 1]], 'DLX'),
-                self::roomType('junior_suite', 'Junior Suite', 'A suite for two adults and one child.', 2, 1, 3, [['king', 1], ['sofa_bed', 1]], 'JST'),
+                self::roomType('standard_single', 1, 0, 1, [['single', 1]], 'SSG'),
+                self::roomType('standard_double', 2, 0, 2, [['queen', 1]], 'SDB'),
+                self::roomType('twin', 2, 0, 2, [['single', 2]], 'TWN'),
+                self::roomType('deluxe', 2, 0, 2, [['king', 1]], 'DLX'),
+                self::roomType('junior_suite', 2, 1, 3, [['king', 1], ['sofa_bed', 1]], 'JST'),
             ],
             'teams' => [
                 self::frontOffice(),
-                self::housekeeping([self::category('housekeeping', 'laundry', 'Laundry', 'Guest and hotel laundry.')]),
-                self::maintenance([self::category('maintenance', 'preventive_maintenance', 'Preventive maintenance', 'Planned checks and servicing.')]),
+                self::housekeeping([self::category('housekeeping', 'laundry')]),
+                self::maintenance([self::category('maintenance', 'preventive_maintenance')]),
             ],
             'staff_roles' => [self::frontDeskRole(), self::housekeeperRole(), self::maintenanceRole(), self::supervisorRole()],
             'activity_categories' => [
-                self::activityCategory('dining', 'Dining', 'Breakfast, meals and drinks.'),
-                self::activityCategory('airport_transfer', 'Airport transfer', 'Rides to and from the airport.'),
-                self::activityCategory('city_tours', 'City tours', 'Guided tours of the city.'),
-                self::activityCategory('meeting_rooms', 'Meeting rooms', 'Rooms for meetings and events.'),
+                self::activityCategory('dining'),
+                self::activityCategory('airport_transfer'),
+                self::activityCategory('city_tours'),
+                self::activityCategory('meeting_rooms'),
             ],
             'settings' => self::defaultSettings(),
         ];
     }
 
     /**
-     * @return Preset
+     * @return array<string, mixed>
      */
     private static function resort(): array
     {
@@ -130,32 +194,32 @@ class PresetCatalog
             'key' => PropertyPreset::RESORT,
             'numbering_suggestion' => RoomNumberingFormat::BUILDING_BLOCK,
             'room_types' => [
-                self::roomType('deluxe_room', 'Deluxe Room', 'A room for two adults and one child with a king bed.', 2, 1, 3, [['king', 1]], 'DLX'),
-                self::roomType('family_room', 'Family Room', 'A room for two adults and two children.', 2, 2, 4, [['king', 1], ['single', 2]], 'FAM'),
-                self::roomType('junior_suite', 'Junior Suite', 'A suite for two adults and one child.', 2, 1, 3, [['king', 1], ['sofa_bed', 1]], 'JST'),
-                self::roomType('suite', 'Suite', 'A suite for up to four guests.', 2, 2, 4, [['king', 1], ['sofa_bed', 1]], 'STE'),
-                self::roomType('villa', 'Villa', 'A villa for up to six guests.', 4, 2, 6, [['king', 2], ['single', 2]], 'VIL'),
+                self::roomType('deluxe_room', 2, 1, 3, [['king', 1]], 'DLX'),
+                self::roomType('family_room', 2, 2, 4, [['king', 1], ['single', 2]], 'FAM'),
+                self::roomType('junior_suite', 2, 1, 3, [['king', 1], ['sofa_bed', 1]], 'JST'),
+                self::roomType('suite', 2, 2, 4, [['king', 1], ['sofa_bed', 1]], 'STE'),
+                self::roomType('villa', 4, 2, 6, [['king', 2], ['single', 2]], 'VIL'),
             ],
             'teams' => [
                 self::frontOffice(),
                 self::housekeeping([
-                    self::category('housekeeping', 'turndown', 'Turndown', 'Evening turndown service.'),
-                    self::category('housekeeping', 'laundry', 'Laundry', 'Guest and hotel laundry.'),
+                    self::category('housekeeping', 'turndown'),
+                    self::category('housekeeping', 'laundry'),
                 ]),
                 self::maintenance([
-                    self::category('maintenance', 'preventive_maintenance', 'Preventive maintenance', 'Planned checks and servicing.'),
-                    self::category('maintenance', 'pool_and_grounds', 'Pool & grounds', 'Pools, gardens and outdoor areas.'),
+                    self::category('maintenance', 'preventive_maintenance'),
+                    self::category('maintenance', 'pool_and_grounds'),
                 ]),
                 self::guestExperience(),
             ],
             'staff_roles' => [self::frontDeskRole(), self::housekeeperRole(), self::maintenanceRole(), self::supervisorRole(), self::guestExperienceRole()],
             'activity_categories' => [
-                self::activityCategory('spa_and_wellness', 'Spa & wellness', 'Treatments, massages and wellness.'),
-                self::activityCategory('water_sports', 'Water sports', 'Diving, snorkelling and boats.'),
-                self::activityCategory('excursions', 'Excursions', 'Trips off site.'),
-                self::activityCategory('kids_club', 'Kids club', 'Activities for children.'),
-                self::activityCategory('dining', 'Dining', 'Restaurants, meals and drinks.'),
-                self::activityCategory('fitness', 'Fitness', 'Gym and classes.'),
+                self::activityCategory('spa_and_wellness'),
+                self::activityCategory('water_sports'),
+                self::activityCategory('excursions'),
+                self::activityCategory('kids_club'),
+                self::activityCategory('dining'),
+                self::activityCategory('fitness'),
             ],
             'settings' => self::defaultSettings(),
         ];
@@ -165,7 +229,7 @@ class PresetCatalog
      * Dorm beds are rooms of one guest each, so a bed is booked on its own
      * (spec clarification). `unit` tells the client to call them beds.
      *
-     * @return Preset
+     * @return array<string, mixed>
      */
     private static function hostel(): array
     {
@@ -173,30 +237,30 @@ class PresetCatalog
             'key' => PropertyPreset::HOSTEL,
             'numbering_suggestion' => RoomNumberingFormat::TYPE_PREFIX,
             'room_types' => [
-                self::roomType('dorm_mixed', 'Dorm bed – mixed', 'One bed in a shared mixed dorm.', 1, 0, 1, [['bunk', 1]], 'DMX', 'bed'),
-                self::roomType('dorm_female', 'Dorm bed – female only', 'One bed in a shared female-only dorm.', 1, 0, 1, [['bunk', 1]], 'DFM', 'bed'),
-                self::roomType('private_double', 'Private Double', 'A private room for two with a double bed.', 2, 0, 2, [['double', 1]], 'PDB'),
-                self::roomType('private_twin', 'Private Twin', 'A private room for two with two single beds.', 2, 0, 2, [['single', 2]], 'PTW'),
+                self::roomType('dorm_mixed', 1, 0, 1, [['bunk', 1]], 'DMX', 'bed'),
+                self::roomType('dorm_female', 1, 0, 1, [['bunk', 1]], 'DFM', 'bed'),
+                self::roomType('private_double', 2, 0, 2, [['double', 1]], 'PDB'),
+                self::roomType('private_twin', 2, 0, 2, [['single', 2]], 'PTW'),
             ],
             'teams' => [
-                self::housekeeping([self::category('housekeeping', 'bed_change', 'Bed change', 'Changing a dorm bed between guests.')]),
+                self::housekeeping([self::category('housekeeping', 'bed_change')]),
                 self::maintenance([]),
-                self::team('front_desk', 'Front Desk', 'Reception and guest requests.', [
-                    self::category('front_desk', 'guest_request', 'Guest request', 'Something a guest asked for.'),
+                self::team('front_desk', [
+                    self::category('front_desk', 'guest_request'),
                 ]),
             ],
             'staff_roles' => [self::frontDeskRole(), self::housekeeperRole()],
             'activity_categories' => [
-                self::activityCategory('walking_tours', 'Walking tours', 'Guided walks around town.'),
-                self::activityCategory('social_events', 'Social events', 'Get-togethers for guests.'),
-                self::activityCategory('pub_crawls', 'Pub crawls', 'Evenings out with other guests.'),
+                self::activityCategory('walking_tours'),
+                self::activityCategory('social_events'),
+                self::activityCategory('pub_crawls'),
             ],
             'settings' => self::defaultSettings(),
         ];
     }
 
     /**
-     * @return Preset
+     * @return array<string, mixed>
      */
     private static function servicedApartments(): array
     {
@@ -204,19 +268,19 @@ class PresetCatalog
             'key' => PropertyPreset::SERVICED_APARTMENTS,
             'numbering_suggestion' => RoomNumberingFormat::BY_FLOOR,
             'room_types' => [
-                self::roomType('studio', 'Studio', 'A studio for two with a queen bed.', 2, 0, 2, [['queen', 1]], 'STU'),
-                self::roomType('one_bedroom', 'One-bedroom apartment', 'One bedroom for two adults and one child.', 2, 1, 3, [['queen', 1], ['sofa_bed', 1]], 'ONE'),
-                self::roomType('two_bedroom', 'Two-bedroom apartment', 'Two bedrooms for four adults and two children.', 4, 2, 6, [['queen', 2], ['sofa_bed', 1]], 'TWO'),
+                self::roomType('studio', 2, 0, 2, [['queen', 1]], 'STU'),
+                self::roomType('one_bedroom', 2, 1, 3, [['queen', 1], ['sofa_bed', 1]], 'ONE'),
+                self::roomType('two_bedroom', 4, 2, 6, [['queen', 2], ['sofa_bed', 1]], 'TWO'),
             ],
             'teams' => [
-                self::housekeeping([self::category('housekeeping', 'linen_change', 'Linen change', 'Fresh linen and towels.')]),
-                self::maintenance([self::category('maintenance', 'appliance_check', 'Appliance check', 'Kitchen and appliance checks.')]),
+                self::housekeeping([self::category('housekeeping', 'linen_change')]),
+                self::maintenance([self::category('maintenance', 'appliance_check')]),
             ],
             'staff_roles' => [self::frontDeskRole(), self::housekeeperRole(), self::maintenanceRole()],
             'activity_categories' => [
-                self::activityCategory('airport_transfer', 'Airport transfer', 'Rides to and from the airport.'),
-                self::activityCategory('grocery_delivery', 'Grocery delivery', 'Groceries brought to the apartment.'),
-                self::activityCategory('local_tours', 'Local tours', 'Trips and tours nearby.'),
+                self::activityCategory('airport_transfer'),
+                self::activityCategory('grocery_delivery'),
+                self::activityCategory('local_tours'),
             ],
             'settings' => self::defaultSettings(),
         ];
@@ -227,7 +291,7 @@ class PresetCatalog
      * with shared bathrooms, a few chalets with their own, and a large Bedouin
      * tent for groups. Huts are spread out, so they are numbered in one run.
      *
-     * @return Preset
+     * @return array<string, mixed>
      */
     private static function camp(): array
     {
@@ -235,41 +299,41 @@ class PresetCatalog
             'key' => PropertyPreset::CAMP,
             'numbering_suggestion' => RoomNumberingFormat::SEQUENCE,
             'room_types' => [
-                self::roomType('beach_hut', 'Beach hut', 'A simple hut for two on the beach, with shared bathrooms.', 2, 0, 2, [['mattress', 2]], 'HUT'),
-                self::roomType('family_hut', 'Family hut', 'A hut for two adults and two children, with shared bathrooms.', 2, 2, 4, [['mattress', 4]], 'FHT'),
-                self::roomType('chalet', 'Chalet', 'A chalet for two adults and one child with its own bathroom.', 2, 1, 3, [['double', 1], ['mattress', 1]], 'CHL'),
-                self::roomType('bedouin_tent', 'Bedouin tent', 'A large tent for a group of up to six.', 6, 0, 6, [['mattress', 6]], 'TNT'),
+                self::roomType('beach_hut', 2, 0, 2, [['mattress', 2]], 'HUT'),
+                self::roomType('family_hut', 2, 2, 4, [['mattress', 4]], 'FHT'),
+                self::roomType('chalet', 2, 1, 3, [['double', 1], ['mattress', 1]], 'CHL'),
+                self::roomType('bedouin_tent', 6, 0, 6, [['mattress', 6]], 'TNT'),
             ],
             'teams' => [
-                self::housekeeping([self::category('housekeeping', 'shared_bathrooms', 'Shared bathrooms', 'Cleaning the shared bathrooms and showers.')]),
+                self::housekeeping([self::category('housekeeping', 'shared_bathrooms')]),
                 self::maintenance([
-                    self::category('maintenance', 'beach_and_grounds', 'Beach & grounds', 'The beach, shades and outdoor areas.'),
-                    self::category('maintenance', 'power_and_water', 'Power & water', 'Generator, solar panels and water tanks.'),
+                    self::category('maintenance', 'beach_and_grounds'),
+                    self::category('maintenance', 'power_and_water'),
                 ]),
-                self::team('front_desk', 'Front Desk', 'Reception and guest requests.', [
-                    self::category('front_desk', 'guest_request', 'Guest request', 'Something a guest asked for.'),
+                self::team('front_desk', [
+                    self::category('front_desk', 'guest_request'),
                 ]),
                 self::guestExperience(),
             ],
             'staff_roles' => [self::frontDeskRole(), self::housekeeperRole(), self::maintenanceRole(), self::guestExperienceRole()],
             'activity_categories' => [
-                self::activityCategory('dining', 'Dining', 'The camp restaurant, meals and drinks.'),
-                self::activityCategory('snorkelling_and_diving', 'Snorkelling & diving', 'Reef trips, gear and dive centres.'),
-                self::activityCategory('desert_safaris', 'Desert safaris', 'Jeep and camel trips into the desert and canyons.'),
-                self::activityCategory('bedouin_evenings', 'Bedouin evenings', 'Bonfires, Bedouin dinners and stargazing.'),
+                self::activityCategory('dining'),
+                self::activityCategory('snorkelling_and_diving'),
+                self::activityCategory('desert_safaris'),
+                self::activityCategory('bedouin_evenings'),
             ],
             'settings' => self::defaultSettings(),
         ];
     }
 
     /**
-     * @return TeamItem
+     * @return array<string, mixed>
      */
     private static function guestExperience(): array
     {
-        return self::team('guest_experience', 'Guest Experience', 'Activities, excursions and guest events.', [
-            self::category('guest_experience', 'activity_setup', 'Activity setup', 'Getting an activity ready.'),
-            self::category('guest_experience', 'excursion', 'Excursion', 'Running a trip off site.'),
+        return self::team('guest_experience', [
+            self::category('guest_experience', 'activity_setup'),
+            self::category('guest_experience', 'excursion'),
         ]);
     }
 
@@ -277,14 +341,14 @@ class PresetCatalog
      * The default Housekeeping team (HotelOperationalDefaults) with its
      * Cleaning and Inspection categories, plus the preset's extras.
      *
-     * @param  list<CategoryItem>  $extra
-     * @return TeamItem
+     * @param  list<array<string, mixed>>  $extra
+     * @return array<string, mixed>
      */
     private static function housekeeping(array $extra): array
     {
-        return self::team('housekeeping', 'Housekeeping', 'Cleaning and inspecting rooms.', [
-            self::category('housekeeping', 'cleaning', 'Cleaning', 'Cleaning a room.'),
-            self::category('housekeeping', 'inspection', 'Inspection', 'Checking a cleaned room.'),
+        return self::team('housekeeping', [
+            self::category('housekeeping', 'cleaning'),
+            self::category('housekeeping', 'inspection'),
             ...$extra,
         ]);
     }
@@ -292,25 +356,25 @@ class PresetCatalog
     /**
      * The default Maintenance team with its Maintenance category, plus extras.
      *
-     * @param  list<CategoryItem>  $extra
-     * @return TeamItem
+     * @param  list<array<string, mixed>>  $extra
+     * @return array<string, mixed>
      */
     private static function maintenance(array $extra): array
     {
-        return self::team('maintenance', 'Maintenance', 'Repairs and upkeep.', [
-            self::category('maintenance', 'maintenance', 'Maintenance', 'Fixing something that is broken.'),
+        return self::team('maintenance', [
+            self::category('maintenance', 'maintenance'),
             ...$extra,
         ]);
     }
 
     /**
-     * @return TeamItem
+     * @return array<string, mixed>
      */
     private static function frontOffice(): array
     {
-        return self::team('front_office', 'Front Office', 'Reception, concierge and guest requests.', [
-            self::category('front_office', 'guest_request', 'Guest request', 'Something a guest asked for.'),
-            self::category('front_office', 'concierge', 'Concierge', 'Bookings and help for guests.'),
+        return self::team('front_office', [
+            self::category('front_office', 'guest_request'),
+            self::category('front_office', 'concierge'),
         ]);
     }
 
@@ -359,19 +423,19 @@ class PresetCatalog
     }
 
     /**
-     * @return StaffRoleItem
+     * @return array<string, mixed>
      */
     private static function frontDeskRole(): array
     {
-        return self::staffRole('front_desk', 'Front Desk', 'Reservations, check-in and check-out, and guests.', self::frontDeskPermissions());
+        return self::staffRole('front_desk', self::frontDeskPermissions());
     }
 
     /**
-     * @return StaffRoleItem
+     * @return array<string, mixed>
      */
     private static function housekeeperRole(): array
     {
-        return self::staffRole('housekeeper', 'Housekeeper', 'Cleaning rooms and updating their status.', [
+        return self::staffRole('housekeeper', [
             Permission::ROOMS_VIEW,
             Permission::ROOMS_UPDATE_HOUSEKEEPING_STATUS,
             Permission::TASKS_VIEW,
@@ -380,11 +444,11 @@ class PresetCatalog
     }
 
     /**
-     * @return StaffRoleItem
+     * @return array<string, mixed>
      */
     private static function maintenanceRole(): array
     {
-        return self::staffRole('maintenance_technician', 'Maintenance Technician', 'Repairs, and taking rooms out of order.', [
+        return self::staffRole('maintenance_technician', [
             Permission::ROOMS_VIEW,
             Permission::ROOMS_SET_OUT_OF_ORDER,
             Permission::TASKS_VIEW,
@@ -393,11 +457,11 @@ class PresetCatalog
     }
 
     /**
-     * @return StaffRoleItem
+     * @return array<string, mixed>
      */
     private static function supervisorRole(): array
     {
-        return self::staffRole('supervisor', 'Supervisor', 'Front desk work plus running tasks and teams.', [
+        return self::staffRole('supervisor', [
             ...self::frontDeskPermissions(),
             Permission::TASKS_VIEW,
             Permission::TASKS_CREATE,
@@ -420,11 +484,11 @@ class PresetCatalog
      * Approving and generating recommendations stay with admins
      * (constitution rule 17), so this role only views and follows them up.
      *
-     * @return StaffRoleItem
+     * @return array<string, mixed>
      */
     private static function guestExperienceRole(): array
     {
-        return self::staffRole('guest_experience', 'Guest Experience', 'Activities, bookings and recommendations.', [
+        return self::staffRole('guest_experience', [
             Permission::GUESTS_VIEW,
             Permission::CONVERSATIONS_VIEW,
             Permission::ACTIVITIES_VIEW,
@@ -444,14 +508,12 @@ class PresetCatalog
 
     /**
      * @param  list<array{0: string, 1: int}>  $beds
-     * @return RoomTypeItem
+     * @return array<string, mixed>
      */
-    private static function roomType(string $slug, string $name, string $description, int $adults, int $children, int $max, array $beds, string $prefixCode, string $unit = 'room'): array
+    private static function roomType(string $slug, int $adults, int $children, int $max, array $beds, string $prefixCode, string $unit = 'room'): array
     {
         return [
             'key' => "room_type.{$slug}",
-            'name' => $name,
-            'description' => $description,
             'adult_capacity' => $adults,
             'child_capacity' => $children,
             'max_occupancy' => $max,
@@ -462,36 +524,36 @@ class PresetCatalog
     }
 
     /**
-     * @param  list<CategoryItem>  $categories
-     * @return TeamItem
+     * @param  list<array<string, mixed>>  $categories
+     * @return array<string, mixed>
      */
-    private static function team(string $slug, string $name, string $description, array $categories): array
+    private static function team(string $slug, array $categories): array
     {
-        return ['key' => "team.{$slug}", 'name' => $name, 'description' => $description, 'task_categories' => $categories];
+        return ['key' => "team.{$slug}", 'task_categories' => $categories];
     }
 
     /**
-     * @return CategoryItem
+     * @return array<string, mixed>
      */
-    private static function category(string $team, string $slug, string $name, string $description): array
+    private static function category(string $team, string $slug): array
     {
-        return ['key' => "task_category.{$team}.{$slug}", 'name' => $name, 'description' => $description];
+        return ['key' => "task_category.{$team}.{$slug}"];
     }
 
     /**
      * @param  list<Permission>  $permissions
-     * @return StaffRoleItem
+     * @return array<string, mixed>
      */
-    private static function staffRole(string $slug, string $name, string $description, array $permissions): array
+    private static function staffRole(string $slug, array $permissions): array
     {
-        return ['key' => "staff_role.{$slug}", 'name' => $name, 'description' => $description, 'permissions' => array_values(array_unique($permissions, SORT_REGULAR))];
+        return ['key' => "staff_role.{$slug}", 'permissions' => array_values(array_unique($permissions, SORT_REGULAR))];
     }
 
     /**
-     * @return ActivityCategoryItem
+     * @return array<string, mixed>
      */
-    private static function activityCategory(string $slug, string $name, string $description): array
+    private static function activityCategory(string $slug): array
     {
-        return ['key' => "activity_category.{$slug}", 'name' => $name, 'description' => $description];
+        return ['key' => "activity_category.{$slug}"];
     }
 }

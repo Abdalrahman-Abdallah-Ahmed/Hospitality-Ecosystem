@@ -23,7 +23,7 @@ class HotelPolicyController extends Controller
 
         $policies = GenericQuery::apply($query, $request);
 
-        return apiResponse('Hotel policies fetched successfully.', 200, HotelPolicyResource::collection($policies));
+        return apiResponse(__('Hotel policies fetched successfully.'), 200, HotelPolicyResource::collection($policies));
     }
 
     /**
@@ -37,12 +37,12 @@ class HotelPolicyController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            return apiResponse('User does not have an associated hotel.', 403);
+            return apiResponse(__('User does not have an associated hotel.'), 403);
         }
 
         $hotelPolicy = HotelPolicy::create([...$validated, 'hotel_id' => $hotel->id]);
 
-        return apiResponse('Hotel policy created successfully.', 201, HotelPolicyResource::make($hotelPolicy));
+        return apiResponse(__('Hotel policy created successfully.'), 201, HotelPolicyResource::make($hotelPolicy));
     }
 
     /**
@@ -56,7 +56,7 @@ class HotelPolicyController extends Controller
 
         $hotelPolicy->update($validated);
 
-        return apiResponse('Hotel policy updated successfully.', 200, HotelPolicyResource::make($hotelPolicy));
+        return apiResponse(__('Hotel policy updated successfully.'), 200, HotelPolicyResource::make($hotelPolicy));
     }
 
     /**
@@ -67,6 +67,6 @@ class HotelPolicyController extends Controller
         $this->authorize('delete', $hotelPolicy);
         $hotelPolicy->delete();
 
-        return apiResponse('Hotel policy deleted successfully.', 200);
+        return apiResponse(__('Hotel policy deleted successfully.'), 200);
     }
 }

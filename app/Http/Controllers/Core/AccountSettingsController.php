@@ -34,7 +34,7 @@ class AccountSettingsController extends Controller
             $sections[$section->value] = $this->view->account($account, $section, $request->user())->resolve();
         }
 
-        return apiResponse('Account settings fetched successfully.', 200, [
+        return apiResponse(__('Account settings fetched successfully.'), 200, [
             'sections' => $sections,
             'can_update' => $request->user()->can('updateAccount', [SettingsSection::GENERAL, $account]),
         ]);
@@ -46,7 +46,7 @@ class AccountSettingsController extends Controller
         $section = $this->section($section);
         $this->authorize('viewAccount', [$section, $account]);
 
-        return apiResponse('Account settings fetched successfully.', 200, $this->view->account($account, $section, $request->user()));
+        return apiResponse(__('Account settings fetched successfully.'), 200, $this->view->account($account, $section, $request->user()));
     }
 
     public function update(UpdateSettingsRequest $request, string $section): JsonResponse
@@ -57,7 +57,7 @@ class AccountSettingsController extends Controller
 
         $this->writer->update($account, $section, $request->values(), $request->resetKeys());
 
-        return apiResponse('Account settings updated successfully.', 200, $this->view->account($account->refresh(), $section, $request->user()));
+        return apiResponse(__('Account settings updated successfully.'), 200, $this->view->account($account->refresh(), $section, $request->user()));
     }
 
     private function account(Request $request): HotelGroup

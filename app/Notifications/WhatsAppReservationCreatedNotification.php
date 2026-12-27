@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\NotificationKind;
 use App\Models\Reservation;
 use App\Notifications\Concerns\RoutedByKind;
+use App\Support\Localization\Labels;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -61,25 +62,25 @@ class WhatsAppReservationCreatedNotification extends Notification implements Sho
         $guest = $reservation->guest;
 
         $mail = (new MailMessage)
-            ->subject("New WhatsApp reservation {$reservation->reservation_id}")
+            ->subject($this->title())
             ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
-            ->line("A reservation was created through WhatsApp at {$this->hotelName()}.")
-            ->line("**Reservation:** {$reservation->reservation_id}")
-            ->line('**Guest:** '.trim("{$guest->first_name} {$guest->last_name} ({$guest->phone_number})"))
-            ->line('**Stay:** '.$reservation->arrival_date->format('Y-m-d').' to '.$reservation->departure_date->format('Y-m-d'))
-            ->line("**Guests:** {$reservation->adults} adults, {$reservation->children} children")
-            ->line('**Status:** '.ucfirst($reservation->status->value));
+            ->line($this->body())
+            ->line(__('**Reservation:** :reference', ['reference' => $reservation->reservation_id]))
+            ->line(__('**Guest:** :guest', ['guest' => trim("{$guest->first_name} {$guest->last_name} ({$guest->phone_number})")]))
+            ->line(__('**Stay:** :arrival to :departure', ['arrival' => $reservation->arrival_date->format('Y-m-d'), 'departure' => $reservation->departure_date->format('Y-m-d')]))
+            ->line(__('**Guests:** :adults adults, :children children', ['adults' => $reservation->adults, 'children' => $reservation->children]))
+            ->line(__('**Status:** :status', ['status' => Labels::enum($reservation->status)]));
 
         // One line per room type: "2 × Deluxe — 101, unassigned".
         $reservation->reservationRooms()->active()->with(['roomType', 'room'])->get()
             ->groupBy('room_type_id')
             ->each(function ($lines) use ($mail) {
-                $rooms = $lines->map(fn ($line) => $line->room?->room_number ?? 'unassigned')->implode(', ');
-                $mail->line("**Rooms:** {$lines->count()} × {$lines->first()->roomType?->name} — {$rooms}");
+                $rooms = $lines->map(fn ($line) => $line->room?->room_number ?? __('words.unassigned'))->implode(', ');
+                $mail->line(__('**Rooms:** :rooms', ['rooms' => "{$lines->count()} × {$lines->first()->roomType?->name} — {$rooms}"]));
             });
 
         if ($reservation->special_requests) {
-            $mail->line("**Special requests:** {$reservation->special_requests}");
+            $mail->line(__('**Special requests:** :requests', ['requests' => $reservation->special_requests]));
         }
 
         return $mail;

@@ -20,7 +20,7 @@ class KnowledgeDocumentController extends Controller
 
     protected function knowledgeScope(Request $request): Hotel|JsonResponse|null
     {
-        return resolveHotel($request->user()) ?? apiResponse('You do not belong to any hotel.', 403);
+        return resolveHotel($request->user()) ?? apiResponse(__('You do not belong to any hotel.'), 403);
     }
 
     protected function authorizeKnowledge(string $ability, KnowledgeDocument|string $subject): void

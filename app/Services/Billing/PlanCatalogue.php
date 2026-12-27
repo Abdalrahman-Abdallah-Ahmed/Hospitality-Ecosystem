@@ -168,7 +168,7 @@ class PlanCatalogue
         // Moving between the Free plan and a paid one changes the state and the
         // billing, not just the terms: that goes through a plan change (spec 044).
         if ((bool) $from->plan->is_free_fallback !== (bool) $to->plan->is_free_fallback) {
-            throw new DomainRuleException('Subscribers cannot be migrated between the Free plan and a paid plan.', 422);
+            throw new DomainRuleException(__('Subscribers cannot be migrated between the Free plan and a paid plan.'), 422);
         }
 
         $count = $this->scheduleMigration(Subscription::query()->where('plan_version_id', $from->id), $to);
@@ -251,7 +251,7 @@ class PlanCatalogue
     {
         return DB::transaction(function () use ($plan, $fallback) {
             if ($fallback) {
-                $version = $plan->currentVersion ?? throw new DomainRuleException('Publish a version before marking the plan as the Free plan.', 422);
+                $version = $plan->currentVersion ?? throw new DomainRuleException(__('Publish a version before marking the plan as the Free plan.'), 422);
                 $this->assertFreeWhenFallback($plan, $version->price_minor, true);
 
                 Plan::query()->whereKeyNot($plan->id)->where('is_free_fallback', true)->get()
@@ -272,7 +272,7 @@ class PlanCatalogue
     private function assertFreeWhenFallback(Plan $plan, mixed $price, bool $marking = false): void
     {
         if (($marking || $plan->is_free_fallback) && $price !== 0) {
-            throw new DomainRuleException('The Free plan must charge nothing: its price must be 0.', 422);
+            throw new DomainRuleException(__('The Free plan must charge nothing: its price must be 0.'), 422);
         }
     }
 
@@ -282,7 +282,7 @@ class PlanCatalogue
         $price = $data['price_minor'] ?? null;
 
         if (! is_int($price) || $price < 0) {
-            throw new DomainRuleException('The price must be a whole amount in minor units, zero or more.', 422);
+            throw new DomainRuleException(__('The price must be a whole amount in minor units, zero or more.'), 422);
         }
 
         $this->assertFreeWhenFallback($plan, $price);
@@ -290,19 +290,19 @@ class PlanCatalogue
         $features = $data['ai_features'] ?? [];
 
         if (! is_array($features) || ! array_is_list($features) || array_diff($features, AiFeature::values()) !== [] || count($features) !== count(array_unique($features))) {
-            throw new DomainRuleException('AI features must be distinct values from: '.implode(', ', AiFeature::values()).'.', 422);
+            throw new DomainRuleException(__('AI features must be distinct values from: :features.', ['features' => implode(', ', AiFeature::values())]), 422);
         }
 
         foreach (['max_hotels', 'max_rooms_per_hotel'] as $limit) {
             if (($data[$limit] ?? null) !== null && (! is_int($data[$limit]) || $data[$limit] < 1)) {
-                throw new DomainRuleException("The {$limit} limit must be empty or at least 1.", 422);
+                throw new DomainRuleException(__('The :limit limit must be empty or at least 1.', ['limit' => __("words.plan_limits.{$limit}")]), 422);
             }
         }
 
         $set = CreditRateSet::find($data['credit_rate_set_id'] ?? null);
 
         if (! $set?->isPublished()) {
-            throw new DomainRuleException('A plan version must use a published credit-rate set.', 422);
+            throw new DomainRuleException(__('A plan version must use a published credit-rate set.'), 422);
         }
     }
 }

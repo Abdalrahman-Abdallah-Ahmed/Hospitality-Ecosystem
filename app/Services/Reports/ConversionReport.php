@@ -226,37 +226,37 @@ class ConversionReport
         $notes = [];
 
         if ($outcomes->isEmpty()) {
-            $notes[] = 'No recorded outcomes in this period.';
+            $notes[] = __('No recorded outcomes in this period.');
         } elseif ($attributed === 0) {
-            $notes[] = 'No bookings attributed in this period.';
+            $notes[] = __('No bookings attributed in this period.');
         } else {
             $inferredShare = (int) round((1 - $observed / $attributed) * 100);
 
             if ($inferredShare > 0) {
-                $notes[] = "{$inferredShare}% of attributed bookings are inferred (L2), not observed.";
+                $notes[] = __(':share% of attributed bookings are inferred (L2), not observed.', ['share' => $inferredShare]);
             }
         }
 
         // Only a caveat on the settlement rate, so only when that rate is reported.
         if ($includeSales && $includedBookings > 0) {
-            $notes[] = "{$includedBookings} bookings are all-inclusive and will never settle; excluded from the settlement rate.";
+            $notes[] = trans_choice(':count bookings are all-inclusive and will never settle; excluded from the settlement rate.', $includedBookings);
         }
 
         $gap = max(0, $accepted - $booked);
 
         if ($gap > 0) {
-            $notes[] = "{$gap} accepted guests produced no booking.";
+            $notes[] = trans_choice(':count accepted guests produced no booking.', $gap);
         }
 
         if ($booked > 0 && $realised === 0) {
-            $notes[] = 'No booking has been marked attended yet — a realisation rate of 0 may mean attendance is not being recorded at the outlets rather than that guests did not turn up.';
+            $notes[] = __('No booking has been marked attended yet — a realisation rate of 0 may mean attendance is not being recorded at the outlets rather than that guests did not turn up.');
         }
 
-        $notes[] = "Attribution window: {$window}h.";
-        $notes[] = 'A recommendation counts as delivered only once it reached the guest (sent in a WhatsApp reply, recorded by staff, or carried by a booking).';
+        $notes[] = __('Attribution window: :window.', ['window' => $window.__('words.hour_unit')]);
+        $notes[] = __('A recommendation counts as delivered only once it reached the guest (sent in a WhatsApp reply, recorded by staff, or carried by a booking).');
 
         if ($currencyCount > 1) {
-            $notes[] = 'Multiple currencies in this period — see the per-currency breakdowns; values are not converted.';
+            $notes[] = __('Multiple currencies in this period — see the per-currency breakdowns; values are not converted.');
         }
 
         return implode(' ', $notes);

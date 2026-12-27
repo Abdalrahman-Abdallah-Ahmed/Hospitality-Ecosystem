@@ -34,9 +34,9 @@ class UpdateNotificationPreferencesRequest extends FormRequest
             foreach ($this->input('preferences') as $i => $preference) {
                 $kind = NotificationKind::from($preference['kind']);
                 $error = match (true) {
-                    ! $kind->receivableBy($this->user()) => "You do not receive {$kind->value} notices.",
-                    ! $kind->hasMail() => "{$kind->value} is never emailed.",
-                    $kind->mandatory() && ! filter_var($preference['email'], FILTER_VALIDATE_BOOLEAN) => "{$kind->value} is mandatory; its email cannot be switched off.",
+                    ! $kind->receivableBy($this->user()) => __('You do not receive :kind notices.', ['kind' => $kind->value]),
+                    ! $kind->hasMail() => __(':kind is never emailed.', ['kind' => $kind->value]),
+                    $kind->mandatory() && ! filter_var($preference['email'], FILTER_VALIDATE_BOOLEAN) => __(':kind is mandatory; its email cannot be switched off.', ['kind' => $kind->value]),
                     default => null,
                 };
 

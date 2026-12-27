@@ -19,8 +19,7 @@ use Illuminate\Support\Facades\Notification as Notifications;
  * An account's billing standing changed, or is about to (spec 036, FR-024):
  * grace started, a reminder before it ends, billing suspension, a reminder
  * before the subscription ends, its end, and service restored. Sent to the
- * owner and every admin by mail and in the in-app list. The notices of specs
- * 044 and 045 are in English and Arabic, the older ones in English only.
+ * owner and every admin by mail and in the in-app list.
  */
 class BillingStandingNotification extends Notification implements ShouldQueue
 {

@@ -21,6 +21,6 @@ class PaymentController extends Controller
 
         $query = Payment::query()->where('hotel_group_id', $subscription->hotel_group_id)->with('order')->latest('received_at');
 
-        return apiResponse('Payments fetched successfully.', 200, PaymentResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Payments fetched successfully.'), 200, PaymentResource::collection(GenericQuery::apply($query, $request)));
     }
 }

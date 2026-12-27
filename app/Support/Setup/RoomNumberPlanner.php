@@ -122,7 +122,7 @@ class RoomNumberPlanner
 
             if ($floor > 99) {
                 throw ValidationException::withMessages([
-                    'numbering.settings.per_floor' => 'These rooms need more than 99 floors. Raise the rooms per floor.',
+                    'numbering.settings.per_floor' => __('These rooms need more than 99 floors. Raise the rooms per floor.'),
                 ]);
             }
 
@@ -156,7 +156,7 @@ class RoomNumberPlanner
 
             if ($block > 'Z') {
                 throw ValidationException::withMessages([
-                    'numbering.settings.per_block' => 'These rooms need more blocks than A to Z. Raise the rooms per block.',
+                    'numbering.settings.per_block' => __('These rooms need more blocks than A to Z. Raise the rooms per block.'),
                 ]);
             }
 
@@ -191,13 +191,14 @@ class RoomNumberPlanner
 
             $value = $given[$name] ?? $rule['default'];
             $field = "numbering.settings.{$name}";
+            $label = __("words.numbering.{$name}");
 
             if (isset($rule['options']) && ! in_array($value, $rule['options'], true)) {
-                $errors[$field] = "The {$name} must be one of ".implode(', ', $rule['options']).'.';
+                $errors[$field] = __('The :name must be one of :options.', ['name' => $label, 'options' => implode(', ', $rule['options'])]);
             } elseif (isset($rule['min']) && (! is_int($value) || $value < $rule['min'] || $value > $rule['max'])) {
-                $errors[$field] = "The {$name} must be a whole number from {$rule['min']} to {$rule['max']}.";
+                $errors[$field] = __('The :name must be a whole number from :min to :max.', ['name' => $label, 'min' => $rule['min'], 'max' => $rule['max']]);
             } elseif (isset($rule['pattern']) && (! is_string($value) || ! preg_match('/'.$rule['pattern'].'/', $value))) {
-                $errors[$field] = "The {$name} must be one capital letter.";
+                $errors[$field] = __('The :name must be one capital letter.', ['name' => $label]);
             }
 
             $settings[$name] = $value;
@@ -211,9 +212,9 @@ class RoomNumberPlanner
                 $code = $givenCodes[$line['key']] ?? $defaultCodes[$line['key']];
 
                 if (! is_string($code) || ! preg_match('/^[A-Z]{1,5}$/', $code)) {
-                    $errors["numbering.settings.codes.{$line['key']}"] = 'A code is one to five capital letters.';
+                    $errors["numbering.settings.codes.{$line['key']}"] = __('A code is one to five capital letters.');
                 } elseif (in_array($code, $settings['codes'], true)) {
-                    $errors["numbering.settings.codes.{$line['key']}"] = "The code {$code} is already used by another room type.";
+                    $errors["numbering.settings.codes.{$line['key']}"] = __('The code :code is already used by another room type.', ['code' => $code]);
                 }
 
                 $settings['codes'][$line['key']] = $code;

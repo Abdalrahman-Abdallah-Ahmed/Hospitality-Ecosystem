@@ -60,6 +60,6 @@ class GuestEscalatedNotification extends Notification implements ShouldQueue
     {
         $guest = Guest::withoutGlobalScope('hotel')->find($this->task->guest_id);
 
-        return trim(($guest?->first_name ?? '').' '.($guest?->last_name ?? '')) ?: 'A guest';
+        return trim(($guest?->first_name ?? '').' '.($guest?->last_name ?? '')) ?: __('A guest');
     }
 }

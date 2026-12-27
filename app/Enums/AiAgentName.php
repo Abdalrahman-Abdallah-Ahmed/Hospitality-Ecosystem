@@ -21,17 +21,7 @@ enum AiAgentName: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::CONCIERGE => 'Concierge',
-            self::ADMIN_ADVISOR => 'Admin AI',
-            self::RECOMMENDATION => 'Recommendations',
-            self::INSIGHTS => 'Insights',
-            self::TURN_SIGNAL => 'Turn classification',
-            self::DOCUMENT_VISION => 'Document reading',
-            self::GUEST_MEMORY => 'Guest memories',
-            self::KNOWLEDGE => 'Knowledge indexing',
-            self::UNATTRIBUTED => 'Unattributed',
-        };
+        return __('labels.agents.'.$this->value);
     }
 
     /**

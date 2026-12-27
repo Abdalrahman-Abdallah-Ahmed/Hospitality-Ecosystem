@@ -73,7 +73,7 @@ class KashierGateway implements PaymentGateway
         return in_array(strtoupper($currency), self::CURRENCIES, true);
     }
 
-    public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl): CheckoutSession
+    public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl, string $language): CheckoutSession
     {
         $this->assertAvailable();
         $expiresAt = now()->addMinutes(max(1, (int) $this->setting('session_minutes')))->utc();
@@ -98,7 +98,7 @@ class KashierGateway implements PaymentGateway
             'failureRedirect' => true,
             'serverWebhook' => $this->webhookUrl(),
             'customer' => array_filter(['email' => $email, 'reference' => $order->hotel_group_id]),
-            'display' => app()->getLocale() === 'ar' ? 'ar' : 'en',
+            'display' => $language,
             'interactionSource' => 'ECOMMERCE',
             'description' => 'Order '.$order->kind->value.' '.substr($order->id, 0, 8),
         ], fn ($value) => $value !== null);

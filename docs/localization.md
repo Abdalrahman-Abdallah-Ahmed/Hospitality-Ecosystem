@@ -26,8 +26,12 @@ The system speaks English and Arabic. This page is the rules and the term list. 
 8. Text typed by people is shown as typed. Never translate it.
 9. A status inside a sentence goes through `Words::status()`, and the name of a submitted id through
    `Words::notYours()` (`lang/{en,ar}/words.php`). English shows the stored code, as before.
-10. Text saved for the whole team is in `lang/{en,ar}/system_tasks.php` and always passes `Locale::forHotel()`.
-11. A nested field (`rooms.*.room_id`) is named in the Arabic `validation.php` only: English keeps the
+10. Names sent beside codes are in `lang/{en,ar}/labels.php`, read through `Labels`. A new permission, recorded event
+    or record type needs its name in both files. The code itself never changes.
+11. Starter content is in `lang/{en,ar}/setup.php`, by the preset item's key. An existing record is found by its name in
+    either language, so changing a name there makes the next setup create a second one.
+12. Text saved for the whole team is in `lang/{en,ar}/system_tasks.php` and always passes `Locale::forHotel()`.
+13. A nested field (`rooms.*.room_id`) is named in the Arabic `validation.php` only: English keeps the
     validator's own name, which shows its position.
 
 ## Texts the dashboard still reads
@@ -48,7 +52,7 @@ what it writes itself, including its own status labels.
 ## Term list
 
 **Status: approved by the owner on 2026-12-26.** Every later text follows this table (FR-027).
-The Stage 2 texts were approved by the owner on 2026-12-26 too.
+The Stage 2 texts were approved by the owner on 2026-12-26 too. The Stage 3 texts, with the terms marked Stage 3, on 2026-12-27.
 
 | English | Arabic | Note |
 | --- | --- | --- |
@@ -80,3 +84,14 @@ The Stage 2 texts were approved by the owner on 2026-12-26 too.
 | Support session | جلسة الدعم | A super admin acting as a hotel user. |
 | Account | الحساب | |
 | Hotel | الفندق | |
+| Admin | المدير | Approved with Stage 3. |
+| Super admin | مشرف المنصة | Approved with Stage 3. "المشرف" alone is the Supervisor staff role. |
+| Order (billing) | الطلب | Approved with Stage 3. |
+| Top-up | الرصيد الإضافي | Approved with Stage 3. A pack is "باقة الرصيد الإضافي"; "باقة" is never a plan. |
+| Grace period | فترة السماح | Approved with Stage 3. |
+| Activity log | سجل النشاط | Approved with Stage 3. A record's history is "سجل التغييرات". |
+| Knowledge document | وثيقة المعرفة | Approved with Stage 3. |
+| Handoff team | الفريق المستلم للمحادثات | Approved with Stage 3. |
+| Proactive message | الرسالة الاستباقية | Approved with Stage 3. |
+| Approve (a recommendation) | اعتماد | Approved with Stage 3. |
+| Two-factor login | التحقق بخطوتين | Approved with Stage 3. |

@@ -1,5 +1,7 @@
 # Staff Roles API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 A **staff role** is a named set of permissions an admin creates for their hotel (for example "Front Desk" or "Housekeeping") and assigns to employees. It controls what each employee can view, create, update and delete.
 
 Defined by `App\Http\Controllers\Core\StaffRoleController` and `App\Http\Controllers\Core\PermissionController`, gated by `App\Policies\StaffRolePolicy`. The permission list is `App\Enums\Permission`.
@@ -252,7 +254,7 @@ Validation errors (`422`) use Laravel's default shape `{ "message": "...", "erro
 
 `GET /api/permissions`
 
-Returns everything a role editor needs: all permissions grouped by resource, plus the defaults for employees without a role. Labels are English display text generated from the values.
+Returns everything a role editor needs: all permissions grouped by resource, plus the defaults for employees without a role. The `label` of a group and of a permission is display text in the request's language (`X-Locale`, spec 053); `group`, `value` and `action` never change. A new permission needs its action and group named in `lang/{en,ar}/labels.php`.
 
 *Changed 2026-12-25 (spec 049):* the `transactions` group no longer exists: a role that held it holds nothing in its place, so grant the new permissions.
 

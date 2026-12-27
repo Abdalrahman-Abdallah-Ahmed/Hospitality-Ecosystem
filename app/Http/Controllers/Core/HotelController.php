@@ -59,7 +59,7 @@ class HotelController extends Controller
 
         $hotels = GenericQuery::apply($query, $request);
 
-        return apiResponse('Hotels fetched successfully.', 200, $request->showsFullRecords()
+        return apiResponse(__('Hotels fetched successfully.'), 200, $request->showsFullRecords()
             ? HotelResource::collection($hotels)
             : HotelSummaryResource::collection($hotels));
     }
@@ -75,7 +75,7 @@ class HotelController extends Controller
             return SuspendedResponse::forHotel($hotel);
         }
 
-        return apiResponse('Hotel fetched successfully.', 200, HotelResource::make($hotel->load(['setup' => fn ($query) => $query->withoutGlobalScope('hotel')])));
+        return apiResponse(__('Hotel fetched successfully.'), 200, HotelResource::make($hotel->load(['setup' => fn ($query) => $query->withoutGlobalScope('hotel')])));
     }
 
     /**
@@ -103,7 +103,7 @@ class HotelController extends Controller
 
         $hotel->update(unsetAttributes($request->validated(), self::PLATFORM_ATTRIBUTES));
 
-        return apiResponse('Hotel updated successfully.', 200, HotelResource::make($hotel));
+        return apiResponse(__('Hotel updated successfully.'), 200, HotelResource::make($hotel));
     }
 
     /**

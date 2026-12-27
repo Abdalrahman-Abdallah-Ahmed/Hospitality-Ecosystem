@@ -90,7 +90,7 @@ class FakeGateway implements PaymentGateway
         return ! in_array(strtoupper($currency), self::$unsupported, true);
     }
 
-    public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl): CheckoutSession
+    public function checkout(Order $order, PaymentAttempt $attempt, string $returnUrl, string $language): CheckoutSession
     {
         self::$checkouts++;
 

@@ -34,7 +34,7 @@ class AiConciergeSection extends SettingsSectionHandler
     private function refuseForeignOrInactiveTeam(Hotel $hotel, string $teamId): void
     {
         if (! app(StaffHours::class)->isActiveTeam($hotel, $teamId)) {
-            throw ValidationException::withMessages(['values.handoff_team_id' => 'The handoff team must be one of this hotel\'s active teams.']);
+            throw ValidationException::withMessages(['values.handoff_team_id' => __('The handoff team must be one of this hotel\'s active teams.')]);
         }
     }
 
@@ -46,7 +46,7 @@ class AiConciergeSection extends SettingsSectionHandler
     {
         if ($unknown = ProactiveSettings::unknownKeys($sent)) {
             throw ValidationException::withMessages([
-                'values.proactive' => 'Unknown proactive setting ['.implode(', ', $unknown).'].',
+                'values.proactive' => __('Unknown proactive setting [:settings].', ['settings' => implode(', ', $unknown)]),
             ]);
         }
 

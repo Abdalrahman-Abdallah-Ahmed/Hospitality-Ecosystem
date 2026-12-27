@@ -85,4 +85,37 @@ return [
         'saturday' => 'Saturdays',
         'sunday' => 'Sundays',
     ],
+
+    'hour_unit' => 'h',
+
+    // The room numbering settings (RoomNumberPlanner::formats()).
+    'numbering' => [
+        'start' => 'start',
+        'pad' => 'pad',
+        'first_floor' => 'first_floor',
+        'per_floor' => 'per_floor',
+        'first_block' => 'first_block',
+        'per_block' => 'per_block',
+    ],
+
+    // The teams and task categories the operations settings name.
+    'operations' => [
+        'housekeeping' => 'housekeeping',
+        'maintenance' => 'maintenance',
+        'cleaning' => 'cleaning',
+        'inspection' => 'inspection',
+    ],
+
+    'plan_limits' => [
+        'max_hotels' => 'max_hotels',
+        'max_rooms_per_hotel' => 'max_rooms_per_hotel',
+    ],
+
+    'import_outcomes' => [
+        'imported' => 'imported',
+        'skipped' => 'skipped',
+        'duplicate' => 'duplicate',
+        'invalid' => 'invalid',
+        'unresolved' => 'unresolved',
+    ],
 ];

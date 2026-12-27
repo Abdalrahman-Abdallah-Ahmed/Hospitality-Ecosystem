@@ -195,14 +195,14 @@ class KnowledgeDocumentService
         $stored = $document->segments;
 
         if ($stored === null || $stored === []) {
-            throw KnowledgeDocumentException::because('segments', 'This document has no extracted text to correct yet.');
+            throw KnowledgeDocumentException::because('segments', __('This document has no extracted text to correct yet.'));
         }
 
         $storedLocations = array_map(fn (array $segment) => $segment['location'] ?? null, $stored);
         $givenLocations = array_map(fn (array $segment) => $segment['location'] ?? null, $segments);
 
         if ($storedLocations !== $givenLocations) {
-            throw KnowledgeDocumentException::because('segments', 'The corrected text must keep the same locations, in the same order.');
+            throw KnowledgeDocumentException::because('segments', __('The corrected text must keep the same locations, in the same order.'));
         }
 
         $corrected = array_map(fn (array $segment) => [

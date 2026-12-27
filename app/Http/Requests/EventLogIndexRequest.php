@@ -33,7 +33,7 @@ class EventLogIndexRequest extends FormRequest
 
     public function hotel(): Hotel
     {
-        return resolveHotel($this->user()) ?? abort(403, 'You must belong to a hotel.');
+        return resolveHotel($this->user()) ?? abort(403, __('You must belong to a hotel.'));
     }
 
     protected function prepareForValidation(): void
@@ -57,7 +57,7 @@ class EventLogIndexRequest extends FormRequest
             $offered[$column] ??= EventLogFilters::offered($hotel, $column, array_filter((array) $this->input($column), 'is_string'));
 
             if (! in_array($value, $offered[$column], true)) {
-                $fail("The {$attribute} filter has no entries with that value.");
+                $fail(__('The :filter filter has no entries with that value.', ['filter' => $attribute]));
             }
         };
 

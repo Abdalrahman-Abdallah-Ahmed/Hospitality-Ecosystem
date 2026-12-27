@@ -1,5 +1,7 @@
 # Activity Log API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 *Added 2026-12-25 (spec 050).* Everything that happened in a hotel, in one list: what staff did,
 what the AI did and tried to do, what was offered or sent to guests, sign-ins, and what the system
 did on its own. It replaces the AI activity list. The history of **one record** is still
@@ -54,6 +56,7 @@ Filters combine with AND. **AI activity only** is `actor_kind=ai_agent`.
   "changes": { "status": { "from": "pending", "to": "confirmed" } },
   "changed_fields": [],
   "hidden_fields": [],
+  "labels": { "event": "Booking Created", "reason": null, "fields": { "status": "Status" }, "values": { "status": { "pending": "Pending", "confirmed": "Confirmed" } } },
   "account_wide": false,
   "context": { "queue": true },
   "ai": {
@@ -82,6 +85,26 @@ Filters combine with AND. **AI activity only** is `actor_kind=ai_agent`.
 - `ai` is `null` when the AI did not act. `trigger_kind` and `usage` are set on `ai_run` entries only.
   `usage` holds requests and tokens, and when they apply `tool_choice` (the Admin AI's tool groups)
   and `guardrails` (checks that acted, names and actions only). **Cost never appears.**
+
+### Names in the reader's language
+
+*Added 2026-12-27 (spec 053).* Each entry has `labels`, worked out from `X-Locale` when it is read. The
+stored entry never changes, so old entries are covered too.
+
+```json
+"labels": {
+  "event": "عُدّل الحجز",
+  "reason": null,
+  "fields": { "status": "الحالة" },
+  "values": { "status": { "pending": "قيد الانتظار", "confirmed": "مؤكد" } }
+}
+```
+
+- `fields` names everything in `changes`, `changed_fields` and `hidden_fields`.
+- `values` names only values the system defines. Text people typed is not in it: show it as it is.
+- `reason` names a known reason code. It is `null` for a reason someone typed: show that as it is.
+- A name nobody wrote falls back to readable English, never a blank. A new event needs its name in
+  `lang/{en,ar}/labels.php`; `TranslationCompletenessTest` says which is missing.
 
 ### Usage details of a run
 
@@ -164,12 +187,17 @@ The choices of each filter. A plain object, not paginated.
   "results": ["succeeded", "refused", "failed"],
   "ai_categories": ["data_change", "guest_outreach", "ai_run"],
   "ai_agents": [ { "value": "concierge", "label": "Concierge" } ],
-  "ai_tools": ["CreateBookingTool"]
+  "ai_tools": ["CreateBookingTool"],
+  "labels": {
+    "event_types": { "booking.created": "Booking Created", "user.signed_in": "User Signed In" },
+    "subject_types": { "reservation": "Reservation", "booking": "Booking", "user": "User" }
+  }
 }
 ```
 
 `actors` are staff with at least one entry, including staff since deleted; guests are not listed
-(filter by a guest's id). `event_types` and `ai_tools` are those in this hotel's log.
+(filter by a guest's id). `event_types` and `ai_tools` are those in this hotel's log. `labels` names each event and
+record type in the request's language (spec 053); filter with the codes.
 
 ## Errors
 

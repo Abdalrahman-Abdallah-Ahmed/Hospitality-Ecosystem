@@ -210,7 +210,8 @@ X-Locale: ar
 ```
 
 - `en` or `ar`. Missing or anything else means `en`; it is never an error.
-- It sets the language of `message` and `errors`, and changes nothing else. It is not saved.
+- It sets the language of `message`, `errors` and the names sent beside codes (permissions, settings sections, usage
+  features, the activity log's `labels`), and changes nothing else. It is not saved.
 - Texts not translated yet arrive in English.
 - Read `body.reason`, never the text of a message:
 

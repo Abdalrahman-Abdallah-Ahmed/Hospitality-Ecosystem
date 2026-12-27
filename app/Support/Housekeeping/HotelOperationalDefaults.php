@@ -6,6 +6,8 @@ use App\Models\Hotel;
 use App\Models\TaskCategory;
 use App\Models\Team;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Locale;
+use App\Support\Setup\PresetCatalog;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,8 +18,9 @@ use Illuminate\Support\Facades\DB;
  * Only empty settings are filled: an admin's choice is never overwritten.
  * Idempotent, so it runs on every hotel creation and once for existing
  * hotels. Teams are unique by name per hotel, so an existing team of the
- * default name is reused rather than duplicated — the only lookup by name,
- * made once here; everything afterwards reads the ids.
+ * default name, in either language, is reused rather than duplicated — the only
+ * lookup by name, made once here; everything afterwards reads the ids. A new
+ * one is named in the hotel's default language (spec 053), as in the presets.
  */
 class HotelOperationalDefaults
 {
@@ -27,12 +30,12 @@ class HotelOperationalDefaults
         EventLogger::withoutRecording(fn () => DB::transaction(function () use ($hotel): void {
             $changes = [];
 
-            $housekeeping = self::team($hotel, $hotel->housekeeping_team_id, 'Housekeeping', $changes, 'housekeeping_team_id');
-            $maintenance = self::team($hotel, $hotel->maintenance_team_id, 'Maintenance', $changes, 'maintenance_team_id');
+            $housekeeping = self::team($hotel, $hotel->housekeeping_team_id, 'team.housekeeping', $changes, 'housekeeping_team_id');
+            $maintenance = self::team($hotel, $hotel->maintenance_team_id, 'team.maintenance', $changes, 'maintenance_team_id');
 
-            self::category($hotel, $housekeeping, $hotel->cleaning_task_category_id, 'Cleaning', $changes, 'cleaning_task_category_id');
-            self::category($hotel, $housekeeping, $hotel->inspection_task_category_id, 'Inspection', $changes, 'inspection_task_category_id');
-            self::category($hotel, $maintenance, $hotel->maintenance_task_category_id, 'Maintenance', $changes, 'maintenance_task_category_id');
+            self::category($hotel, $housekeeping, $hotel->cleaning_task_category_id, 'task_category.housekeeping.cleaning', $changes, 'cleaning_task_category_id');
+            self::category($hotel, $housekeeping, $hotel->inspection_task_category_id, 'task_category.housekeeping.inspection', $changes, 'inspection_task_category_id');
+            self::category($hotel, $maintenance, $hotel->maintenance_task_category_id, 'task_category.maintenance.maintenance', $changes, 'maintenance_task_category_id');
 
             if ($changes !== []) {
                 $hotel->forceFill($changes)->saveQuietly();
@@ -41,9 +44,10 @@ class HotelOperationalDefaults
     }
 
     /**
+     * @param  string  $key  the team's item key in PresetCatalog
      * @param  array<string, string>  $changes
      */
-    private static function team(Hotel $hotel, ?string $currentId, string $name, array &$changes, string $setting): Team
+    private static function team(Hotel $hotel, ?string $currentId, string $key, array &$changes, string $setting): Team
     {
         $current = $currentId ? Team::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->find($currentId) : null;
 
@@ -51,8 +55,9 @@ class HotelOperationalDefaults
             return $current;
         }
 
-        $team = Team::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->where('name', $name)->first()
-            ?? Team::withoutGlobalScope('hotel')->create(['hotel_id' => $hotel->id, 'name' => $name, 'is_active' => true]);
+        $names = PresetCatalog::names($key, Locale::forHotel($hotel));
+        $team = Team::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->whereIn('name', $names)->first()
+            ?? Team::withoutGlobalScope('hotel')->create(['hotel_id' => $hotel->id, 'name' => $names[0], 'is_active' => true]);
 
         $changes[$setting] = $team->id;
 
@@ -60,20 +65,22 @@ class HotelOperationalDefaults
     }
 
     /**
+     * @param  string  $key  the category's item key in PresetCatalog
      * @param  array<string, string>  $changes
      */
-    private static function category(Hotel $hotel, Team $team, ?string $currentId, string $name, array &$changes, string $setting): void
+    private static function category(Hotel $hotel, Team $team, ?string $currentId, string $key, array &$changes, string $setting): void
     {
         if ($currentId && TaskCategory::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->whereKey($currentId)->exists()) {
             return;
         }
 
+        $names = PresetCatalog::names($key, Locale::forHotel($hotel));
         $category = TaskCategory::withoutGlobalScope('hotel')
             ->where('hotel_id', $hotel->id)
             ->where('team_id', $team->id)
-            ->where('name', $name)
+            ->whereIn('name', $names)
             ->first()
-            ?? TaskCategory::withoutGlobalScope('hotel')->create(['hotel_id' => $hotel->id, 'team_id' => $team->id, 'name' => $name]);
+            ?? TaskCategory::withoutGlobalScope('hotel')->create(['hotel_id' => $hotel->id, 'team_id' => $team->id, 'name' => $names[0]]);
 
         $changes[$setting] = $category->id;
     }

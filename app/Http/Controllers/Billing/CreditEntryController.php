@@ -31,6 +31,6 @@ class CreditEntryController extends Controller
             ->with(['hotel:id,name', 'grant'])
             ->orderByDesc('occurred_at');
 
-        return apiResponse('Credit history fetched successfully.', 200, CreditEntryResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Credit history fetched successfully.'), 200, CreditEntryResource::collection(GenericQuery::apply($query, $request)));
     }
 }

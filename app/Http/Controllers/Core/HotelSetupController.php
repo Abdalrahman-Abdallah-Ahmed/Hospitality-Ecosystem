@@ -31,7 +31,7 @@ class HotelSetupController extends Controller
         $setup = $this->setups->setupOf($hotel);
         $blockers = $setup?->isCompleted() ? $this->setups->blockers($hotel, $setup) : [];
 
-        return apiResponse('Hotel setup fetched successfully.', 200, [
+        return apiResponse(__('Hotel setup fetched successfully.'), 200, [
             ...HotelSetupResource::summary($setup),
             'undo' => ['available' => $setup?->isCompleted() && $blockers === [], 'blockers' => $blockers],
         ]);
@@ -41,7 +41,7 @@ class HotelSetupController extends Controller
     {
         $hotel = $this->hotel($request);
 
-        return apiResponse('Setup catalog fetched successfully.', 200, $this->setups->catalogFor($hotel));
+        return apiResponse(__('Setup catalog fetched successfully.'), 200, $this->setups->catalogFor($hotel));
     }
 
     public function recommend(SetupAnswersRequest $request, PresetRecommender $recommender)
@@ -55,7 +55,7 @@ class HotelSetupController extends Controller
             array_map(PropertyFacility::from(...), $answers['facilities'] ?? []),
         );
 
-        return apiResponse('Preset recommended successfully.', 200, [...$result, 'preset' => $result['preset']->value]);
+        return apiResponse(__('Preset recommended successfully.'), 200, [...$result, 'preset' => $result['preset']->value]);
     }
 
     public function roomPreview(RoomPreviewRequest $request)
@@ -63,7 +63,7 @@ class HotelSetupController extends Controller
         $hotel = $this->hotel($request);
         $plan = $request->validated();
 
-        return apiResponse('Room numbers previewed successfully.', 200, $this->setups->previewRooms(
+        return apiResponse(__('Room numbers previewed successfully.'), 200, $this->setups->previewRooms(
             $hotel,
             PropertyPreset::from($plan['preset']),
             $plan['exclude'] ?? [],
@@ -91,7 +91,7 @@ class HotelSetupController extends Controller
             return apiResponse($conflict->getMessage(), 409);
         }
 
-        return apiResponse('Hotel set up successfully.', 201, [
+        return apiResponse(__('Hotel set up successfully.'), 201, [
             ...$result,
             'setup' => HotelSetupResource::summary($result['setup']),
         ]);
@@ -107,7 +107,7 @@ class HotelSetupController extends Controller
             return apiResponse($conflict->getMessage(), 409, ['blockers' => $conflict->blockers]);
         }
 
-        return apiResponse('Hotel setup undone successfully.', 200, [
+        return apiResponse(__('Hotel setup undone successfully.'), 200, [
             'setup' => HotelSetupResource::summary($result['setup']),
             'removed' => $result['removed'],
         ]);
@@ -123,7 +123,7 @@ class HotelSetupController extends Controller
             return apiResponse($conflict->getMessage(), 409);
         }
 
-        return apiResponse('Setup reminder dismissed successfully.', 200, HotelSetupResource::summary($setup));
+        return apiResponse(__('Setup reminder dismissed successfully.'), 200, HotelSetupResource::summary($setup));
     }
 
     /**
@@ -133,7 +133,7 @@ class HotelSetupController extends Controller
     {
         $hotel = resolveHotel($request->user());
 
-        abort_if($hotel === null, 403, 'You must belong to a hotel.');
+        abort_if($hotel === null, 403, __('You must belong to a hotel.'));
 
         $this->authorize('setup', $hotel);
 

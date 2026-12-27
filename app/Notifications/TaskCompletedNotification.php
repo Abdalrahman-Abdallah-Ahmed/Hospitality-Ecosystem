@@ -42,7 +42,7 @@ class TaskCompletedNotification extends Notification implements ShouldQueue
     public function body(): string
     {
         return __('notifications.task_completed_body', [
-            'user' => $this->completedBy ?? 'A colleague',
+            'user' => $this->completedBy ?? __('A colleague'),
             'hotel' => $this->hotelName(),
         ]);
     }

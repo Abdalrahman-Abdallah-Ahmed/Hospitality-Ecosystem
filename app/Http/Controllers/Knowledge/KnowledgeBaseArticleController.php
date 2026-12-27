@@ -25,7 +25,7 @@ class KnowledgeBaseArticleController extends Controller
         // /api/superadmin/knowledge-base-articles.
         $articles = GenericQuery::apply(KnowledgeBaseArticle::with(['hotel']), $request);
 
-        return apiResponse('Articles fetched successfully.', 200, KnowledgeBaseArticleResource::collection($articles));
+        return apiResponse(__('Articles fetched successfully.'), 200, KnowledgeBaseArticleResource::collection($articles));
     }
 
     /**
@@ -42,12 +42,12 @@ class KnowledgeBaseArticleController extends Controller
         $hotel = resolveHotel($user);
 
         if (! $hotel) {
-            return apiResponse('You do not belong to any hotel.', 403);
+            return apiResponse(__('You do not belong to any hotel.'), 403);
         }
 
         $article = app(ArticleCommands::class)->create($hotel, unsetAttributes($request->validated(), ['hotel_id']));
 
-        return apiResponse('Article created successfully.', 201, KnowledgeBaseArticleResource::make($article->load(['hotel'])));
+        return apiResponse(__('Article created successfully.'), 201, KnowledgeBaseArticleResource::make($article->load(['hotel'])));
     }
 
     /**
@@ -60,7 +60,7 @@ class KnowledgeBaseArticleController extends Controller
 
         $knowledgeBaseArticle->load('hotel');
 
-        return apiResponse('Article fetched successfully.', 200, KnowledgeBaseArticleResource::make($knowledgeBaseArticle));
+        return apiResponse(__('Article fetched successfully.'), 200, KnowledgeBaseArticleResource::make($knowledgeBaseArticle));
     }
 
     /**
@@ -73,7 +73,7 @@ class KnowledgeBaseArticleController extends Controller
 
         app(ArticleCommands::class)->update($knowledgeBaseArticle, unsetAttributes($request->validated(), ['hotel_id']));
 
-        return apiResponse('Article updated successfully.', 200, KnowledgeBaseArticleResource::make($knowledgeBaseArticle->load(['hotel'])));
+        return apiResponse(__('Article updated successfully.'), 200, KnowledgeBaseArticleResource::make($knowledgeBaseArticle->load(['hotel'])));
     }
 
     /**
@@ -85,7 +85,7 @@ class KnowledgeBaseArticleController extends Controller
         $this->authorize('delete', $knowledgeBaseArticle);
         $knowledgeBaseArticle->delete();
 
-        return apiResponse('Article deleted successfully.', 200);
+        return apiResponse(__('Article deleted successfully.'), 200);
     }
 
     /**

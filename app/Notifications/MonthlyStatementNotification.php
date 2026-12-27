@@ -60,7 +60,7 @@ class MonthlyStatementNotification extends Notification implements ShouldQueue
             ->line($this->body());
 
         foreach ($this->statement['paid'] as $currency => $minor) {
-            $mail->line(sprintf('Paid in %s: %s', $currency, number_format($minor / 100, 2)));
+            $mail->line(__('Paid in :currency: :amount', ['currency' => $currency, 'amount' => number_format($minor / 100, 2)]));
         }
 
         return $mail;

@@ -1,5 +1,7 @@
 # Record History (Audit Trail) API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 Every create, update, and delete of an audited record is written to an
 append-only `event_log`. The whole hotel's log is read by admins at [`/api/event-log`](event-log-api-documentation.md)
 *(since 2026-12-25)*. This endpoint reads the history of one record — who
@@ -67,6 +69,12 @@ Results are ordered newest first (`occurred_at` descending).
   "context": { "ip": "203.0.113.4", "route": "api/reservation/01a01133-..." },
   "evidence_level": "L1",
   "reason": null,
+  "labels": {
+    "event": "Reservation Updated",
+    "reason": null,
+    "fields": { "reservation_value": "Reservation Value", "status": "Status" },
+    "values": { "status": { "pending": "Pending", "confirmed": "Confirmed" } }
+  },
   "occurred_at": "2026-09-02T09:14:22.000000Z",
   "actor": { "id": "01a00abc-...", "name": "Maha Fathy", "...": "..." }
 }
@@ -74,6 +82,8 @@ Results are ordered newest first (`occurred_at` descending).
 
 Field notes:
 
+- `labels` *(since 2026-12-27)* names the event, its fields and the values the system defines, in the
+  request's language: see [the activity log](event-log-api-documentation.md#names-in-the-readers-language).
 - `event_type` is `{record}.{verb}`. Verbs are `created`, `updated`, `deleted`,
   plus named ones: `sale.voided`, and stay lifecycle
   (`stay.checked_in`, `stay.checked_out`, `stay.no_show`, `stay.cancelled`,

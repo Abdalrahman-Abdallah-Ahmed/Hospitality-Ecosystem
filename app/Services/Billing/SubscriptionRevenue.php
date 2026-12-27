@@ -55,7 +55,7 @@ class SubscriptionRevenue
             ->get();
 
         if ($orders->isEmpty() && $topups->isEmpty()) {
-            return $this->none('No order covers this range, so there is no revenue to compare cost with.');
+            return $this->none(__('No order covers this range, so there is no revenue to compare cost with.'));
         }
 
         $amounts = [];
@@ -78,7 +78,7 @@ class SubscriptionRevenue
             $rate = $rates[$key] ??= ExchangeRate::forDate($order->currency, $rateDate);
 
             if (! $rate) {
-                return $this->none("No exchange rate for {$order->currency}.");
+                return $this->none(__('No exchange rate for :currency.', ['currency' => $order->currency]));
             }
 
             $amounts[$order->currency] = ($amounts[$order->currency] ?? BigRational::zero())->plus($share);

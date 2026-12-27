@@ -43,7 +43,7 @@ class HotelSettingsController extends Controller
 
         abort_if($sections === [], 403);
 
-        return apiResponse('Settings fetched successfully.', 200, ['sections' => $sections, 'permissions' => $permissions]);
+        return apiResponse(__('Settings fetched successfully.'), 200, ['sections' => $sections, 'permissions' => $permissions]);
     }
 
     public function show(Request $request, string $section): JsonResponse
@@ -52,7 +52,7 @@ class HotelSettingsController extends Controller
         $section = $this->section($section);
         $this->authorize('view', [$section, $hotel]);
 
-        return apiResponse('Settings fetched successfully.', 200, $this->view->hotel($hotel, $section));
+        return apiResponse(__('Settings fetched successfully.'), 200, $this->view->hotel($hotel, $section));
     }
 
     public function update(UpdateSettingsRequest $request, string $section): JsonResponse
@@ -63,7 +63,7 @@ class HotelSettingsController extends Controller
 
         $this->writer->update($hotel, $section, $request->values(), $request->resetKeys());
 
-        return apiResponse('Settings updated successfully.', 200, $this->view->hotel($hotel->refresh(), $section));
+        return apiResponse(__('Settings updated successfully.'), 200, $this->view->hotel($hotel->refresh(), $section));
     }
 
     private function hotel(Request $request): Hotel

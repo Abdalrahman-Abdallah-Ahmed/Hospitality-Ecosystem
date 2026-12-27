@@ -64,7 +64,7 @@ class RoomPreviewRequest extends FormRequest
 
             foreach ($exclude as $i => $key) {
                 if (! in_array($key, $keys, true)) {
-                    $validator->errors()->add("exclude.{$i}", "The item {$key} is not part of this preset.");
+                    $validator->errors()->add("exclude.{$i}", __('The item :key is not part of this preset.', ['key' => $key]));
                 }
             }
 
@@ -77,16 +77,16 @@ class RoomPreviewRequest extends FormRequest
                 // A left-out room type is refused by HotelSetupService, which
                 // knows whether the hotel already has it (then it can't be left out).
                 if (! in_array($line['key'], $roomTypeKeys, true)) {
-                    $validator->errors()->add("rooms.{$i}.key", "The room type {$line['key']} is not part of this preset.");
+                    $validator->errors()->add("rooms.{$i}.key", __('The room type :key is not part of this preset.', ['key' => $line['key']]));
                 }
             }
 
             if ($total > self::ROOMS_TOTAL) {
-                $validator->errors()->add('rooms', 'At most '.self::ROOMS_TOTAL.' rooms can be added at once.');
+                $validator->errors()->add('rooms', trans_choice('At most :count rooms can be added at once.', self::ROOMS_TOTAL));
             }
 
             if ($total > 0 && ! $this->input('numbering.format')) {
-                $validator->errors()->add('numbering.format', 'Choose how to number the rooms.');
+                $validator->errors()->add('numbering.format', __('Choose how to number the rooms.'));
             }
         }];
     }

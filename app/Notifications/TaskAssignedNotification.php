@@ -71,9 +71,9 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
     {
         return TaskMail::describe(
             (new MailMessage)
-                ->subject("New task assigned to you: {$this->task->title}")
+                ->subject(__('New task assigned to you: :title', ['title' => $this->task->title]))
                 ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
-                ->line('A new task has been assigned to you.'),
+                ->line(__('A new task has been assigned to you.')),
             $this->task,
         );
     }

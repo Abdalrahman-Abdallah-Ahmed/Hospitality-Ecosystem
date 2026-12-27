@@ -9,6 +9,7 @@ use App\Enums\EventResult;
 use App\Models\EventLog;
 use App\Models\Hotel;
 use App\Models\User;
+use App\Support\Localization\Labels;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,15 +23,23 @@ class EventLogFilters
      */
     public static function choices(Hotel $hotel): array
     {
+        $eventTypes = self::distinct($hotel, 'event_type');
+        $subjectTypes = HistorySubjects::slugs();
+
         return [
             'actors' => self::actors($hotel),
             'actor_kinds' => array_column(ActorKind::cases(), 'value'),
-            'event_types' => self::distinct($hotel, 'event_type'),
-            'subject_types' => HistorySubjects::slugs(),
+            'event_types' => $eventTypes,
+            'subject_types' => $subjectTypes,
             'results' => array_column(EventResult::cases(), 'value'),
             'ai_categories' => array_column(AiActivityCategory::cases(), 'value'),
             'ai_agents' => array_map(fn (AiAgentName $agent) => ['value' => $agent->value, 'label' => $agent->label()], AiAgentName::cases()),
             'ai_tools' => self::distinct($hotel, 'ai_tool'),
+            // The same codes with their names in the reader's language (spec 053).
+            'labels' => [
+                'event_types' => (object) array_combine($eventTypes, array_map(Labels::event(...), $eventTypes)),
+                'subject_types' => array_combine($subjectTypes, array_map(Labels::subject(...), $subjectTypes)),
+            ],
         ];
     }
 

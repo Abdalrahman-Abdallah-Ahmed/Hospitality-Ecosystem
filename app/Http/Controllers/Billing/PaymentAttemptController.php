@@ -36,6 +36,6 @@ class PaymentAttemptController extends Controller
             RateLimiter::attempt("payment-attempt-refresh:{$attempt->id}", 1, fn () => $attempts->refresh($attempt), 10);
         }
 
-        return apiResponse('Payment attempt.', 200, PaymentAttemptStatusResource::make($attempt->fresh('order')));
+        return apiResponse(__('Payment attempt.'), 200, PaymentAttemptStatusResource::make($attempt->fresh('order')));
     }
 }

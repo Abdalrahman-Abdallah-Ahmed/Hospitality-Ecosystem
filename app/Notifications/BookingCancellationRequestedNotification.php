@@ -66,12 +66,12 @@ class BookingCancellationRequestedNotification extends Notification implements S
         return (new MailMessage)
             ->subject($this->title())
             ->greeting(__('notifications.greeting', ['name' => $notifiable->name]))
-            ->line('A guest has asked to cancel a booking. It stays as it is until someone approves or declines the request.')
-            ->line('Guest: '.trim(($guest?->first_name ?? '').' '.($guest?->last_name ?? '')))
-            ->line("Booking: {$booking?->item_name}, reference {$booking?->reference}")
-            ->line('When: '.($when !== '' ? $when : 'not scheduled'))
-            ->line("Party: {$booking?->pax}")
-            ->line('Reason given: '.($this->task->description ?: 'none'));
+            ->line(__('A guest has asked to cancel a booking. It stays as it is until someone approves or declines the request.'))
+            ->line(__('Guest: :guest', ['guest' => trim(($guest?->first_name ?? '').' '.($guest?->last_name ?? ''))]))
+            ->line(__('Booking: :item, reference :reference', ['item' => $booking?->item_name, 'reference' => $booking?->reference]))
+            ->line(__('When: :when', ['when' => $when !== '' ? $when : __('not scheduled')]))
+            ->line(__('Party: :pax', ['pax' => $booking?->pax]))
+            ->line(__('Reason given: :reason', ['reason' => $this->task->description ?: __('none')]));
     }
 
     private function booking(): ?Booking

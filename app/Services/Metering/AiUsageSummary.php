@@ -24,8 +24,6 @@ use Illuminate\Support\Collection;
  */
 class AiUsageSummary
 {
-    public const BASIS = 'Counted from every AI provider call made for this account. Calls made inside a Concierge turn (classification, knowledge search) are counted under Concierge.';
-
     /**
      * Grouped rows for one account, or every account when none is named.
      *
@@ -106,7 +104,7 @@ class AiUsageSummary
             ...$this->figures($rows),
             'by_capability' => $byCapability,
             'by_hotel' => $byHotel,
-            'basis' => self::BASIS,
+            'basis' => __('Counted from every AI provider call made for this account. Calls made inside a Concierge turn (classification, knowledge search) are counted under Concierge.'),
         ];
     }
 

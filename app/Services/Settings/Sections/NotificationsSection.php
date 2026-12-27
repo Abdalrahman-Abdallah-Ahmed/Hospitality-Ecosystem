@@ -30,7 +30,7 @@ class NotificationsSection extends SettingsSectionHandler
             }
 
             if (! is_array($setting) || array_diff(array_keys($setting), ['enabled', 'email_default']) !== []) {
-                $errors[$path] = 'Only enabled and email_default can be set for a notice.';
+                $errors[$path] = __('Only enabled and email_default can be set for a notice.');
 
                 continue;
             }
@@ -39,7 +39,7 @@ class NotificationsSection extends SettingsSectionHandler
                 if (! is_bool($on)) {
                     $errors["{$path}.{$key}"] = __('validation.boolean', ['attribute' => $key]);
                 } elseif ($key === 'email_default' && ! $kind->hasMail()) {
-                    $errors["{$path}.{$key}"] = 'This notice is never emailed.';
+                    $errors["{$path}.{$key}"] = __('This notice is never emailed.');
                 } elseif (! $on && $kind->mandatory()) {
                     $errors["{$path}.{$key}"] = __('settings.errors.mandatory_kind');
                 }

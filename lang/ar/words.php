@@ -84,4 +84,37 @@ return [
         'saturday' => 'أيام السبت',
         'sunday' => 'أيام الأحد',
     ],
+
+    'hour_unit' => ' ساعة',
+
+    // The room numbering settings (RoomNumberPlanner::formats()).
+    'numbering' => [
+        'start' => 'رقم البداية',
+        'pad' => 'عدد خانات الرقم',
+        'first_floor' => 'الطابق الأول',
+        'per_floor' => 'عدد الغرف في الطابق',
+        'first_block' => 'المبنى الأول',
+        'per_block' => 'عدد الغرف في المبنى',
+    ],
+
+    // The teams and task categories the operations settings name.
+    'operations' => [
+        'housekeeping' => 'التدبير المنزلي',
+        'maintenance' => 'الصيانة',
+        'cleaning' => 'التنظيف',
+        'inspection' => 'الفحص',
+    ],
+
+    'plan_limits' => [
+        'max_hotels' => 'عدد الفنادق',
+        'max_rooms_per_hotel' => 'عدد الغرف في الفندق',
+    ],
+
+    'import_outcomes' => [
+        'imported' => 'مستوردة',
+        'skipped' => 'متجاوزة',
+        'duplicate' => 'مكررة',
+        'invalid' => 'غير صالحة',
+        'unresolved' => 'غير محسومة',
+    ],
 ];

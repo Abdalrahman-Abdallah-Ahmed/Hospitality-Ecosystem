@@ -20,7 +20,7 @@ class NotificationPreferenceController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return apiResponse('Notification preferences fetched successfully.', 200, $this->list($request->user()));
+        return apiResponse(__('Notification preferences fetched successfully.'), 200, $this->list($request->user()));
     }
 
     public function update(UpdateNotificationPreferencesRequest $request): JsonResponse
@@ -34,7 +34,7 @@ class NotificationPreferenceController extends Controller
             );
         }
 
-        return apiResponse('Notification preferences updated successfully.', 200, $this->list($user->fresh()));
+        return apiResponse(__('Notification preferences updated successfully.'), 200, $this->list($user->fresh()));
     }
 
     /** @return list<array<string, mixed>> */

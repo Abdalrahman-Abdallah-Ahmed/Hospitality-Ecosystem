@@ -192,10 +192,9 @@ class UsageReport
             ];
 
             if ($feature->measuredSince() && $from->lt($feature->measuredSince())) {
-                $features[$feature->publicCode()]['note'] = sprintf(
-                    'Measured from %s; earlier activity was not counted.',
-                    $feature->measuredSince()->toDateString(),
-                );
+                $features[$feature->publicCode()]['note'] = __('Measured from :date; earlier activity was not counted.', [
+                    'date' => $feature->measuredSince()->toDateString(),
+                ]);
             }
         }
 
@@ -216,11 +215,9 @@ class UsageReport
             'generated' => $features[MeterFeature::RECOMMENDATIONS_GENERATED->publicCode()]['used'] ?? 0,
             'delivered' => $features[MeterFeature::RECOMMENDATIONS_DELIVERED->publicCode()]['used'] ?? 0,
             'delivered_basis' => 'measured',
-            'delivered_reason' => self::DELIVERED_MEASURED,
+            'delivered_reason' => __('Counted once per recommendation when it reached the guest: sent in a WhatsApp reply, recorded by staff, or carried by a booking.'),
         ];
     }
-
-    private const DELIVERED_MEASURED = 'Counted once per recommendation when it reached the guest: sent in a WhatsApp reply, recorded by staff, or carried by a booking.';
 
     /**
      * Meters that are declared but have no source to record from yet.
@@ -233,7 +230,7 @@ class UsageReport
     public function notMeasured(): array
     {
         return [
-            MeterFeature::CONVERSATIONS_HANDLED->value => 'Needs a definition of when a conversation ends; agent_conversations has no status column.',
+            MeterFeature::CONVERSATIONS_HANDLED->value => __('Needs a definition of when a conversation ends; agent_conversations has no status column.'),
         ];
     }
 }

@@ -26,7 +26,7 @@ class CreditController extends Controller
     {
         $subscription = $this->subscriptionOf($request, 'viewCredits');
 
-        return apiResponse('Credits fetched successfully.', 200, CreditBalanceResource::make($this->statement->balance($subscription->hotel_group_id, $this->hotelReachOf($request))));
+        return apiResponse(__('Credits fetched successfully.'), 200, CreditBalanceResource::make($this->statement->balance($subscription->hotel_group_id, $this->hotelReachOf($request))));
     }
 
     public function usage(Request $request): JsonResponse
@@ -40,6 +40,6 @@ class CreditController extends Controller
         $from = isset($validated['from']) ? Carbon::parse($validated['from']) : $this->statement->periodStart($accountId);
         $to = isset($validated['to']) ? Carbon::parse($validated['to'])->endOfDay() : now();
 
-        return apiResponse('Credit usage fetched successfully.', 200, CreditUsageResource::make($this->statement->usage($accountId, $from, $to, $this->hotelReachOf($request))));
+        return apiResponse(__('Credit usage fetched successfully.'), 200, CreditUsageResource::make($this->statement->usage($accountId, $from, $to, $this->hotelReachOf($request))));
     }
 }

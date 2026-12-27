@@ -40,7 +40,7 @@ class SubscriptionController extends Controller
     {
         $subscription = $this->subscriptionOf($request, 'view');
 
-        return apiResponse('Subscription fetched successfully.', 200, $this->resource($subscription));
+        return apiResponse(__('Subscription fetched successfully.'), 200, $this->resource($subscription));
     }
 
     public function plans(PlanIndexRequest $request): JsonResponse
@@ -49,7 +49,7 @@ class SubscriptionController extends Controller
 
         $plans = GenericQuery::apply(Plan::query()->offered()->with('currentVersion')->orderBy('name'), $request);
 
-        return apiResponse('Plans fetched successfully.', 200, PlanResource::collection($plans));
+        return apiResponse(__('Plans fetched successfully.'), 200, PlanResource::collection($plans));
     }
 
     public function choose(ChoosePlanRequest $request): JsonResponse
@@ -73,7 +73,7 @@ class SubscriptionController extends Controller
 
             $subscription = $this->subscriptions->choose($subscription, $version, $request->user());
 
-            return apiResponse('Plan chosen. It starts once the first order is paid.', 201, $this->resource($subscription));
+            return apiResponse(__('Plan chosen. It starts once the first order is paid.'), 201, $this->resource($subscription));
         }
 
         if ($subscription->cancel_at_period_end) {
@@ -89,8 +89,8 @@ class SubscriptionController extends Controller
         $body = $this->resource($subscription)->resolve();
 
         return $outcome === 'upgraded'
-            ? apiResponse('Plan upgraded.', 200, [...$body, 'order' => OrderResource::make($order->load('lines'))->resolve()])
-            : apiResponse('Plan change scheduled for the next renewal.', 202, $body);
+            ? apiResponse(__('Plan upgraded.'), 200, [...$body, 'order' => OrderResource::make($order->load('lines'))->resolve()])
+            : apiResponse(__('Plan change scheduled for the next renewal.'), 202, $body);
     }
 
     /**
@@ -118,7 +118,7 @@ class SubscriptionController extends Controller
         $subscription = $this->subscriptions->switchToFree($subscription, $version, 'owner_downgrade');
 
         return $subscription->state === SubscriptionState::FREE
-            ? apiResponse('Moved to the Free plan.', 200, $this->resource($subscription))
+            ? apiResponse(__('Moved to the Free plan.'), 200, $this->resource($subscription))
             : apiResponse(__('billing.moves_to_free'), 202, $this->resource($subscription));
     }
 
@@ -129,21 +129,21 @@ class SubscriptionController extends Controller
 
         $this->changes->cancelScheduled($subscription);
 
-        return apiResponse('Scheduled plan change cancelled.', 200, $this->resource($subscription));
+        return apiResponse(__('Scheduled plan change cancelled.'), 200, $this->resource($subscription));
     }
 
     public function cancel(Request $request): JsonResponse
     {
         $subscription = $this->subscriptions->cancel($this->subscriptionOf($request, 'change'));
 
-        return apiResponse('Subscription cancelled. It stays active until the period ends.', 200, $this->resource($subscription));
+        return apiResponse(__('Subscription cancelled. It stays active until the period ends.'), 200, $this->resource($subscription));
     }
 
     public function resume(Request $request): JsonResponse
     {
         $subscription = $this->subscriptions->resume($this->subscriptionOf($request, 'change'));
 
-        return apiResponse('Subscription resumed.', 200, $this->resource($subscription));
+        return apiResponse(__('Subscription resumed.'), 200, $this->resource($subscription));
     }
 
     private function refuseCustomTerms(Subscription $subscription): void

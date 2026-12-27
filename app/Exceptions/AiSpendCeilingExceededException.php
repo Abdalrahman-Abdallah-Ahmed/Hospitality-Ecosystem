@@ -38,6 +38,6 @@ class AiSpendCeilingExceededException extends AiRefusedException
 
     public function publicMessage(): string
     {
-        return 'The daily AI usage limit was reached; try again tomorrow.';
+        return __('The daily AI usage limit was reached; try again tomorrow.');
     }
 }

@@ -48,7 +48,7 @@ it('answers every payment action with online_payment_unavailable on the none dri
     [, $order, $attempt] = gcAttempt();
     $gateway = app(PaymentGateways::class)->driver('none');
 
-    expect(fn () => $gateway->checkout($order, $attempt, 'https://app.test'))->toThrow(OnlinePaymentUnavailable::class)
+    expect(fn () => $gateway->checkout($order, $attempt, 'https://app.test', 'en'))->toThrow(OnlinePaymentUnavailable::class)
         ->and(fn () => $gateway->parseWebhook(Request::create('/', 'POST')))->toThrow(OnlinePaymentUnavailable::class)
         ->and($gateway->supportsCurrency('EGP'))->toBeFalse();
 });
@@ -57,7 +57,7 @@ it('returns checkout sessions from the fake driver', function () {
     [, $order, $attempt] = gcAttempt();
     $gateway = app(PaymentGateways::class)->driver('fake');
 
-    expect($gateway->checkout($order, $attempt, 'https://app.test')->url)->toContain($attempt->id);
+    expect($gateway->checkout($order, $attempt, 'https://app.test', 'en')->url)->toContain($attempt->id);
 });
 
 it('offers no way to save a card or charge one without the owner', function () {

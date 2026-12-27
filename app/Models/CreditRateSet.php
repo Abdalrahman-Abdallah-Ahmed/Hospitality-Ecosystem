@@ -68,11 +68,11 @@ class CreditRateSet extends Model
     {
         foreach ($rates as $code => $credits) {
             if (! in_array($code, self::codes(), true)) {
-                throw new DomainRuleException("Unknown credit rate [{$code}].", 422);
+                throw new DomainRuleException(__('Unknown credit rate [:code].', ['code' => $code]), 422);
             }
 
             if (! is_int($credits) || $credits < 0) {
-                throw new DomainRuleException("The rate for [{$code}] must be a whole number of credits, zero or more.", 422);
+                throw new DomainRuleException(__('The rate for [:code] must be a whole number of credits, zero or more.', ['code' => $code]), 422);
             }
         }
     }
