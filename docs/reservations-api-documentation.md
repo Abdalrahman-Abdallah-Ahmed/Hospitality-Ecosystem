@@ -1451,7 +1451,7 @@ also send `reasons`, with the same keys as `errors`. Read the code and its facts
 | `room_just_taken` | Another request took the room at the same moment: reload | none |
 | `party_too_large` | The party does not fit the rooms: add rooms or send `capacity_override` | `adults`, `children`, `max_occupancy`, `adult_capacity` |
 
-Their text stays in English, whatever `X-Locale` says, until the dashboard reads the codes. Other `422`s have
+Their text follows `X-Locale`. Other `422`s have
 no `reasons`.
 
 ### 8.1 Assign, change or remove rooms — `PUT /api/reservation/{id}/rooms`

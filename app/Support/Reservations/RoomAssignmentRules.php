@@ -117,7 +117,7 @@ class RoomAssignmentRules
     /** Told when a reservation comes back and `$problem` cost it a room. */
     public static function takenOffWarning(string $problem): string
     {
-        return __(':problem It was taken off this booking; assign another room before check-in.', ['problem' => $problem], RoomRefusal::LANGUAGE);
+        return __(':problem It was taken off this booking; assign another room before check-in.', ['problem' => $problem]);
     }
 
     /**

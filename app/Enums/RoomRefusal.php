@@ -2,8 +2,6 @@
 
 namespace App\Enums;
 
-use App\Support\Localization\Locale;
-
 /**
  * Why a reservation cannot have the rooms asked for, when a client acts on the
  * reason (spec 053, R3): `reasons.{field}.code`, sent with the facts its
@@ -17,16 +15,9 @@ enum RoomRefusal: string
     case PARTY_TOO_LARGE = 'party_too_large';
 
     /**
-     * These sentences stay in English until the dashboard reads the codes:
-     * today it looks for the English words. Then make this null, the language
-     * of the request; the Arabic is ready in lang/ar.json.
-     */
-    public const LANGUAGE = Locale::DEFAULT;
-
-    /**
      * @param  array<string, string|int|null>  $facts
      */
-    public function text(array $facts = [], ?string $locale = self::LANGUAGE): string
+    public function text(array $facts = [], ?string $locale = null): string
     {
         return match ($this) {
             self::ROOM_BOOKED => __('Room :room_number is booked for :reservation_code on overlapping nights.', $facts, $locale),

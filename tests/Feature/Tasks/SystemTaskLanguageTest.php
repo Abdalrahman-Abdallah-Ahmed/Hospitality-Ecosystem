@@ -90,7 +90,7 @@ it('keeps old titles when the hotel changes its language', function () {
         ->and(stlTitles($hotel))->toBe($before);
 });
 
-it('marks a memory request with a code, and keeps its English title for the dashboard', function () {
+it('marks a memory request with a code and titles it in the hotel\'s language', function () {
     [$admin, $hotel] = gsHotel();
     hotelSpeaks($hotel, 'ar');
     $guest = gsGuest($hotel);
@@ -98,12 +98,12 @@ it('marks a memory request with a code, and keeps its English title for the dash
     gsRunTool(new EscalateToHumanTool($guest, $hotel, $reservation), ['reason' => 'Asked', 'request_type' => 'forget_memory', 'detail' => 'vegetarian']);
     $task = Task::withoutGlobalScope('hotel')->where('guest_id', $guest->id)->sole();
 
-    expect($task->title)->toBe('Memory request — forget: vegetarian');
+    expect($task->title)->toBe('طلب بخصوص الذاكرة — نسيان: vegetarian');
 
     fdGet($this, $admin, "/api/task/{$task->id}")->assertOk()->assertJsonPath('body.memory_request', 'forget_memory');
 
-    // The Arabic title it will have once the dashboard reads the code.
-    $task->update(['title' => __('system_tasks.memory_request.see_memories', [], 'ar')]);
+    // One titled in English, before the hotel changed its language, keeps its code.
+    $task->update(['title' => __('system_tasks.memory_request.see_memories', [], 'en')]);
     expect($task->memoryRequest()?->value)->toBe('see_memories');
 
     $task->update(['title' => 'Something else']);

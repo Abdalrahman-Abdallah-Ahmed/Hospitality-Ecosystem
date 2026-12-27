@@ -62,7 +62,7 @@ before its sentence is translated, and the dashboard must read the code before t
 **Built in Stage 2**: the four room refusals carry `reasons.{field}` in their `422`: `room_booked`,
 `room_checked_in`, `room_just_taken` and `party_too_large`, each with its facts (`App\Enums\RoomRefusal`).
 A sixth place was found: `TaskModal.tsx` recognises a guest's memory request by its title, "Memory request
-— …". Tasks now have `memory_request`. All five texts stay in English until the dashboard reads the codes.
+— …". Tasks now have `memory_request`. The released dashboard reads the codes, so since 2026-12-27 all five texts are translated too.
 
 ## R4. Validation messages and field names
 

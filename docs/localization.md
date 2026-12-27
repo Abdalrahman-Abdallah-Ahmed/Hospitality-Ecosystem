@@ -34,14 +34,11 @@ The system speaks English and Arabic. This page is the rules and the term list. 
 13. A nested field (`rooms.*.room_id`) is named in the Arabic `validation.php` only: English keeps the
     validator's own name, which shows its position.
 
-## Texts the dashboard still reads
+## Codes the dashboard reads
 
-These stay in English until the dashboard reads the code beside them (research R3). The Arabic is ready.
-
-| Text | Code to read | To translate it |
-| --- | --- | --- |
-| Four room refusals (`App\Enums\RoomRefusal`) | `reasons.{field}.code` | Make `RoomRefusal::LANGUAGE` null |
-| "Memory request — …" task titles | `memory_request` | Use `Locale::forHotel()` in `GuestRequestService::memoryRequestLabel()` |
+A client that acts on a refusal or a task reads its code, never its text: `body.reason`,
+`reasons.{field}.code` (`App\Enums\RoomRefusal`) and a task's `memory_request`. Before translating a text,
+check that no client looks for its English words; if one does, give it a code first.
 
 `tests/Feature/Invariants/TranslationCompletenessTest.php` fails when a sentence has no Arabic. Folders
 not translated yet are listed in it as pending; a finished folder is removed from that list.

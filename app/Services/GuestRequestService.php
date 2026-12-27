@@ -54,7 +54,7 @@ class GuestRequestService
         // A guest asking to see, forget or correct what the Concierge
         // remembers is named in the task, so staff can act on it from the
         // guest's memory panel (SPEC-084 FR-037).
-        $label = $this->memoryRequestLabel($requestType, $detail);
+        $label = $this->memoryRequestLabel($hotel, $requestType, $detail);
         $title = $label ?? __('system_tasks.escalation', [], Locale::forHotel($hotel));
         $note = $label ? "{$label}. {$reason}" : $reason;
 
@@ -105,16 +105,15 @@ class GuestRequestService
 
     /**
      * "Memory request — forget: vegetarian", or null for an ordinary
-     * escalation. In English whatever the hotel's language, until the dashboard
-     * reads `memory_request` (Task::memoryRequest()) instead of these words.
+     * escalation. In the hotel's language; Task::memoryRequest() reads it back.
      */
-    private function memoryRequestLabel(?EscalationRequestType $type, ?string $detail): ?string
+    private function memoryRequestLabel(Hotel $hotel, ?EscalationRequestType $type, ?string $detail): ?string
     {
         if ($type === null) {
             return null;
         }
 
-        $label = __("system_tasks.memory_request.{$type->value}", [], Locale::DEFAULT);
+        $label = __("system_tasks.memory_request.{$type->value}", [], Locale::forHotel($hotel));
         $detail = Str::limit(trim((string) $detail), 100);
 
         return $type === EscalationRequestType::FORGET_MEMORY && $detail !== '' ? "{$label}: {$detail}" : $label;

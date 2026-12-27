@@ -122,8 +122,9 @@ it('gives a room clash its code and facts', function (string $language) {
 
     expect($assign->json('reasons'))->toBe(['assignments.0.room_id' => $expected])
         ->and($edit->json('reasons'))->toBe(['rooms' => $expected])
-        // Still the English the dashboard looks for (RoomRefusal::LANGUAGE).
-        ->and($assign->json('errors')['assignments.0.room_id'][0])->toBe("Room {$this->rooms[0]->room_number} is booked for RES-HOLDER on overlapping nights.");
+        ->and($assign->json('errors')['assignments.0.room_id'][0])->toBe($language === 'ar'
+            ? "حُجزت الغرفة {$this->rooms[0]->room_number} للحجز RES-HOLDER في ليالٍ متداخلة."
+            : "Room {$this->rooms[0]->room_number} is booked for RES-HOLDER on overlapping nights.");
 })->with('languages');
 
 it('gives a checked-in room its code and number', function (string $language) {
@@ -137,7 +138,9 @@ it('gives a checked-in room its code and number', function (string $language) {
 
     expect($assign->json('reasons'))->toBe(['assignments.0.room_id' => $expected])
         ->and($edit->json('reasons'))->toBe(['rooms' => $expected])
-        ->and($edit->json('message'))->toStartWith("Room {$this->rooms[0]->room_number} is checked in; move the guest");
+        ->and($edit->json('message'))->toStartWith($language === 'ar'
+            ? "تم تسجيل الوصول إلى الغرفة {$this->rooms[0]->room_number}؛"
+            : "Room {$this->rooms[0]->room_number} is checked in; move the guest");
 })->with('languages');
 
 it('gives an oversized party its code and numbers', function (string $language) {
@@ -149,10 +152,12 @@ it('gives an oversized party its code and numbers', function (string $language) 
         'children' => 0,
         'max_occupancy' => $this->type->max_occupancy,
         'adult_capacity' => $this->type->adult_capacity,
-    ])->and($response->json('errors.rooms.0'))->toStartWith('The party (9 adults, 0 children)');
+    ])->and($response->json('errors.rooms.0'))->toStartWith($language === 'ar'
+        ? 'عدد النزلاء (البالغون: 9، الأطفال: 0)'
+        : 'The party (9 adults, 0 children)');
 })->with('languages');
 
-it('has the Arabic of the four refusals ready', function () {
+it('has every room refusal in Arabic', function () {
     foreach (RoomRefusal::cases() as $refusal) {
         expect(isArabic($refusal->text([], 'ar')))->toBeTrue($refusal->value);
     }
