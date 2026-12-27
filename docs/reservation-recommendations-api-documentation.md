@@ -1,5 +1,7 @@
 # Recommendations API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the activity-recommendations API, defined by `App\Http\Controllers\Recommendations\RecommendationController` and gated by `App\Policies\RecommendationPolicy`.
 
 It covers **four CRUD-style actions** (`index`, `show`, `update`, `destroy`) plus one **trigger action** (`generate`) that kicks off AI generation of new recommendations for a reservation's guest.
@@ -106,6 +108,7 @@ Practical implications for the UI:
 Field notes for the UI:
 
 - `id`, `conversation_id`, `reservation_id`, `activity_id`, `hotel_id` are UUID/string ids. `conversation_id` can be `null` — see below.
+- `reason` is written in the hotel's default language (`general.language`), not the reader's or the guest's. Recommendations saved before that language changed, or before 2026-12-27, keep the language they were written in, so render it with `dir="auto"`.
 - `predicted_confidence` is the AI's own confidence when it made the recommendation (0.00–1.00, a decimal **string** like `reservation_value` elsewhere in this API — parse before doing math). `guest_confidence` is a separate field capturing how confident/interested the *guest* actually seemed, written by the AI concierge as it observes the guest's reaction in conversation — it's `null` until the guest has responded to this specific recommendation, and it is **not settable through this API** (see [3. Update a Recommendation](#3-update-a-recommendation)).
 - `priority` is an integer set by the AI (0 = top recommendation for that guest, higher = lower priority) — not the same `Priority` enum (`low`/`normal`/`high`) used elsewhere in this app (e.g. tasks).
 - `status` is one of `pending_approval`, `approved`, `rejected_by_admin`, `sent`, `accepted`, `rejected`, `purchased`, `ignored`, `expired`, `cancelled` (`App\Enums\RecommendationStatus`). **Changed 2026-10-10 (SPEC-071):** `pending` no longer appears; every new recommendation starts `pending_approval`, and **only `approved` ones can reach a guest**. See [6. Approval](#6-approval) for the lifecycle. The guest's own reaction (`accepted`/`rejected`/`ignored`) is still set only by the AI concierge or a staff outcome, never by `update`.

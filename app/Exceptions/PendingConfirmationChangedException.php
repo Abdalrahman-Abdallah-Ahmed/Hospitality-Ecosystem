@@ -16,6 +16,6 @@ class PendingConfirmationChangedException extends RuntimeException
      */
     public function __construct(public readonly ?array $pendingConfirmation)
     {
-        parent::__construct('The actions waiting for confirmation have changed. Review them again.');
+        parent::__construct(__('The actions waiting for confirmation have changed. Review them again.'));
     }
 }

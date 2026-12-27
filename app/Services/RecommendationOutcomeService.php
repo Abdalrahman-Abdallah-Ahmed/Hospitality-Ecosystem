@@ -112,7 +112,7 @@ class RecommendationOutcomeService
         }
 
         if ($outcome === OutcomeType::BOOKED && ! $booking) {
-            throw new RuntimeException('A booked outcome must carry the booking that proves it.');
+            throw new RuntimeException(__('A booked outcome must carry the booking that proves it.'));
         }
 
         if ($method === AttributionMethod::INFERRED && ! $outcome->reachableByInference()) {
@@ -122,7 +122,7 @@ class RecommendationOutcomeService
         }
 
         if ($booking && $booking->hotel_id !== $recommendation->hotel_id) {
-            throw new RuntimeException('The booking belongs to a different hotel.');
+            throw new RuntimeException(__('The booking belongs to a different hotel.'));
         }
     }
 

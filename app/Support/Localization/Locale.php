@@ -31,6 +31,12 @@ class Locale
         return in_array($locale, self::SUPPORTED, true) ? $locale : self::DEFAULT;
     }
 
+    /** The language's English name, as an AI agent's instructions say it. */
+    public static function englishName(string $locale): string
+    {
+        return $locale === 'ar' ? 'Arabic' : 'English';
+    }
+
     /** The hotel's default language: what is saved for its whole team to read. */
     public static function forHotel(Hotel $hotel): string
     {

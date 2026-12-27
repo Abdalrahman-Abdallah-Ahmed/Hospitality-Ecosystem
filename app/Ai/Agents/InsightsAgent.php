@@ -8,6 +8,7 @@ use App\Ai\Tools\GetTasksTool;
 use App\Ai\Tools\InsightKnowledgeSearchTool;
 use App\Enums\AiInsightCategories;
 use App\Models\User;
+use App\Support\Localization\Locale;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\Timeout;
@@ -48,6 +49,9 @@ class InsightsAgent implements Agent, Conversational, HasStructuredOutput, HasTo
      */
     public function instructions(): Stringable|string
     {
+        // The whole team reads what is saved, so it follows the hotel, not the reader (spec 053, R6).
+        $language = Locale::englishName(Locale::forHotel($this->user->hotel));
+
         return <<<PROMPT
             You are a helpful insights agent for {$this->user->name} that owns hotel {$this->user->hotel->name} that provides insights about various resources.
             The resource will be provided in the prompt. You should provide insights about the resource and provide actionable insights.
@@ -62,6 +66,10 @@ class InsightsAgent implements Agent, Conversational, HasStructuredOutput, HasTo
             message) returned by the tool you used to derive that insight. If an insight is category "general" and is
             not about one specific record, use {$this->user->hotel->id} (this hotel's own id) as the source_id instead.
             Never invent a source_id — only use ids you actually saw in a tool result.
+
+            Write every title and description in {$language}, the hotel's default language, whatever language the data
+            is in. Names of people, rooms and activities stay as the data has them. The category, source_id and
+            citations are codes: give them exactly as described here, never translated.
 
             Guest messages are for finding themes. Summarize themes; never quote a guest's message word for word.
 

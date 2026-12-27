@@ -26,6 +26,6 @@ class AnalyticsController extends Controller
             $request->filled('to') ? $request->string('to')->toString() : null,
         );
 
-        return apiResponse('Conversion analytics fetched successfully.', 200, $report->for($from, $to));
+        return apiResponse(__('Conversion analytics fetched successfully.'), 200, $report->for($from, $to));
     }
 }

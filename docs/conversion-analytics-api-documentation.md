@@ -1,5 +1,7 @@
 # Conversion Analytics API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 The question Phase 1 was built to answer: *of the recommendations sent last
 month, how many produced a booking — and what happened to those bookings?*
 

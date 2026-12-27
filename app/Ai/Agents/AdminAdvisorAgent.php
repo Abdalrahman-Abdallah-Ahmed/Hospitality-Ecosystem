@@ -32,6 +32,9 @@ class AdminAdvisorAgent implements Agent, Conversational, GuardedAgent, HasMiddl
 {
     use Promptable, RemembersWholeTurns;
 
+    /** What the model is asked when the admin sends only an image: our words, so they say nothing about the reply's language. */
+    public const IMAGE_ONLY_REQUEST = 'Extract the reservation details from this screenshot and create the reservation.';
+
     /**
      * @param  bool  $hasImage  the admin's message comes with an image
      * @param  ToolChoice|null  $toolChoice  the tool groups this turn is given (spec 041); null for every tool
@@ -109,12 +112,19 @@ class AdminAdvisorAgent implements Agent, Conversational, GuardedAgent, HasMiddl
      * The language the admin wrote in, read from the share of Arabic letters
      * (research R9); any when that is unclear. Not $this->locale, which is
      * Arabic for any Arabic character: an English request naming a guest in
-     * Arabic is still answered in English.
+     * Arabic is still answered in English. With nothing written (only an image,
+     * or a number) $this->locale is the admin's own language (spec 053, FR-021).
      *
      * @return list<string>
      */
     public function replyLanguages(string $message): array
     {
+        $nothingWritten = $message === self::IMAGE_ONLY_REQUEST || (trim($message) !== '' && ! LanguageDetector::hasLetters($message));
+
+        if ($nothingWritten) {
+            return [$this->locale];
+        }
+
         $language = LanguageDetector::detect($message);
 
         return $language === null ? [] : [$language];

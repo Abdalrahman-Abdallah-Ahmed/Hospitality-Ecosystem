@@ -28,7 +28,7 @@ class RecommendationIndexRequest extends GenericIndexRequest
             'status' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) {
                 foreach (explode(',', (string) $value) as $status) {
                     if (! RecommendationStatus::tryFrom(trim($status))) {
-                        $fail("Unknown status [{$status}].");
+                        $fail(__('Unknown status [:status].', ['status' => $status]));
                     }
                 }
             }],

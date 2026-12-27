@@ -1,5 +1,8 @@
 # AI Advisor Chat API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+> The reply does not follow the header: see [Reply language](#reply-language).
+
 This document describes the AI Advisor chat endpoint, defined by `App\Http\Controllers\AiPlatform\AiAdvisorController` and backed by `App\Services\Ai\AdvisorTurn` and `App\Ai\Agents\AdminAdvisorAgent`, and the admin's [conversation history](#conversation-history) (list, rename, delete), defined by `App\Http\Controllers\AiPlatform\AdvisorConversationController`.
 
 The advisor is a conversational operations assistant for a **hotel admin** (not an employee — see [Who Can Call This Endpoint](#who-can-call-this-endpoint); a super admin's own token gets `403`). It reads and changes the admin's own hotel through tools (SPEC-055): guests, reservations, rooms, availability, stays, tasks, housekeeping, maintenance, activities, bookings, reports and the knowledge base. Hard-to-reverse changes wait for the admin's confirmation. Chatting is a single `POST` action, not a CRUD resource. The admin's past chats are listed, renamed and deleted through the [conversation history](#conversation-history) routes.
@@ -87,14 +90,24 @@ This endpoint returns `403` to a super admin's [impersonation token](superadmin-
 }
 ```
 
-- `body.reply`: free-form text, in the admin's language (English or Arabic). Render it as a chat bubble; do not parse it.
+- `body.reply`: free-form text, in the language described in [Reply language](#reply-language). Render it as a chat bubble; do not parse it.
 - `body.pending_confirmation`: `null` unless hard-to-reverse actions are waiting. Then:
   - `items` lists at most 10 actions; each `summary` is written by the tool from the stored records, not by the model, so it is exactly what will run;
   - when the admin asked to **delete** a reservation or a booking, the advisor offers its cancellation and the `summary` starts with "Deleting is not possible. This cancels it instead:" (Arabic: "لا يمكن الحذف. سيتم الإلغاء بدلًا من ذلك:"), followed by the usual summary (spec 041);
   - `expires_at` is 10 minutes after the pause;
-  - `locale` is `ar` when the admin wrote in Arabic, otherwise `en`.
+  - `locale` is the language the question was asked in, `ar` or `en`.
 
 The change is additive: a client that sends only `message` and reads only `reply` keeps working, because `reply` already contains the list and the YES/NO question.
+
+### Reply language
+
+| The admin sends | The reply is in |
+| --- | --- |
+| Text | The language of the text |
+| No letters: only an image (WhatsApp), a number or an emoji | The admin's own language (their personal setting, else their home hotel's) |
+| The Confirm or Cancel button | The language the question was asked in |
+
+`X-Locale` never changes the reply or what the advisor's tools tell the model. It changes only `message` and `errors`.
 
 ## Confirming Hard-to-Reverse Actions
 

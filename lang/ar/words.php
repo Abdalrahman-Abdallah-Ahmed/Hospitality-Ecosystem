@@ -53,6 +53,20 @@ return [
         'no_show' => 'عدم حضور',
     ],
 
+    'recommendation_status' => [
+        'pending' => 'قيد الانتظار',
+        'pending_approval' => 'بانتظار الاعتماد',
+        'approved' => 'معتمدة',
+        'rejected_by_admin' => 'لم تُعتمد',
+        'sent' => 'مرسلة',
+        'accepted' => 'مقبولة',
+        'rejected' => 'مرفوضة',
+        'purchased' => 'تم الشراء',
+        'ignored' => 'لم يُرد عليها',
+        'expired' => 'انتهت صلاحيتها',
+        'cancelled' => 'ملغاة',
+    ],
+
     'housekeeping_statuses_enum' => [
         'dirty' => 'غير نظيفة',
         'cleaning' => 'قيد التنظيف',

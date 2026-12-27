@@ -12,6 +12,7 @@ use App\Enums\AiAgentName;
 use App\Enums\RecommendationSource;
 use App\Models\Hotel;
 use App\Models\Reservation;
+use App\Support\Localization\Locale;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\Timeout;
 use Laravel\Ai\Attributes\UseCheapestModel;
@@ -53,6 +54,9 @@ class RecommendationAgent implements Agent, Conversational, HasTools
      */
     public function instructions(): Stringable|string
     {
+        // The whole team reads the reason, so it follows the hotel, not the guest or the reader (spec 053, R6).
+        $language = Locale::englishName(Locale::forHotel($this->hotel));
+
         return <<<PROMPT
             You are an activity-recommendation engine for {$this->hotel->name}. You've been asked to generate
             recommendations for one specific guest reservation.
@@ -75,6 +79,9 @@ class RecommendationAgent implements Agent, Conversational, HasTools
             with the activity, a short reason grounded in the guest's actual data, and your predicted
             confidence. Only recommend activities the activities tool actually returned — never invent one. If
             nothing fits well, it's fine to recommend fewer than 3, including none.
+            Write every reason in {$language}, the hotel's default language, whatever language the data or the guest's
+            messages are in. Names of people, rooms and activities stay as the data has them, and ids are codes: give
+            them exactly as the tools returned them.
             Summarize themes; never quote a guest's message word for word, in a reason or anywhere else.
             PROMPT;
     }

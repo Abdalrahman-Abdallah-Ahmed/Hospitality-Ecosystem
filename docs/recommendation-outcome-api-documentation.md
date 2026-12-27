@@ -1,5 +1,7 @@
 # Recommendation Outcome API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 How the system records **what happened** to a recommendation — and **how it
 knows** (Phase 1, WP-5).
 

@@ -126,3 +126,31 @@ The backend must be live first. Everything here is additive: no code, field or s
 5. **Tests**
    - [ ] Playwright in Arabic: run the setup wizard, edit a role, save a setting with one mistake, read an old activity log
      entry in both languages, choose a plan
+
+## Stage 4: AI insights and recommendations
+
+The backend must be live first. Everything here is additive: no code, field or status changed, and no English text the
+dashboard compares.
+
+1. **What the AI wrote**
+   - [ ] Insight `title` and `description`, and recommendation `reason`, are in the **hotel's** default language, not the
+     reader's. Older ones keep the language they were written in. Show them as received, with `dir="auto"`, and never
+     offer to translate them
+   - [ ] `category`, `insight_type`, `status`, `source`, `evidence_level` and citation `source_type` and `scope` are still
+     codes. Translate them with your own labels, using the words of `lang/ar/labels.php`
+   - [ ] Citation titles and locations, guest names and activity names: `dir="auto"`
+2. **AI advisor**
+   - [ ] The reply is in the language of the admin's message, and in their own language for a number or an emoji.
+     `X-Locale` does not change it. Each bubble needs `dir="auto"`
+   - [ ] Confirm and Cancel, their list heading and the countdown: use `pending_confirmation.locale`, so the buttons match
+     the question. Item `summary` texts as received
+   - [ ] Translate the empty state, history, rename and delete dialogs, and suggestions
+3. **Screens**
+   - [ ] Translate insights, the recommendation list and approval queue, bulk decisions, outcomes, conversion analytics
+     and the proactive message log. A proactive message's `body` is in the guest's language: `dir="auto"`
+   - [ ] Bulk decide: `skipped[].reason` is a code (`not_found`, `already_decided`), so its text is yours
+   - [ ] Show `message` and `errors` as received
+4. **Tests**
+   - [ ] Playwright in Arabic: approve and reject a recommendation, approve one already decided (Arabic error), generate
+     for a hotel with no activities (the notice still offers to add them), ask the advisor in Arabic and in English,
+     confirm and cancel an action

@@ -7,6 +7,7 @@ use App\Jobs\EvaluateProactiveTriggersJob;
 use App\Models\Recommendation;
 use App\Models\User;
 use App\Support\Audit\EventLogger;
+use App\Support\Localization\Words;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -149,7 +150,7 @@ class RecommendationApprovalService
             $current = Recommendation::withoutGlobalScope('hotel')->whereKey($recommendation->getKey())->lockForUpdate()->first();
 
             if (! $current || $this->offered($current) || $current->status === RecommendationStatus::SENT || $current->status->isFinal()) {
-                throw new RuntimeException('An offered or closed recommendation cannot change its activity, reason or reservation.');
+                throw new RuntimeException(__('An offered or closed recommendation cannot change its activity, reason or reservation.'));
             }
 
             $reset = $current->status === RecommendationStatus::APPROVED;
@@ -202,10 +203,11 @@ class RecommendationApprovalService
             ]));
 
         if ($updated !== 1) {
-            $current = $recommendation->fresh()?->status?->value ?? $previous->value;
-            $verb = $to === RecommendationStatus::APPROVED ? 'approved' : 'rejected';
+            $current = Words::status($recommendation->fresh()?->status ?? $previous);
 
-            throw new RuntimeException("This recommendation can no longer be {$verb} (status: {$current}).");
+            throw new RuntimeException($to === RecommendationStatus::APPROVED
+                ? __('This recommendation can no longer be approved (status: :status).', ['status' => $current])
+                : __('This recommendation can no longer be rejected (status: :status).', ['status' => $current]));
         }
 
         $recommendation->refresh();

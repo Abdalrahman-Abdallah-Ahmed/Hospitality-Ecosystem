@@ -11,6 +11,7 @@ use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Services\Bookings\BookingUpdates;
 use App\Services\Guests\GuestMemoryService;
+use App\Support\Localization\Locale;
 use App\Support\Settings\HotelSettings;
 use App\Support\Settings\SettingsSection;
 use Throwable;
@@ -153,7 +154,7 @@ final readonly class ConciergeTurnState
         }
 
         $languages = array_values((array) $value('reply_languages')) ?: ['en'];
-        $names = array_map(fn (string $code) => $code === 'ar' ? 'Arabic' : 'English', $languages);
+        $names = array_map(Locale::englishName(...), $languages);
         $lines[] = 'Reply in the guest\'s language when it is one of: '.implode(', ', $names)
             ."; otherwise reply in {$names[0]}.";
 

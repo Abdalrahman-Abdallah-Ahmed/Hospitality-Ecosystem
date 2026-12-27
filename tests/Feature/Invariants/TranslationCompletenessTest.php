@@ -8,6 +8,7 @@ use App\Enums\EvidenceLevel;
 use App\Enums\HousekeepingKind;
 use App\Enums\HousekeepingStatusesEnum;
 use App\Enums\Permission;
+use App\Enums\RecommendationStatus;
 use App\Enums\ReservationStatus;
 use App\Enums\StayStatus;
 use App\Support\Audit\HistorySubjects;
@@ -29,21 +30,12 @@ use Symfony\Component\Finder\Finder;
 function tcPending(): array
 {
     return [
-        'app/Ai/',
-        'app/Exceptions/PendingConfirmationChangedException.php',
-        'app/Http/Controllers/AiPlatform/',
         'app/Http/Controllers/ImportExport/',
-        'app/Http/Controllers/Recommendations/',
         'app/Http/Controllers/Superadmin/',
         'app/Http/Requests/ConfirmReservationImportPreviewRequest.php',
-        'app/Http/Requests/RecommendationIndexRequest.php',
         'app/Http/Requests/Superadmin/',
         'app/Jobs/',
-        'app/Services/Ai/',
         'app/Services/Exports/',
-        'app/Services/RecommendationDeliveryService.php',
-        'app/Services/RecommendationOutcomeService.php',
-        'app/Services/Recommendations/',
         'app/Services/Superadmin/',
         'app/Support/Import/',
         'app/Support/Sales/',
@@ -54,6 +46,7 @@ function tcPending(): array
 function tcDeveloperOnly(): array
 {
     return [
+        'app/Ai/' => 'what the model reads, English whatever the request says (research R8)',
         'app/Evals/' => 'the evaluation harness, run from the command line',
         'app/Console/' => 'command line output',
         'app/Models/CreditEntry.php' => 'the append-only guard of the credit ledger',
@@ -155,7 +148,7 @@ it('names every status and system text in both languages', function (string $loc
 
     app()->setLocale($locale);
 
-    foreach ([ReservationStatus::class, StayStatus::class, BookingStatus::class, HousekeepingStatusesEnum::class, HousekeepingKind::class] as $enum) {
+    foreach ([ReservationStatus::class, StayStatus::class, BookingStatus::class, HousekeepingStatusesEnum::class, HousekeepingKind::class, RecommendationStatus::class] as $enum) {
         foreach ($enum::cases() as $case) {
             expect(Words::status($case))->not->toStartWith('words.');
         }
@@ -322,8 +315,8 @@ it('passes no plain sentence to anything a user reads', function () {
             continue;
         }
 
-        // The booking screens show these two services' RuntimeExceptions; elsewhere one is for developers.
-        $shown = tcUnder($path, ['app/Services/BookingService.php', 'app/Services/BookingCancellationService.php'])
+        // The booking and recommendation screens show these services' RuntimeExceptions; elsewhere one is for developers.
+        $shown = tcUnder($path, ['app/Services/BookingService.php', 'app/Services/BookingCancellationService.php', 'app/Services/Recommendations/'])
             ? [...$patterns, "/new\\s+RuntimeException\\(\\s*{$sentence}/"]
             : $patterns;
 

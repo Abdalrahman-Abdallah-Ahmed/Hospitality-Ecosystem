@@ -11,6 +11,8 @@ The system speaks English and Arabic. This page is the rules and the term list. 
 | Staff notices and emails | Each recipient's own: their choice, else their home hotel's, else English |
 | Guest messages and vouchers | The guest's |
 | Text saved for the whole team (system task titles, AI insights, starter content) | The hotel's default language |
+| The AI advisor's reply | The message's; the admin's own when it has no letters (an image, a number) |
+| What an AI agent reads: instructions, tool results | English |
 | Platform operational alerts, command line, logs | English |
 
 ## Writing a text
@@ -33,6 +35,8 @@ The system speaks English and Arabic. This page is the rules and the term list. 
 12. Text saved for the whole team is in `lang/{en,ar}/system_tasks.php` and always passes `Locale::forHotel()`.
 13. A nested field (`rooms.*.room_id`) is named in the Arabic `validation.php` only: English keeps the
     validator's own name, which shows its position.
+14. An AI agent that writes text for staff names the language in its instructions, with
+    `Locale::englishName(Locale::forHotel($hotel))`, and says that codes, ids and refs are not translated.
 
 ## Codes the dashboard reads
 
@@ -49,7 +53,7 @@ what it writes itself, including its own status labels.
 ## Term list
 
 **Status: approved by the owner on 2026-12-26.** Every later text follows this table (FR-027).
-The Stage 2 texts were approved by the owner on 2026-12-26 too. The Stage 3 texts, with the terms marked Stage 3, on 2026-12-27.
+The Stage 2 texts were approved by the owner on 2026-12-26 too. The Stage 3 texts, with the terms marked Stage 3, on 2026-12-27. The Stage 4 texts on 2026-12-27.
 
 | English | Arabic | Note |
 | --- | --- | --- |

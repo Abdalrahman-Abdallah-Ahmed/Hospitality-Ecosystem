@@ -9,6 +9,12 @@ namespace App\Support\Ai;
  */
 class LanguageDetector
 {
+    /** False for an emoji, a number (in any digits) or an empty text, which say nothing about language. */
+    public static function hasLetters(string $text): bool
+    {
+        return preg_match('/\p{L}/u', $text) === 1;
+    }
+
     public static function arabicShare(string $text): float
     {
         $letters = preg_match_all('/\p{L}/u', $text);
@@ -22,7 +28,7 @@ class LanguageDetector
      */
     public static function detect(string $text): ?string
     {
-        if (! preg_match('/\p{L}/u', $text)) {
+        if (! self::hasLetters($text)) {
             return null;
         }
 

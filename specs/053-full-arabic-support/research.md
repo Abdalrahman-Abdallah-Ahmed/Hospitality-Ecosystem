@@ -231,3 +231,12 @@ empty at the end of Stage 5.
   longer `spa-wellness`. Existing records keep theirs.
 - Activity log filters and notice preferences refused by the API still show codes in Arabic. The dashboard only
   offers valid choices, so nobody meets them there.
+
+## R19. Found while building Stage 4
+
+- An admin's WhatsApp photo with no caption was given an English request of ours before the advisor saw it, so it was
+  always answered in English. The advisor turn now adds that request itself, after choosing the language, and the
+  reply-language guard ignores it. The tool router then also takes its image path, which saves one small model call.
+- Eastern digits (٢٠٤) match `\p{Arabic}`, so a number alone counted as an Arabic message. Letters are checked first.
+- The Confirm and Cancel buttons answer in the language the question was asked in, which spec 043 already keeps.
+- `app/Ai/` holds only what the model reads, so `TranslationCompletenessTest` lists it as English on purpose.

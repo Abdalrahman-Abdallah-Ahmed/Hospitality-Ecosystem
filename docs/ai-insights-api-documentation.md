@@ -94,6 +94,7 @@ Successful custom API responses use this structure:
 Field notes for the UI:
 
 - `id` and `hotel_id` are UUID strings.
+- `title` and `description` are written in the hotel's default language (`general.language`), not the reader's. Insights saved before that language changed, or before 2026-12-27, keep the language they were written in, so render both with `dir="auto"`.
 - `category` is one of `reservation`, `task`, `guest_message`, `general`, `knowledge` (`App\Enums\AiInsightCategories`). `knowledge` means the insight rests only on the knowledge base and on no specific record (see [Knowledge Citations](#knowledge-citations)) — this is what the AI tagged the insight as, and is the field to drive an icon/badge, **not** `insightable_type`.
 - `insight_type` is one of `general`, `reservation`, `task` (`App\Enums\InsightTypes`) — this is which *request* produced the insight (what the caller asked for in `POST`'s `insight_type` field), and defaults to `general` if the request omitted it.
 - `insightable_type` / `insightable_id` are a **polymorphic link** to the specific record the insight is about (a `Reservation`, `Task`, or `Message`), or both `null` if the insight is general / not tied to one record, or if the AI-supplied source id didn't actually validate against the hotel's own data (see [Sourcing Caveats](#sourcing-caveats)). `insightable_type` is the raw PHP class name (e.g. `"App\\Models\\Reservation"`) — there is no morph map — so don't try to display it directly; branch on `category` instead if you need a type label.

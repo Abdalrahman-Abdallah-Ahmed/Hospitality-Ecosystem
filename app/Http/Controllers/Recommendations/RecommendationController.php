@@ -24,6 +24,7 @@ use App\Models\Reservation;
 use App\Services\RecommendationDeliveryService;
 use App\Services\RecommendationOutcomeService;
 use App\Services\Recommendations\RecommendationApprovalService;
+use App\Support\Localization\Words;
 use App\Support\RequestRules\GenericQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
@@ -64,7 +65,7 @@ class RecommendationController extends Controller
 
         $recommendations = GenericQuery::apply($query, $request);
 
-        return apiResponse('Recommendations fetched successfully.', 200, RecommendationResource::collection($recommendations));
+        return apiResponse(__('Recommendations fetched successfully.'), 200, RecommendationResource::collection($recommendations));
     }
 
     /**
@@ -76,7 +77,7 @@ class RecommendationController extends Controller
 
         $recommendation->load(['hotel', 'reservation.guest', 'activity', 'reviewedBy']);
 
-        return apiResponse('Recommendation fetched successfully.', 200, RecommendationResource::make($recommendation));
+        return apiResponse(__('Recommendation fetched successfully.'), 200, RecommendationResource::make($recommendation));
     }
 
     /**
@@ -105,7 +106,7 @@ class RecommendationController extends Controller
         ]);
 
         if ($invalidRelation) {
-            return apiResponse("The selected {$invalidRelation} does not belong to you.", 403);
+            return apiResponse(Words::notYours($invalidRelation), 403);
         }
 
         // Changing what the guest would be offered sends an approved
@@ -117,7 +118,7 @@ class RecommendationController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Recommendation updated successfully.', 200, RecommendationResource::make($recommendation->load(['hotel', 'reservation.guest', 'activity', 'reviewedBy'])));
+        return apiResponse(__('Recommendation updated successfully.'), 200, RecommendationResource::make($recommendation->load(['hotel', 'reservation.guest', 'activity', 'reviewedBy'])));
     }
 
     /**
@@ -133,7 +134,7 @@ class RecommendationController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Recommendation approved successfully.', 200, RecommendationResource::make($recommendation->load(['reservation.guest', 'activity', 'reviewedBy'])));
+        return apiResponse(__('Recommendation approved successfully.'), 200, RecommendationResource::make($recommendation->load(['reservation.guest', 'activity', 'reviewedBy'])));
     }
 
     /**
@@ -149,7 +150,7 @@ class RecommendationController extends Controller
             return apiResponse($e->getMessage(), 422);
         }
 
-        return apiResponse('Recommendation rejected successfully.', 200, RecommendationResource::make($recommendation->load(['reservation.guest', 'activity', 'reviewedBy'])));
+        return apiResponse(__('Recommendation rejected successfully.'), 200, RecommendationResource::make($recommendation->load(['reservation.guest', 'activity', 'reviewedBy'])));
     }
 
     /**
@@ -167,7 +168,7 @@ class RecommendationController extends Controller
             $request->validated('reason'),
         );
 
-        return apiResponse('Recommendations decided successfully.', 200, $result);
+        return apiResponse(__('Recommendations decided successfully.'), 200, $result);
     }
 
     /**
@@ -178,7 +179,7 @@ class RecommendationController extends Controller
         $this->authorize('delete', $recommendation);
         $recommendation->delete();
 
-        return apiResponse('Recommendation deleted successfully.', 200);
+        return apiResponse(__('Recommendation deleted successfully.'), 200);
     }
 
     /**
@@ -201,7 +202,7 @@ class RecommendationController extends Controller
             $booking = Booking::where('hotel_id', $recommendation->hotel_id)->find($bookingId);
 
             if (! $booking) {
-                return apiResponse('The selected booking does not belong to this hotel.', 422);
+                return apiResponse(__('The selected booking does not belong to this hotel.'), 422);
             }
         }
 
@@ -238,7 +239,7 @@ class RecommendationController extends Controller
             );
         }
 
-        return apiResponse('Recommendation outcome recorded successfully.', 201, RecommendationOutcomeResource::make($outcome));
+        return apiResponse(__('Recommendation outcome recorded successfully.'), 201, RecommendationOutcomeResource::make($outcome));
     }
 
     /**
@@ -255,11 +256,11 @@ class RecommendationController extends Controller
         // The agent may only recommend activities it is shown, so with none
         // active it would run, spend, and quietly create nothing. Say so now.
         if (! Activity::where('hotel_id', $reservation->hotel_id)->active()->exists()) {
-            return apiResponse('This hotel has no active activities to recommend. Add activities first, then generate recommendations again.', 422, []);
+            return apiResponse(__('This hotel has no active activities to recommend. Add activities first, then generate recommendations again.'), 422, []);
         }
 
         GenerateActivityRecommendationsJob::dispatch($reservation);
 
-        return apiResponse('Activity recommendations job has been initiated successfully.', 202, []);
+        return apiResponse(__('Activity recommendations job has been initiated successfully.'), 202, []);
     }
 }

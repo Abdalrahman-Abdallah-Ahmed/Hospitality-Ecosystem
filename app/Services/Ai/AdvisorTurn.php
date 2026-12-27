@@ -9,6 +9,8 @@ use App\Exceptions\PendingConfirmationChangedException;
 use App\Models\AdvisorConversation;
 use App\Models\Hotel;
 use App\Models\User;
+use App\Support\Ai\LanguageDetector;
+use App\Support\Localization\Locale;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -118,7 +120,7 @@ class AdvisorTurn
                 },
             );
         } catch (LockTimeoutException) {
-            throw new DomainRuleException('The previous message in this conversation is still being answered. Try again in a moment.', 409);
+            throw new DomainRuleException(__('The previous message in this conversation is still being answered. Try again in a moment.'), 409);
         }
     }
 
@@ -134,7 +136,7 @@ class AdvisorTurn
     private function refuseDeleted(string $conversationId): void
     {
         if (AdvisorConversation::onlyTrashed()->whereKey($conversationId)->exists()) {
-            throw new DomainRuleException('Conversation not found.', 404);
+            throw new DomainRuleException(__('Conversation not found.'), 404);
         }
     }
 
@@ -148,14 +150,18 @@ class AdvisorTurn
         $pause = $conversationId ? $this->pendingPause($conversationId) : null;
 
         if ($decision !== null && $pause === null) {
-            throw new DomainRuleException('There is nothing waiting for confirmation.', 422);
+            throw new DomainRuleException(__('There is nothing waiting for confirmation.'), 422);
         }
 
         if ($pause !== null && $pendingIds !== null && $this->sameIds($pendingIds, array_keys($pause['pending'])) === false) {
             throw new PendingConfirmationChangedException($this->pendingBlockFromPause($pause));
         }
 
-        $locale = $message !== '' ? self::localeOf($message) : self::localeOf(implode(' ', $pause['pending'] ?? []));
+        // The Confirm and Cancel buttons answer in the language of the question.
+        // An image or a number says nothing, so the admin's own language is used.
+        $locale = $decision !== null && $message === ''
+            ? $this->questionLocale($pause)
+            : self::localeOf($message) ?? $admin->preferredLocale();
         $conversationId ??= $this->startConversation($admin, $message);
 
         $answer = $pause !== null ? ($decision ?? self::classify($message)) : null;
@@ -163,10 +169,17 @@ class AdvisorTurn
         // The tool groups this turn needs (spec 041): every tool whenever the
         // choice cannot be trusted, and the paused tools on a confirmation.
         $hasImage = collect($attachments)->contains(fn ($attachment) => $attachment instanceof Image);
-        $toolChoice = $this->router->choose($conversationId, $message, $pause, $answer !== null, $hasImage);
-        $agent = AdminAdvisorAgent::make(user: $admin, locale: $locale, hasImage: $hasImage, toolChoice: $toolChoice)
-            ->continue($conversationId, $admin);
-        $response = $this->limitBatch($agent, $this->respond($agent, $pause, $answer, $message, $attachments));
+
+        // The model reads the tools in English, whatever language the request is
+        // in, so its answers do not change with X-Locale (spec 053, R8). What the
+        // admin is shown takes $locale instead.
+        $response = Locale::as(Locale::DEFAULT, function () use ($admin, $conversationId, $message, $pause, $answer, $hasImage, $locale, $attachments): ?AgentResponse {
+            $toolChoice = $this->router->choose($conversationId, $message, $pause, $answer !== null, $hasImage);
+            $agent = AdminAdvisorAgent::make(user: $admin, locale: $locale, hasImage: $hasImage, toolChoice: $toolChoice)
+                ->continue($conversationId, $admin);
+
+            return $this->limitBatch($agent, $this->respond($agent, $pause, $answer, $message, $attachments));
+        });
 
         if ($response === null) {
             return new AdvisorTurnResult($conversationId, $locale === 'ar'
@@ -210,7 +223,7 @@ class AdvisorTurn
                 'The admin confirmed after the 10-minute window, so nothing was done. Tell the admin the confirmation expired and ask again if it is still wanted.'
             )),
             $answer === 'decline' => $agent->prompt(Decision::rejectAll('The admin declined; nothing was done. Acknowledge it briefly.')),
-            default => $agent->prompt($message, attachments: $attachments),
+            default => $agent->prompt($message === '' && $attachments !== [] ? AdminAdvisorAgent::IMAGE_ONLY_REQUEST : $message, attachments: $attachments),
         };
     }
 
@@ -230,9 +243,29 @@ class AdvisorTurn
         };
     }
 
-    public static function localeOf(string $text): string
+    /**
+     * The language of a text: Arabic for any Arabic letter, or null when it has
+     * no letters at all. Letters are checked first, because Eastern digits (٢٠٤)
+     * also count as Arabic script.
+     */
+    public static function localeOf(string $text): ?string
     {
-        return preg_match('/\p{Arabic}/u', $text) ? 'ar' : 'en';
+        return match (true) {
+            ! LanguageDetector::hasLetters($text) => null,
+            preg_match('/\p{Arabic}/u', $text) === 1 => 'ar',
+            default => 'en',
+        };
+    }
+
+    /**
+     * The language the waiting question was asked in, or guessed from its
+     * summaries when it was not kept.
+     *
+     * @param  array{pending: array<string, ?string>, locale: ?string}  $pause
+     */
+    private function questionLocale(array $pause): string
+    {
+        return $pause['locale'] ?? self::localeOf(implode(' ', $pause['pending'])) ?? Locale::DEFAULT;
     }
 
     /**
@@ -357,7 +390,7 @@ class AdvisorTurn
             $approvals[] = new PendingApproval($id, $pause['tools'][$id] ?? 'unknown', [], $summary);
         }
 
-        return $this->pendingBlock($approvals, $pause['created_at'], $pause['locale'] ?? self::localeOf(implode(' ', $pause['pending'])));
+        return $this->pendingBlock($approvals, $pause['created_at'], $this->questionLocale($pause));
     }
 
     /**

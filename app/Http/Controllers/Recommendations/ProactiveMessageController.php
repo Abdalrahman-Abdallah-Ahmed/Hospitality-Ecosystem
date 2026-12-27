@@ -29,13 +29,13 @@ class ProactiveMessageController extends Controller
             $query->orderByDesc('due_at');
         }
 
-        return apiResponse('Proactive messages fetched successfully.', 200, ProactiveMessageResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Proactive messages fetched successfully.'), 200, ProactiveMessageResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function show(ProactiveMessage $proactiveMessage): JsonResponse
     {
         $this->authorize('view', $proactiveMessage);
 
-        return apiResponse('Proactive message fetched successfully.', 200, ProactiveMessageResource::make($proactiveMessage->load('guest')));
+        return apiResponse(__('Proactive message fetched successfully.'), 200, ProactiveMessageResource::make($proactiveMessage->load('guest')));
     }
 }

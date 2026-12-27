@@ -523,15 +523,10 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         // screenshot (it has the create-reservation tool); a guest sending
         // a photo just falls through to its caption text, if any.
         $attachments = [];
-        $messageText = $this->messageText;
 
         if ($this->imageMediaId && $this->senderType === SenderType::ADMIN) {
             $media = $whatsApp->downloadMedia($this->imageMediaId);
             $attachments[] = Image::fromBase64(base64_encode($media['content']), $media['mime_type']);
-
-            if ($messageText === '') {
-                $messageText = 'Extract the reservation details from this screenshot and create the reservation.';
-            }
         }
 
         // Queue workers have no HTTP request, so the tenant scope would
@@ -552,7 +547,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         // runs, inside the same cost context: the turn classifier is an AI
         // call caused by this guest message.
         if ($this->senderType === SenderType::ADMIN) {
-            return [$this->adviseAdmin($messageText, $attachments), null];
+            return [$this->adviseAdmin($attachments), null];
         }
 
         $agent = GuestConciergeAgent::make(guest: $this->sender, hotel: $this->hotel, reservation: $this->reservation);
@@ -569,18 +564,18 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             // Tool writes are recorded by AuditedTool. This wrapper attributes
             // the rest of the turn — the pitch bookkeeping written outside any
             // tool — to the Concierge acting for this sender (SPEC-083).
-            callback: fn () => EventLogger::asAiAgent(function () use ($agent, $messageText, $attachments) {
+            callback: fn () => EventLogger::asAiAgent(function () use ($agent, $attachments) {
                 if ($agent instanceof GuestConciergeAgent) {
                     $agent->pitchTurn = app(PitchCoordinator::class)->begin(
                         $this->sender,
                         $this->hotel,
                         $this->reservation,
-                        $messageText,
+                        $this->messageText,
                         $agent->currentConversation(),
                     );
                 }
 
-                $response = $agent->prompt($messageText, attachments: $attachments);
+                $response = $agent->prompt($this->messageText, attachments: $attachments);
 
                 // A first message starts its conversation only now.
                 AiRun::setConversation($agent->currentConversation());
@@ -612,7 +607,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
      *
      * @param  array<int, mixed>  $attachments
      */
-    private function adviseAdmin(string $messageText, array $attachments): string
+    private function adviseAdmin(array $attachments): string
     {
         $turn = app(AdvisorTurn::class);
         $conversationId = $turn->whatsAppConversation($this->sender);
@@ -624,7 +619,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
             agent: AiAgentName::ADMIN_ADVISOR,
             conversationId: $conversationId,
             callback: fn () => EventLogger::asAiAgent(
-                fn () => $turn->handle($this->sender, $conversationId, $messageText, attachments: $attachments),
+                fn () => $turn->handle($this->sender, $conversationId, $this->messageText, attachments: $attachments),
                 onBehalfOf: $this->sender,
             ),
         ));

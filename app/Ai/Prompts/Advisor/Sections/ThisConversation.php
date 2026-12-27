@@ -5,6 +5,7 @@ namespace App\Ai\Prompts\Advisor\Sections;
 use App\Ai\Prompts\Advisor\AdvisorTurnState;
 use App\Ai\Prompts\TurnSection;
 use App\Ai\Prompts\TurnText;
+use App\Support\Localization\Locale;
 
 /**
  * Who the admin is, which hotel, the hotel's date and the reply language.
@@ -17,7 +18,7 @@ class ThisConversation extends TurnSection
      */
     public function text(object $state): string
     {
-        $language = $state->locale === 'ar' ? 'Arabic' : 'English';
+        $language = Locale::englishName($state->locale);
 
         return "THIS CONVERSATION\n"
             ."You are talking to {$state->adminName}, an admin of hotel {$state->hotelName}.\n"

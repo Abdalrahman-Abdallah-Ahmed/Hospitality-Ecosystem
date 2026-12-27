@@ -1,5 +1,7 @@
 # Proactive Messages API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 *Added 2026-10-10 (SPEC-073).* The WhatsApp Concierge can message an in-house guest first at
 a few moments of the stay. This page covers how that works and the log of what it sent, or
 decided not to send.

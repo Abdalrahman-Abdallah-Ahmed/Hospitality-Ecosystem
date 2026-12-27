@@ -35,7 +35,7 @@ class AdvisorConversationController extends Controller
 
         $page = $this->conversations->list($admin, $request->integer('per_page', 20));
 
-        return apiResponse('Advisor conversations fetched successfully.', 200, AdvisorConversationResource::collection($page));
+        return apiResponse(__('Advisor conversations fetched successfully.'), 200, AdvisorConversationResource::collection($page));
     }
 
     /**
@@ -49,7 +49,7 @@ class AdvisorConversationController extends Controller
 
         $page = $this->conversations->messages($opened, $request->validated('before'), $request->integer('per_page', 50));
 
-        return apiResponse('Advisor conversation fetched successfully.', 200, [
+        return apiResponse(__('Advisor conversation fetched successfully.'), 200, [
             'conversation' => AdvisorConversationResource::make($opened)->resolve(),
             'messages' => AdvisorMessageResource::collection($page['messages'])->resolve(),
             'has_older' => $page['has_older'],
@@ -64,7 +64,7 @@ class AdvisorConversationController extends Controller
             $request->validated('title'),
         );
 
-        return apiResponse('Advisor conversation renamed successfully.', 200, new AdvisorConversationResource($renamed));
+        return apiResponse(__('Advisor conversation renamed successfully.'), 200, new AdvisorConversationResource($renamed));
     }
 
     public function destroy(Request $request, string $conversation): JsonResponse
@@ -73,7 +73,7 @@ class AdvisorConversationController extends Controller
         // that name it (AI activity, audit, usage) are not touched.
         $this->conversation($request, $conversation, 'delete')->delete();
 
-        return apiResponse('Advisor conversation deleted successfully.', 200);
+        return apiResponse(__('Advisor conversation deleted successfully.'), 200);
     }
 
     /**
@@ -87,7 +87,7 @@ class AdvisorConversationController extends Controller
         $admin = $request->user();
 
         if (! $admin->hotel) {
-            throw new DomainRuleException('You do not belong to any hotel.', 403);
+            throw new DomainRuleException(__('You do not belong to any hotel.'), 403);
         }
 
         return $admin;
@@ -102,7 +102,7 @@ class AdvisorConversationController extends Controller
         $admin = $this->admin($request);
 
         $conversation = $this->conversations->find($admin, $id)
-            ?? throw new DomainRuleException('Conversation not found.', 404);
+            ?? throw new DomainRuleException(__('Conversation not found.'), 404);
 
         $this->authorize($ability, $conversation);
 

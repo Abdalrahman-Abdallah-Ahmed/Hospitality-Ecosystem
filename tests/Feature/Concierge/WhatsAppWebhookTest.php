@@ -184,6 +184,7 @@ it('extracts reservation details from an admin screenshot', function () {
         ->assertOk();
 
     AdminAdvisorAgent::assertPrompted(fn ($prompt) => $prompt->attachments->count() === 1
+        && $prompt->prompt === AdminAdvisorAgent::IMAGE_ONLY_REQUEST
         && $prompt->attachments->first()->mime === 'image/jpeg'
         && $prompt->attachments->first()->base64 === base64_encode('fake-image-bytes'));
 

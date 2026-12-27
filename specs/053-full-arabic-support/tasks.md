@@ -140,16 +140,19 @@
 
 ### Tests
 
-- [ ] T048 [P] [US4] In `tests/Feature/AiPlatform/` and `tests/Feature/Recommendations/` test with faked agents that the instructions name the hotel's default language, ignore the header and the user's language, and keep categories, ids and refs in English
-- [ ] T049 [P] [US4] In `tests/Feature/AiPlatform/AiAdvisorControllerTest.php` test: Arabic message, Arabic reply language; image or number only, the user's language; tools see English whatever `X-Locale` says; the language is restored after an exception
+- [X] T048 [P] [US4] In `tests/Feature/AiPlatform/` and `tests/Feature/Recommendations/` test with faked agents that the instructions name the hotel's default language, ignore the header and the user's language, and keep categories, ids and refs in English
+- [X] T049 [P] [US4] In `tests/Feature/AiPlatform/AiAdvisorControllerTest.php` test: Arabic message, Arabic reply language; image or number only, the user's language; tools see English whatever `X-Locale` says; the language is restored after an exception
 
 ### Implementation
 
-- [ ] T050 [US4] Add one instruction to `app/Ai/Agents/InsightsAgent.php` and `app/Ai/Agents/RecommendationAgent.php`: write staff text in the hotel's default language; keep categories, ids and refs as given
-- [ ] T051 [US4] In `app/Services/Ai/AdvisorTurn.php` run the agent inside `Locale::as('en', …)` and use the user's `preferredLocale()` when the message has no letters. Texts shown to the user keep their explicit language
-- [ ] T052 [US4] Translate the sentences of `app/Http/Controllers/AiPlatform/`, `app/Http/Controllers/Recommendations/`, `app/Services/Recommendations/`, `app/Services/Ai/`, `app/Services/RecommendationOutcomeService.php` and `app/Services/RecommendationDeliveryService.php`
-- [ ] T053 [US4] Ask the owner before any real AI call: (a) generate insights and recommendations once for an Arabic and an English hotel and read them; (b) run a paid `eval:compare` for the concierge. Record the decision and results under T053 in `specs/053-full-arabic-support/tasks.md`
-- [ ] T054 [US4] Update the insights, recommendations and advisor documentation in `docs/`; write the "Stage 4" section of `specs/053-full-arabic-support/frontend-changes.md`
+- [X] T050 [US4] Add one instruction to `app/Ai/Agents/InsightsAgent.php` and `app/Ai/Agents/RecommendationAgent.php`: write staff text in the hotel's default language; keep categories, ids and refs as given
+- [X] T051 [US4] In `app/Services/Ai/AdvisorTurn.php` run the agent inside `Locale::as('en', …)` and use the user's `preferredLocale()` when the message has no letters. Texts shown to the user keep their explicit language
+- [X] T052 [US4] Translate the sentences of `app/Http/Controllers/AiPlatform/`, `app/Http/Controllers/Recommendations/`, `app/Services/Recommendations/`, `app/Services/Ai/`, `app/Services/RecommendationOutcomeService.php` and `app/Services/RecommendationDeliveryService.php`
+- [X] T053 [US4] Ask the owner before any real AI call: (a) generate insights and recommendations once for an Arabic and an English hotel and read them; (b) run a paid `eval:compare` for the concierge. Record the decision and results under T053 in `specs/053-full-arabic-support/tasks.md`
+  - **Decision (owner, 2026-12-27)**: neither (a) nor (b) is run. No real AI call was made in Stage 4: the instructions are
+    tested with faked agents only, so the Arabic a real model writes has not been read. Before relying on it, generate once
+    for an Arabic hotel (quickstart Stage 4). The concierge's instructions did not change.
+- [X] T054 [US4] Update the insights, recommendations and advisor documentation in `docs/`; write the "Stage 4" section of `specs/053-full-arabic-support/frontend-changes.md`
 
 **Checkpoint (Stage 4)**: run `AiPlatform`, `Recommendations` and `Concierge`, then the [stage steps](#at-the-end-of-every-stage).
 

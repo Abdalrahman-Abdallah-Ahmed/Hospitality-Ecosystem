@@ -54,6 +54,20 @@ return [
         'no_show' => 'no_show',
     ],
 
+    'recommendation_status' => [
+        'pending' => 'pending',
+        'pending_approval' => 'pending_approval',
+        'approved' => 'approved',
+        'rejected_by_admin' => 'rejected_by_admin',
+        'sent' => 'sent',
+        'accepted' => 'accepted',
+        'rejected' => 'rejected',
+        'purchased' => 'purchased',
+        'ignored' => 'ignored',
+        'expired' => 'expired',
+        'cancelled' => 'cancelled',
+    ],
+
     'housekeeping_statuses_enum' => [
         'dirty' => 'dirty',
         'cleaning' => 'cleaning',

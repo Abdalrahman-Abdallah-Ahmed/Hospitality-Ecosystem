@@ -34,7 +34,7 @@ class AiAdvisorController extends Controller
         }
 
         if (! $user->hotel) {
-            return apiResponse('You do not belong to any hotel.', 403);
+            return apiResponse(__('You do not belong to any hotel.'), 403);
         }
 
         $conversationId = $request->validated('conversation_id');
@@ -43,7 +43,7 @@ class AiAdvisorController extends Controller
         // same lookup as the history (spec 043). Their WhatsApp conversation is
         // not one, so a "yes" there can never come from this screen.
         if ($conversationId && $conversations->find($user, $conversationId) === null) {
-            return apiResponse('Conversation not found.', 404);
+            return apiResponse(__('Conversation not found.'), 404);
         }
 
         // A logged-in human asked for this, so its cost is bounded by staff
@@ -73,7 +73,7 @@ class AiAdvisorController extends Controller
         } catch (PendingConfirmationChangedException $e) {
             return apiResponse($e->getMessage(), 409, ['pending_confirmation' => $e->pendingConfirmation]);
         } catch (ApprovalMismatchException) {
-            return apiResponse('The actions waiting for confirmation have changed. Review them again.', 409, [
+            return apiResponse(__('The actions waiting for confirmation have changed. Review them again.'), 409, [
                 'pending_confirmation' => null,
             ]);
         } catch (FeatureNotInPlanException $e) {
@@ -87,7 +87,7 @@ class AiAdvisorController extends Controller
             // The exception's own message names the account's spend and
             // ceiling — cost of goods. The admin is told only that the
             // assistant is unavailable, as a guest is on WhatsApp.
-            return apiResponse('The AI assistant is temporarily unavailable. Try again later.', 503);
+            return apiResponse(__('The AI assistant is temporarily unavailable. Try again later.'), 503);
         }
 
         $metering->safely(fn (MeteringService $m) => $m->recordForHotel(
@@ -98,7 +98,7 @@ class AiAdvisorController extends Controller
             actorKind: ActorKind::AI_AGENT,
         ));
 
-        return apiResponse('Advisor replied successfully.', 200, [
+        return apiResponse(__('Advisor replied successfully.'), 200, [
             'conversation_id' => $result->conversationId,
             'reply' => $result->reply,
             'pending_confirmation' => $result->pendingConfirmation,
