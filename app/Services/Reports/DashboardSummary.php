@@ -155,11 +155,11 @@ class DashboardSummary
         $end = CarbonImmutable::parse($to)->startOfDay();
 
         if ($end->lt($start)) {
-            throw new DomainRuleException('The end date must be on or after the start date.', 422);
+            throw new DomainRuleException(__('The end date must be on or after the start date.'), 422);
         }
 
         if ($start->diffInDays($end) + 1 > self::MAX_OCCUPANCY_NIGHTS) {
-            throw new DomainRuleException('Occupancy can be reported for at most '.self::MAX_OCCUPANCY_NIGHTS.' nights at a time.', 422);
+            throw new DomainRuleException(trans_choice('Occupancy can be reported for at most :count nights at a time.', self::MAX_OCCUPANCY_NIGHTS), 422);
         }
 
         $nights = [];

@@ -31,7 +31,7 @@ class AiInsightsController extends Controller
         $resources = AiInsightsResource::collection($insights);
         $resources->collection->each(fn (AiInsightsResource $resource) => $resource->withCitationAvailability($availability));
 
-        return apiResponse('AI insights fetched successfully.', 200, $resources);
+        return apiResponse(__('AI insights fetched successfully.'), 200, $resources);
     }
 
     public function store(GenericIndexRequest $request)
@@ -41,7 +41,7 @@ class AiInsightsController extends Controller
         $hotel = $request->user()->hotel;
 
         if (! $hotel) {
-            return apiResponse('You do not belong to any hotel.', 403);
+            return apiResponse(__('You do not belong to any hotel.'), 403);
         }
 
         if ($refusal = $this->refuseOutsidePlan($hotel, AiFeature::INSIGHTS)) {
@@ -55,6 +55,6 @@ class AiInsightsController extends Controller
 
         CreateAiInsightsJob::dispatch($data);
 
-        return apiResponse('AI insights job has been initiated successfully.', 201, []);
+        return apiResponse(__('AI insights job has been initiated successfully.'), 201, []);
     }
 }

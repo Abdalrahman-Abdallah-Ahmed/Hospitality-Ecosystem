@@ -119,3 +119,15 @@ it('serves nested rooms and VIP stays from the cache, not empty objects', functi
         ->and($cached['vip_guests'][0]['stays'])->toBeArray()->toBeList()->not->toBeEmpty()
         ->and($cached)->toBe($fresh);
 });
+
+it('answers each caller in their language from one cached copy (spec 053)', function () {
+    $hotel = makeHotel();
+    $admin = adminOfHotel($hotel);
+    pendingTaskFor($hotel);
+
+    $arabic = $this->withHeaders(['X-Locale' => 'ar']);
+    $first = dashboardFor($arabic, $admin)->assertOk()->assertJsonPath('message', 'تم جلب بيانات الصفحة الرئيسية.');
+    $second = dashboardFor($this->withHeaders(['X-Locale' => 'en']), $admin)->assertOk()->assertJsonPath('message', 'Dashboard data fetched successfully.');
+
+    expect($second->json('body.pending_tasks'))->toBe($first->json('body.pending_tasks'));
+});

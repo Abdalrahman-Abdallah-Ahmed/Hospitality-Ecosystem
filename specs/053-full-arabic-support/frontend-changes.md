@@ -77,3 +77,13 @@ Do these in order. The backend must be live first; nothing in step 1 breaks befo
 4. **Tests**
    - [ ] Playwright in Arabic: create a reservation, assign a room, check in, pay, check out; one mistake per
      form; the clash link, the "Move guest" shortcut and "Save anyway" still work in both languages
+
+## Stage 3, part 1: home page
+
+No earlier stage named it. The backend messages it shows are translated; the rest is the frontend's own text.
+
+- [ ] `app/dashboard/page.tsx`, `src/components/dashboard/AiInsightsCard.tsx`, `StaffAssignmentsCard.tsx` and
+  `InsightSources.tsx`: every title, label, empty state and button
+- [ ] Reuse the reservation, stay, task status and priority labels Stage 2 added
+- [ ] `dir="auto"` on guest names, task titles, and insight titles and descriptions. Insights stay in English until
+  Stage 4

@@ -375,5 +375,10 @@
     "This room line is cancelled.": "هذه الغرفة ملغاة في الحجز.",
     "Room changes are closed for this reservation (:status).": "لم يعد من الممكن تغيير غرف هذا الحجز (:status).",
     "Room changes are closed for this room (:status).": "لم يعد من الممكن تغيير هذه الغرفة (:status).",
-    "Booking :code cannot be paid: it is :reason.": "لا يمكن تسجيل دفع حجز النشاط :code: :reason."
+    "Booking :code cannot be paid: it is :reason.": "لا يمكن تسجيل دفع حجز النشاط :code: :reason.",
+    "Dashboard data fetched successfully.": "تم جلب بيانات الصفحة الرئيسية.",
+    "The end date must be on or after the start date.": "يجب أن يكون تاريخ النهاية في يوم البداية أو بعده.",
+    "Occupancy can be reported for at most :count nights at a time.": "{1} يمكن عرض الإشغال لليلة واحدة كحد أقصى في المرة الواحدة.|{2} يمكن عرض الإشغال لليلتين كحد أقصى في المرة الواحدة.|[3,10] يمكن عرض الإشغال لمدة :count ليالٍ كحد أقصى في المرة الواحدة.|[11,*] يمكن عرض الإشغال لمدة :count ليلة كحد أقصى في المرة الواحدة.",
+    "AI insights fetched successfully.": "تم جلب الرؤى التحليلية.",
+    "AI insights job has been initiated successfully.": "بدأ إعداد الرؤى التحليلية."
 }

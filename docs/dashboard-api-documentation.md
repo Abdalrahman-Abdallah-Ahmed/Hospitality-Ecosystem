@@ -1,5 +1,7 @@
 # Dashboard API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 This document describes the dashboard summary endpoint, defined by `App\Http\Controllers\Core\DashboardController`.
 
 The caller needs the `dashboard.view` permission and must belong to a hotel; otherwise the

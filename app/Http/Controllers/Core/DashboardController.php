@@ -30,7 +30,7 @@ class DashboardController extends Controller
         $hotel = $request->user()->hotel;
 
         if (! $hotel) {
-            return apiResponse('You do not belong to any hotel.', 403);
+            return apiResponse(__('You do not belong to any hotel.'), 403);
         }
 
         $date = $request->date('date');
@@ -75,7 +75,7 @@ class DashboardController extends Controller
             ? $summary->receivedToday($hotel)
             : null;
 
-        return apiResponse('Dashboard data fetched successfully.', 200, $data);
+        return apiResponse(__('Dashboard data fetched successfully.'), 200, $data);
     }
 
     /**
