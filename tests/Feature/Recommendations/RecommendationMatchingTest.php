@@ -43,7 +43,10 @@ it('marks a recommendation booked when a matching booking lands inside the windo
     expect($outcome->outcome)->toBe(OutcomeType::BOOKED)
         ->and($outcome->attribution_method)->toBe(AttributionMethod::INFERRED)
         // A match is not a cause — the guest may have booked anyway.
-        ->and($outcome->evidence_level)->toBe(EvidenceLevel::L2);
+        ->and($outcome->evidence_level)->toBe(EvidenceLevel::L2)
+        // Already booked, so the Concierge must not offer it any more.
+        ->and($recommendation->refresh()->isOfferable())->toBeFalse()
+        ->and($recommendation->delivered_at)->toBeNull();
 });
 
 it('does not match a booking created before the recommendation', function () {

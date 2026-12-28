@@ -159,6 +159,9 @@ class BookingService
         $this->meter($booking, MeterFeature::BOOKINGS_CREATED);
 
         if ($fromConcierge) {
+            // The booking is saved and outranks the guess about what led to it.
+            rescue(fn () => DB::transaction(fn () => app(RecommendationOutcomeService::class)->matchChatBooking($booking)));
+
             // The booking is made whether or not staff could be told.
             rescue(fn () => app(CreationNotificationService::class)->conciergeBookingCreated($booking));
         }

@@ -592,6 +592,7 @@
     "Recommendations decided successfully.": "تم حفظ القرار بشأن التوصيات.",
     "Recommendation deleted successfully.": "تم حذف التوصية.",
     "Recommendation outcome recorded successfully.": "تم تسجيل نتيجة التوصية.",
+    "No booking with this reference was found in this hotel.": "لا يوجد حجز نشاط بهذا الرقم المرجعي في هذا الفندق.",
     "The selected booking does not belong to this hotel.": "حجز النشاط المختار غير تابع لهذا الفندق.",
     "This hotel has no active activities to recommend. Add activities first, then generate recommendations again.": "لا توجد في هذا الفندق أنشطة نشطة للتوصية بها. أضف الأنشطة أولًا، ثم اطلب التوصيات مرة أخرى.",
     "Activity recommendations job has been initiated successfully.": "بدأ إعداد توصيات الأنشطة.",

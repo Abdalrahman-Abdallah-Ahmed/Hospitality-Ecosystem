@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AttributionMethod;
 use App\Enums\OutcomeType;
+use App\Enums\RecommendationStatus;
 use App\Models\Booking;
 use App\Models\Recommendation;
 use App\Models\RecommendationOutcome;
@@ -77,6 +78,69 @@ class RecommendationOutcomeService
             ...$payload,
             'recommendation_id' => $recommendation->id,
         ]);
+    }
+
+    /**
+     * A guest booked in chat an activity that was recommended for their
+     * reservation but never offered to them: they asked for it themselves, so
+     * the booking carries no recommendation_id. The same guess the nightly job
+     * makes (INFERRED, L2, inside the attribution window), made at once, so
+     * the Concierge does not go on to offer what they already booked.
+     */
+    public function matchChatBooking(Booking $booking): void
+    {
+        if ($booking->recommendation_id || ! $booking->activity_id || ! $booking->reservation_id) {
+            return;
+        }
+
+        $unoffered = Recommendation::withoutGlobalScope('hotel')
+            ->where('hotel_id', $booking->hotel_id)
+            ->where('reservation_id', $booking->reservation_id)
+            ->where('activity_id', $booking->activity_id)
+            ->offerable()
+            ->orderByDesc('recommended_at')
+            ->get();
+
+        $context = self::matcherContext();
+        $windowOpensAt = $booking->created_at->copy()->subHours($context['attribution_window_hours']);
+
+        // One booking proves one recommendation: the latest.
+        $latest = $unoffered->first();
+
+        if ($latest?->recommended_at?->betweenIncluded($windowOpensAt, $booking->created_at)) {
+            $this->record($latest, OutcomeType::BOOKED, AttributionMethod::INFERRED, $booking, [
+                'channel' => $booking->channel,
+                'context' => $context,
+                'occurred_at' => $booking->created_at,
+            ]);
+        }
+
+        $unoffered->each(fn (Recommendation $recommendation) => $this->closeUnoffered($recommendation));
+    }
+
+    /**
+     * The guest already booked the activity, so it is no longer offered.
+     * delivered_at stays empty: a booking we only matched says nothing about
+     * whether our offer reached anyone.
+     */
+    public function closeUnoffered(Recommendation $recommendation): void
+    {
+        if ($recommendation->isOfferable()) {
+            $recommendation->update(['status' => RecommendationStatus::PURCHASED]);
+        }
+    }
+
+    /**
+     * What an inferred outcome records about how it was matched.
+     *
+     * @return array{attribution_window_hours: int, matcher_version: mixed}
+     */
+    public static function matcherContext(): array
+    {
+        return [
+            'attribution_window_hours' => (int) config('recommendations.attribution.window_hours'),
+            'matcher_version' => config('recommendations.attribution.matcher_version'),
+        ];
     }
 
     /**

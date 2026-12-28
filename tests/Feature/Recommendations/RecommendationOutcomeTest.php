@@ -177,6 +177,43 @@ it('requires a booking when staff claim a booked outcome', function () {
         ->assertJsonValidationErrors('booking_id');
 });
 
+it('takes a booking by its id or its reference', function (string $field, bool $loosely) {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    [$recommendation, $guest] = wp5Recommendation($hotel);
+    $booking = wp5Booking($hotel, ['guest_id' => $guest->id]);
+
+    $this->withHeaders(wp5Headers())->actingAs($admin, 'sanctum')
+        ->postJson("/api/recommendation/{$recommendation->id}/outcome", [
+            'outcome' => 'booked',
+            'channel' => 'whatsapp',
+            'booking_id' => $loosely ? strtolower($booking->{$field}) : $booking->{$field},
+        ])
+        ->assertCreated();
+
+    expect(wp5Outcome($recommendation)->booking_id)->toBe($booking->id);
+})->with([
+    'id' => ['id', false],
+    'reference' => ['reference', false],
+    'reference in lower case' => ['reference', true],
+]);
+
+it('refuses a booking reference that is unknown or another hotel\'s', function () {
+    [$admin, $hotel] = wp5AdminWithHotel();
+    [, $otherHotel] = wp5AdminWithHotel();
+    [$recommendation] = wp5Recommendation($hotel);
+    [, $otherGuest] = wp5Recommendation($otherHotel);
+    $foreign = wp5Booking($otherHotel, ['guest_id' => $otherGuest->id]);
+
+    foreach (['not-a-booking', $foreign->reference] as $typed) {
+        $this->withHeaders(wp5Headers())->actingAs($admin, 'sanctum')
+            ->postJson("/api/recommendation/{$recommendation->id}/outcome", ['outcome' => 'booked', 'booking_id' => $typed])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('booking_id');
+    }
+
+    expect($recommendation->outcome()->exists())->toBeFalse();
+});
+
 it('lets an employee record an outcome for their own hotel', function () {
     [, $hotel] = wp5AdminWithHotel();
     [$recommendation] = wp5Recommendation($hotel);

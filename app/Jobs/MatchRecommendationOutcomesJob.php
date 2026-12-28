@@ -61,11 +61,8 @@ class MatchRecommendationOutcomesJob implements ShouldQueue
 
     private function matchForHotel(Hotel $hotel): void
     {
-        $windowHours = (int) config('recommendations.attribution.window_hours');
-        $context = [
-            'attribution_window_hours' => $windowHours,
-            'matcher_version' => config('recommendations.attribution.matcher_version'),
-        ];
+        $context = RecommendationOutcomeService::matcherContext();
+        $windowHours = $context['attribution_window_hours'];
 
         $before = ['matched' => $this->matched, 'expired' => $this->expired, 'not_delivered' => $this->notDelivered];
 
@@ -115,6 +112,8 @@ class MatchRecommendationOutcomesJob implements ShouldQueue
                 $booking,
                 ['context' => $context, 'occurred_at' => $booking->created_at],
             );
+
+            $service->closeUnoffered($recommendation);
 
             $this->matched++;
         }

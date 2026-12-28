@@ -25,7 +25,7 @@ Four different things can tell us, and they are not equally trustworthy.
 | `conversational` | The guest's own words in the exchange | **L1** |
 | `direct` | A booking carries the `recommendation_id` | **L1** |
 | `staff` | A person recorded it | **L1** |
-| `inferred` | The nightly matching job decided it | **L2** |
+| `inferred` | A matching booking turned up: seen when the guest books in chat, or by the nightly job | **L2** |
 | `none` | No link established (e.g. expired by elimination) | **L4** |
 
 `attribution_method` is **required on every outcome, with no default** — an
@@ -121,7 +121,7 @@ A role that leaves it out removes it.
 | `outcome` | **required** — `not_delivered`, `delivered`, `declined`, `accepted`, `booked`. `expired` is not accepted: it means "departed undecided", which the nightly job concludes by elimination rather than something a person observes. |
 | `channel` | optional — `whatsapp`, `face_to_face`, `phone`, `email`. |
 | `decline_reason` | **required when `declined`.** A refusal with no reason tells you nothing you can act on. |
-| `booking_id` | **required when `booked`** — the conversion is the commitment, so claiming one requires it. Must belong to the same hotel. |
+| `booking_id` | **required when `booked`** — the conversion is the commitment, so claiming one requires it. The booking's id or its reference (`WUT-GX7T`, any letter case). Must belong to the same hotel. |
 | `evidence_quote` | optional — the guest's own words. |
 | `occurred_at` | optional date. |
 
@@ -200,7 +200,7 @@ keys in `context` (for example the matcher's window) sit next to
 
 | Status | When |
 | --- | --- |
-| `422` (Laravel shape) | Missing `outcome`; `declined` with no `decline_reason`; `booked` with no `booking_id`; unknown `channel`. |
+| `422` (Laravel shape) | Missing `outcome`; `declined` with no `decline_reason`; `booked` with no `booking_id`; a `booking_id` that matches no booking id or reference in the hotel; unknown `channel`. |
 | `422` (wrapper) | Booking belongs to another hotel; an integrity rule was broken. |
 | `403` | Not an admin/employee, or another hotel's recommendation. |
 | `404` | Unknown recommendation. |
@@ -260,6 +260,20 @@ the rows follow one rule and half another, with no way to separate them.
 **A match is not a cause.** A booking following a recommendation is a sequence,
 not proof — the guest may have booked anyway. Proving causation needs a control
 group of comparable guests who received no recommendation. That is Phase 3.
+
+### Booked in chat without an offer
+
+*Added 2026-12-28.* A guest can ask for and book an activity in chat before the
+Concierge offers the approved recommendation for it. The booking then carries no
+`recommendation_id` and keeps `origin = guest_request`. As soon as it is made:
+
+- the recommendation moves from `approved` to `purchased` and is no longer
+  `offerable`, so the Concierge does not offer what the guest already booked;
+- inside the attribution window, its outcome becomes `booked` with method
+  `inferred` (L2), counted under `attribution.inferred` in the conversion report.
+
+`delivered_at` stays `null`. The nightly job closes the recommendations it
+matches the same way.
 
 ## 5. Delivery
 

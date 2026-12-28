@@ -3,13 +3,17 @@
 use App\Ai\Tools\CreateBookingTool;
 use App\Ai\Tools\RequestBookingCancellationTool;
 use App\Enums\ActorKind;
+use App\Enums\AttributionMethod;
 use App\Enums\BookingStatus;
 use App\Enums\GuestSignal;
+use App\Enums\OutcomeType;
+use App\Enums\RecommendationStatus;
 use App\Models\Activity;
 use App\Models\Booking;
 use App\Models\EventLog;
 use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\Recommendation;
 use App\Models\Reservation;
 use App\Models\Task;
 use App\Notifications\BookingCancellationRequestedNotification;
@@ -66,6 +70,63 @@ function abGuestBookings($guest)
 {
     return Booking::withoutGlobalScope('hotel')->where('guest_id', $guest->id)->get();
 }
+
+function abRecommend(Reservation $reservation, Activity $activity, array $attributes = []): Recommendation
+{
+    return Recommendation::create([
+        'hotel_id' => $reservation->hotel_id,
+        'reservation_id' => $reservation->id,
+        'activity_id' => $activity->id,
+        'status' => RecommendationStatus::APPROVED->value,
+        'recommended_at' => now()->subHours(5),
+        ...$attributes,
+    ]);
+}
+
+it('stops offering a recommendation once the guest books its activity unprompted', function () {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+    $recommendation = abRecommend($reservation, $activity);
+    $other = abRecommend($reservation, abActivity($hotel, ['name' => 'Spa day']));
+
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 2]);
+
+    $booking = abGuestBookings($guest)->sole();
+    $recommendation->refresh();
+
+    // A match, not proof: the booking keeps its own origin, the outcome is
+    // inferred, and nothing claims the offer reached the guest.
+    expect($recommendation->isOfferable())->toBeFalse()
+        ->and($recommendation->status)->toBe(RecommendationStatus::PURCHASED)
+        ->and($recommendation->delivered_at)->toBeNull()
+        ->and($recommendation->outcome->outcome)->toBe(OutcomeType::BOOKED)
+        ->and($recommendation->outcome->attribution_method)->toBe(AttributionMethod::INFERRED)
+        ->and($recommendation->outcome->booking_id)->toBe($booking->id)
+        ->and($booking->recommendation_id)->toBeNull()
+        ->and($booking->origin->value)->toBe('guest_request')
+        ->and($other->refresh()->isOfferable())->toBeTrue();
+});
+
+it('closes a recommendation older than the attribution window without crediting it', function () {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+    $recommendation = abRecommend($reservation, $activity, ['recommended_at' => now()->subHours(100)]);
+
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 2]);
+
+    expect($recommendation->refresh()->status)->toBe(RecommendationStatus::PURCHASED)
+        ->and($recommendation->outcome)->toBeNull();
+});
+
+it('leaves unapproved recommendations and other reservations alone when a guest books', function () {
+    [$hotel, $reservation, $guest, $activity] = abConciergeGuest();
+    $pending = abRecommend($reservation, $activity, ['status' => RecommendationStatus::PENDING_APPROVAL->value]);
+    [, $otherReservation, , $otherActivity] = abConciergeGuest();
+    $foreign = abRecommend($otherReservation, $otherActivity);
+
+    abConciergeBook($hotel, $guest, $reservation, ['activity_id' => $activity->id, 'scheduled_for' => '2026-10-07 10:00', 'pax' => 2]);
+
+    expect($pending->refresh()->status)->toBe(RecommendationStatus::PENDING_APPROVAL)
+        ->and($foreign->refresh()->isOfferable())->toBeTrue();
+});
 
 it('books an open date for the guest, linked to their reservation', function () {
     [$hotel, $reservation, $guest, $activity] = abConciergeGuest();

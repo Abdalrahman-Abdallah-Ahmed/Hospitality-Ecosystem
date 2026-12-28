@@ -358,6 +358,7 @@ Added 2026-10-10 (SPEC-071). Every recommendation starts `pending_approval`; the
                                                 │ offered to the guest
                                                 ▼
                                               sent → accepted | rejected | ignored | purchased
+ approved, never offered ── the guest booked the activity anyway ──→ purchased
  pending_approval / approved, never offered ── stay over or reservation cancelled ──→ expired (hourly job)
 ```
 
