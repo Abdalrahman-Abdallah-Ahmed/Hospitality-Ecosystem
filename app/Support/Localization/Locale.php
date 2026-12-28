@@ -31,6 +31,12 @@ class Locale
         return in_array($locale, self::SUPPORTED, true) ? $locale : self::DEFAULT;
     }
 
+    /** Whether the current language reads right to left. */
+    public static function isRtl(): bool
+    {
+        return app()->getLocale() === 'ar';
+    }
+
     /** The language's English name, as an AI agent's instructions say it. */
     public static function englishName(string $locale): string
     {

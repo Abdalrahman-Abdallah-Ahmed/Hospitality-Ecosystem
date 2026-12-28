@@ -229,3 +229,79 @@ it('refuses a rooms row, and does not offer the category', function () {
     ])->and(json_encode((new SaleImportTemplate)->sheets()[1]->array()))->not->toContain('rooms')
         ->and(Sale::withoutGlobalScopes()->count())->toBe(0);
 });
+
+/*
+| Arabic files (spec 053, stage 5)
+*/
+
+const SL_ARABIC = [
+    'رقم الإيصال' => 'R-1', 'البند' => 'غداء', 'الفئة' => 'المأكولات والمشروبات', 'المبلغ' => '١٢٫٥٠',
+    'وقت البيع' => '٢٠٢٦-٠٩-١٠ ١٣:٠٠', 'العملة' => '', 'رقم الغرفة' => '', 'رمز حجز النشاط' => '',
+];
+
+it('reads Arabic headings, categories and digits, whatever the screen\'s language', function (string $locale) {
+    $this->withHeaders(['X-Locale' => $locale]);
+
+    slImport(avHotel(), [SL_ARABIC])->assertOk()->assertJsonPath('body.added', 1);
+
+    expect(Sale::withoutGlobalScopes()->sole())
+        ->receipt_number->toBe('R-1')->category->value->toBe('food_drinks')->amount->toBe('12.50')
+        ->sold_at->toDateTimeString()->toBe('2026-09-10 13:00:00');
+})->with(['ar', 'en']);
+
+it('reads one sales file that mixes both languages', function () {
+    slImport(avHotel(), [
+        ['رقم الإيصال' => 'R-1', 'item' => 'Lunch', 'الفئة' => 'food_drinks', 'amount' => '5', 'وقت البيع' => '2026-09-10 13:00'],
+        ['R-2', 'Dive', 'الأنشطة', '7', '2026-09-10 14:00'],
+        ['R-3', 'Shirt', 'أخرى', '9', '2026-09-10 15:00'],
+    ])->assertOk()->assertJsonPath('body.added', 3);
+
+    expect(Sale::withoutGlobalScopes()->orderBy('receipt_number')->get()->pluck('category.value')->all())->toBe(['food_drinks', 'activities', 'other']);
+});
+
+it('lists the problems in Arabic, with the same column codes', function () {
+    $hotel = avHotel();
+    $twice = slBooking($hotel);
+    $this->withHeaders(['X-Locale' => 'ar']);
+
+    $response = slImport($hotel, [
+        slRow('', ['item' => '', 'category' => 'casino', 'amount' => 'abc', 'time' => 'noon', 'currency' => 'dollar']),
+        slRow(str_repeat('9', 101).'x', ['item' => str_repeat('a', 256), 'category' => 'الغرف', 'time' => '2099-01-01 10:00', 'room_number' => 'X99', 'booking_code' => 'ZZZ-9999']),
+        slRow('R-1', ['booking_code' => $twice->reference]),
+        slRow('R-1', ['booking_code' => $twice->reference]),
+        slRow('R-2', ['booking_code' => slBooking($hotel, ['currency' => 'EUR'])->reference, 'currency' => 'USD']),
+    ]);
+
+    expect(slErrors($response))->toContain('2 receipt_number', '2 category', '3 item', '3 category', '4 booking_code', '6 booking_code');
+    $messages = collect($response->json('body.errors'))->pluck('message');
+    expect($messages->reject(fn (string $message) => isArabic($message))->all())->toBe([])
+        ->and($messages->contains(fn (string $message) => str_contains($message, 'المأكولات والمشروبات')))->toBeTrue();
+
+    $missing = slImport($hotel, [['item' => 'Tea', 'category' => 'other', 'amount' => '1', 'time' => '2026-09-10 13:00']])->assertUnprocessable()->json('body.errors.0');
+    expect($missing['column'])->toBe('receipt_number')->and($missing['message'])->toContain('رقم الإيصال')->not->toContain('receipt_number');
+});
+
+it('gives an Arabic template, right to left, that imports once it is filled in', function () {
+    $hotel = avHotel();
+    $this->withHeaders(['X-Locale' => 'ar']);
+
+    $file = fdGet($this, adminOfHotel($hotel), '/api/sales/import/template')->assertOk()->assertDownload('sales-template.xlsx')->baseResponse->getFile()->getPathname();
+    $path = tempnam(sys_get_temp_dir(), 'template').'.xlsx';
+    copy($file, $path);
+    $book = IOFactory::load($path);
+    $guide = $book->getSheet(1)->toArray();
+
+    expect($book->getSheetNames())->toBe(['المبيعات', 'طريقة التعبئة'])
+        ->and($book->getSheet(0)->getRightToLeft())->toBeTrue()
+        ->and($book->getSheet(1)->getRightToLeft())->toBeTrue()
+        ->and($book->getSheet(0)->rangeToArray('A1:H1')[0])->toBe(array_keys(SL_ARABIC))
+        ->and($guide)->toHaveCount(9)
+        ->and(array_filter(array_merge(...$guide), fn (string $text) => ! isArabic($text)))->toBe([]);
+
+    foreach (array_values(SL_ARABIC) as $i => $value) {
+        $book->getSheet(0)->setCellValueExplicit([$i + 1, 2], $value, 's');
+    }
+    IOFactory::createWriter($book, 'Xlsx')->save($path);
+
+    slImport($hotel, new UploadedFile($path, 'sales-template.xlsx', null, null, true))->assertOk()->assertJsonPath('body.added', 1);
+});

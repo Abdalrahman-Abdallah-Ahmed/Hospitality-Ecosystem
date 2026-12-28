@@ -5,8 +5,10 @@ namespace App\Support\Import\Reservations;
 use App\Enums\ImportRowOutcome;
 use App\Models\ReservationImport;
 use App\Models\ReservationImportRow;
+use App\Support\Export\ReadsRightToLeft;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 
@@ -15,8 +17,10 @@ use Maatwebsite\Excel\Concerns\WithMapping;
  * every warning, so staff can fix the file and upload it again. A row with
  * both appears once per line it needs.
  */
-class ImportReportExport implements FromQuery, WithHeadings, WithMapping
+class ImportReportExport implements FromQuery, WithEvents, WithHeadings, WithMapping
 {
+    use ReadsRightToLeft;
+
     public function __construct(private readonly ReservationImport $import) {}
 
     public function query(): Builder
@@ -31,7 +35,7 @@ class ImportReportExport implements FromQuery, WithHeadings, WithMapping
     /** @return list<string> */
     public function headings(): array
     {
-        return ['row_number', 'external_reference', 'outcome', 'fields', 'reason', 'warning'];
+        return array_map(fn (string $column) => __("words.import_report_columns.{$column}"), ['row_number', 'external_reference', 'outcome', 'fields', 'reason', 'warning']);
     }
 
     /**
@@ -41,7 +45,7 @@ class ImportReportExport implements FromQuery, WithHeadings, WithMapping
     public function map($row): array
     {
         $lines = [];
-        $base = [$row->row_number, $row->external_reference, $row->outcome?->value, implode(', ', $row->fields ?? [])];
+        $base = [$row->row_number, $row->external_reference, $row->outcome ? __("words.import_outcomes.{$row->outcome->value}") : null, ImportFields::names($row->fields ?? [])];
 
         if ($row->outcome !== ImportRowOutcome::IMPORTED) {
             $lines[] = [...$base, $row->reason, null];

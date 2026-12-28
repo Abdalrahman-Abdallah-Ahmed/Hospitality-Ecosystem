@@ -55,7 +55,7 @@ class AccountAdministration
     {
         DB::transaction(function () use ($account) {
             if ($account->hotels()->exists()) {
-                throw new DomainRuleException('An account with live hotels cannot be deleted.', 422);
+                throw new DomainRuleException(__('An account with live hotels cannot be deleted.'), 422);
             }
 
             $account->delete();

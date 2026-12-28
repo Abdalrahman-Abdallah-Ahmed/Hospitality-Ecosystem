@@ -240,6 +240,12 @@ text or cost in a row.
   code, or a `ValidationException` on that column), never by a request rule alone. Look a person up with
   `PhoneNormalizer::lookupDigits($typed, $hotel->phoneCountry())`, never `PhoneNumber::digits()` alone, or a
   number typed locally misses the saved one. `PhoneNumber::digits()` is for comparing digits only.
+- **Languages** (spec 053, `docs/localization.md`): every sentence a user reads goes through `__()` with its Arabic in
+  `lang/ar.json`, using that page's term list; `TranslationCompletenessTest` names a missing one. The request's language
+  is `X-Locale`, never the user's saved one. A guest text always passes its language (`Locale::forGuest()`), text saved
+  for the whole team uses `Locale::forHotel()`, and a job writing for one person runs in `Locale::as()`. Clients read
+  `body.reason`, never a message. A new permission, recorded event or export column needs its name in
+  `lang/{en,ar}/labels.php`.
 - **Other helpers**: `resolveHotel()` (the hotel the request works in; a submitted
   `hotel_id` is never used), `invalidRelation()` (reject cross-tenant foreign keys),
   `unsetAttributes()` (strip client-supplied `hotel_id` before writing).

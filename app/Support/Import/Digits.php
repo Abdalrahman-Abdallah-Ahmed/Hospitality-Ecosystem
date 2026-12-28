@@ -16,6 +16,16 @@ class Digits
         '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
     ];
 
+    /**
+     * A value holding numbers only, with the Arabic decimal mark, thousands mark
+     * and comma as the Western ones too. Left in, they would be dropped as noise
+     * and "١٢٫٥٠" read as 1250. Not for other text: a note may hold a comma.
+     */
+    public static function numeric(string $value): string
+    {
+        return strtr(self::ascii($value), ['٫' => '.', '٬' => ',', '،' => ',']);
+    }
+
     public static function ascii(string $value): string
     {
         return strtr($value, self::MAP);

@@ -19,7 +19,7 @@ class GatewayEventController extends Controller
     {
         $query = GatewayEvent::query()->latest('received_at');
 
-        return apiResponse('Payment events fetched successfully.', 200, GatewayEventResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Payment events fetched successfully.'), 200, GatewayEventResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function show(GatewayEvent $event): JsonResponse
@@ -27,6 +27,6 @@ class GatewayEventController extends Controller
         $resource = GatewayEventResource::make($event);
         $resource->withPayload = true;
 
-        return apiResponse('Payment event fetched successfully.', 200, $resource);
+        return apiResponse(__('Payment event fetched successfully.'), 200, $resource);
     }
 }

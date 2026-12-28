@@ -52,7 +52,7 @@ class ReservationMapper
             }
 
             if ($row->blank) {
-                $this->plan->settle([$row->rowNumber], ImportRowOutcome::SKIPPED, ImportStage::PARSE, 'The row is empty.');
+                $this->plan->settle([$row->rowNumber], ImportRowOutcome::SKIPPED, ImportStage::PARSE, __('The row is empty.'));
 
                 continue;
             }
@@ -117,21 +117,21 @@ class ReservationMapper
         }
 
         if ($conflicts !== []) {
-            $this->invalid($rowNumbers, ImportStage::MAP, 'The rows of this reservation disagree on '.implode(', ', $conflicts).'. Make every row of the reservation match.', $conflicts);
+            $this->invalid($rowNumbers, ImportStage::MAP, __('The rows of this reservation disagree on :fields. Make every row of the reservation match.', ['fields' => ImportFields::names($conflicts)]), $conflicts);
 
             return null;
         }
 
         foreach (['arrival_date', 'departure_date'] as $field) {
             if ($attributes[$field] === null) {
-                $this->invalid($rowNumbers, ImportStage::VALIDATE, "{$field} is empty.", [$field]);
+                $this->invalid($rowNumbers, ImportStage::VALIDATE, __(':field is empty.', ['field' => ImportFields::name($field)]), [$field]);
 
                 return null;
             }
         }
 
         if ($attributes['departure_date'] <= $attributes['arrival_date']) {
-            $this->invalid($rowNumbers, ImportStage::VALIDATE, "The departure ({$attributes['departure_date']}) must be after the arrival ({$attributes['arrival_date']}).", ['departure_date']);
+            $this->invalid($rowNumbers, ImportStage::VALIDATE, __('The departure (:departure) must be after the arrival (:arrival).', ['departure' => $attributes['departure_date'], 'arrival' => $attributes['arrival_date']]), ['departure_date']);
 
             return null;
         }
@@ -217,7 +217,7 @@ class ReservationMapper
         foreach ($typed as $type) {
             $counts = array_values(array_unique($type['counts']));
             if (count($counts) > 1) {
-                $this->invalid($rowNumbers, ImportStage::MAP, "The rows of this reservation give different room_count values for {$type['room_type']}. Use one value.", ['room_count']);
+                $this->invalid($rowNumbers, ImportStage::MAP, __('The rows of this reservation give different :field values for :type. Use one value.', ['field' => ImportFields::name('room_count'), 'type' => $type['room_type']]), ['room_count']);
 
                 return null;
             }
@@ -232,7 +232,7 @@ class ReservationMapper
         }
 
         if (count($units) > ReservationRoomSync::MAX_UNITS) {
-            $this->invalid($rowNumbers, ImportStage::MAP, 'This reservation has '.count($units).' rooms; a reservation can hold at most '.ReservationRoomSync::MAX_UNITS.'.', ['room_number', 'room_count']);
+            $this->invalid($rowNumbers, ImportStage::MAP, __('This reservation has :rooms rooms; a reservation can hold at most :max.', ['rooms' => count($units), 'max' => ReservationRoomSync::MAX_UNITS]), ['room_number', 'room_count']);
 
             return null;
         }
@@ -292,24 +292,23 @@ class ReservationMapper
         $status = ReservationStatus::from($draft['attributes']['status']);
         $arrival = CarbonImmutable::parse($draft['attributes']['arrival_date']);
         $departure = CarbonImmutable::parse($draft['attributes']['departure_date']);
-        $label = $draft['status_label'] ?? str_replace('_', ' ', $status->value);
 
         $problem = match (true) {
-            $status === ReservationStatus::CHECKED_OUT && $departure->gt($today) => "A reservation can't be checked out before its departure ({$departure->toDateString()}).",
-            $status === ReservationStatus::NO_SHOW && $arrival->gt($today) => "A reservation can't be a no-show before its arrival ({$arrival->toDateString()}).",
-            $status === ReservationStatus::CHECKED_IN && $arrival->gt($today) => "A reservation can't be checked in before its arrival ({$arrival->toDateString()}).",
+            $status === ReservationStatus::CHECKED_OUT && $departure->gt($today) => __('A reservation can\'t be checked out before its departure (:date).', ['date' => $departure->toDateString()]),
+            $status === ReservationStatus::NO_SHOW && $arrival->gt($today) => __('A reservation can\'t be a no-show before its arrival (:date).', ['date' => $arrival->toDateString()]),
+            $status === ReservationStatus::CHECKED_IN && $arrival->gt($today) => __('A reservation can\'t be checked in before its arrival (:date).', ['date' => $arrival->toDateString()]),
             default => null,
         };
 
         if ($problem) {
-            $this->invalid($draft['rows'], ImportStage::VALIDATE, "{$problem} The file says \"{$label}\".", ['status', $status === ReservationStatus::NO_SHOW || $status === ReservationStatus::CHECKED_IN ? 'arrival_date' : 'departure_date']);
+            $this->invalid($draft['rows'], ImportStage::VALIDATE, __(':problem The file says ":status".', ['problem' => $problem, 'status' => $draft['status_label']]), ['status', $status === ReservationStatus::NO_SHOW || $status === ReservationStatus::CHECKED_IN ? 'arrival_date' : 'departure_date']);
 
             return null;
         }
 
         if ($status === ReservationStatus::CHECKED_IN && $departure->lt($today)) {
             $draft['attributes']['status'] = ReservationStatus::CHECKED_OUT->value;
-            $this->plan->warn($draft['position'], ImportWarning::STATUS_CORRECTED, "Status corrected: the file says checked in, but the departure ({$departure->toDateString()}) has passed, so it was imported as checked out.");
+            $this->plan->warn($draft['position'], ImportWarning::STATUS_CORRECTED, __('Status corrected: the file says checked in, but the departure (:date) has passed, so it was imported as checked out.', ['date' => $departure->toDateString()]));
         }
 
         return $draft;
@@ -344,7 +343,7 @@ class ReservationMapper
                 if (count($people) > 1) {
                     $rows = array_map(fn (string $person) => $firstRow[$person], $people);
                     sort($rows);
-                    $conflict = "The phone, email or guest id on row {$mention['row']} belong to different guests named on rows ".implode(' and ', array_unique($rows)).'. Make each guest\'s details match on every row.';
+                    $conflict = __('The phone, email or guest id on row :row belong to different guests named on rows :rows. Make each guest\'s details match on every row.', ['row' => $mention['row'], 'rows' => implode(__('words.and'), array_unique($rows))]);
 
                     break;
                 }
@@ -412,14 +411,14 @@ class ReservationMapper
         $guests = array_values($guests);
 
         if ($guests === []) {
-            $this->invalid($draft['rows'], ImportStage::MAP, 'The reservation names no guest. Add guest_phone, guest_email or guest_external_id.', ['guest_phone']);
+            $this->invalid($draft['rows'], ImportStage::MAP, __('The reservation names no guest. Add :phone, :email or :id.', ['phone' => ImportFields::name('guest_phone'), 'email' => ImportFields::name('guest_email'), 'id' => ImportFields::name('guest_external_id')]), ['guest_phone']);
 
             return null;
         }
 
         $primaries = array_keys(array_filter($guests, fn (array $guest) => $guest['is_primary']));
         if (count($primaries) > 1) {
-            $this->invalid($draft['rows'], ImportStage::MAP, 'More than one guest is marked primary. Mark only one.', ['is_primary']);
+            $this->invalid($draft['rows'], ImportStage::MAP, __('More than one guest is marked primary. Mark only one.'), ['is_primary']);
 
             return null;
         }
@@ -432,14 +431,14 @@ class ReservationMapper
         $children ??= 0;
 
         if (count($guests) > $adults + $children) {
-            $this->invalid($draft['rows'], ImportStage::MAP, 'The reservation names '.count($guests)." guests but its party is {$adults} adults and {$children} children. Fix adults/children or the guest list.", ['adults', 'children']);
+            $this->invalid($draft['rows'], ImportStage::MAP, __('The reservation names :guests guests but its party is :adults adults and :children children. Fix adults/children or the guest list.', ['guests' => count($guests), 'adults' => $adults, 'children' => $children]), ['adults', 'children']);
 
             return null;
         }
 
         $ages = $attributes['children_ages'];
         if ($ages !== null && count($ages) !== $children) {
-            $this->invalid($draft['rows'], ImportStage::MAP, 'children_ages lists '.count($ages)." ages for {$children} children. Give one age per child, or leave it empty.", ['children_ages', 'children']);
+            $this->invalid($draft['rows'], ImportStage::MAP, __(':field lists :ages ages for :children children. Give one age per child, or leave it empty.', ['field' => ImportFields::name('children_ages'), 'ages' => count($ages), 'children' => $children]), ['children_ages', 'children']);
 
             return null;
         }
@@ -474,7 +473,7 @@ class ReservationMapper
 
             $key = self::contentKey($draft);
             if (isset($seen[$key])) {
-                $this->plan->settle($draft['rows'], ImportRowOutcome::DUPLICATE, ImportStage::MAP, "This repeats the reservation on row {$seen[$key]} (same guest, dates and room types).");
+                $this->plan->settle($draft['rows'], ImportRowOutcome::DUPLICATE, ImportStage::MAP, __('This repeats the reservation on row :row (same guest, dates and room types).', ['row' => $seen[$key]]));
 
                 continue;
             }
@@ -514,7 +513,7 @@ class ReservationMapper
             $live = in_array($status, ReservationStatus::holdingInventory(), true);
             $arrival = $draft['attributes']['arrival_date'];
             $departure = $draft['attributes']['departure_date'];
-            $label = $draft['reference'] ?? "row {$draft['position']}";
+            $label = $draft['reference'] ?? __('row :row', ['row' => $draft['position']]);
 
             foreach ($draft['units'] as &$unit) {
                 $unit['assign'] = $unit['room_number'] !== null;
@@ -527,7 +526,7 @@ class ReservationMapper
 
                 if ($clash) {
                     $unit['assign'] = false;
-                    $this->plan->warn($unit['row'], ImportWarning::ROOM_CLASH, "Room {$unit['room_number']} is booked for {$clash['label']} on overlapping nights, so this line was imported without a room.");
+                    $this->plan->warn($unit['row'], ImportWarning::ROOM_CLASH, __('Room :room is booked for :reservation on overlapping nights, so this line was imported without a room.', ['room' => $unit['room_number'], 'reservation' => $clash['label']]));
 
                     continue;
                 }
@@ -539,7 +538,7 @@ class ReservationMapper
             if ($status === ReservationStatus::CHECKED_IN) {
                 foreach ($draft['units'] as $unit) {
                     if (! $unit['assign']) {
-                        $this->plan->warn($unit['row'], ImportWarning::NO_ROOM_ASSIGNED, 'The guest is in house but no room is assigned to this line; assign one at the front desk.');
+                        $this->plan->warn($unit['row'], ImportWarning::NO_ROOM_ASSIGNED, __('The guest is in house but no room is assigned to this line; assign one at the front desk.'));
                     }
                 }
             }
@@ -571,6 +570,6 @@ class ReservationMapper
 
         $row = collect($group)->first(fn (NormalizedRow $row) => isset($row->errors[$field]));
 
-        return "Row {$row->rowNumber}: {$message}";
+        return __('Row :row: :message', ['row' => $row->rowNumber, 'message' => $message]);
     }
 }

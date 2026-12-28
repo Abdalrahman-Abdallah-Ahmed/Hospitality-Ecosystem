@@ -7,9 +7,11 @@ The system speaks English and Arabic. This page is the rules and the term list. 
 
 | Text | Language |
 | --- | --- |
-| API messages, validation errors, labels, exported files | The request's `X-Locale` header, else English |
+| API messages, validation errors, labels, exported files, the import report and the sales template | The request's `X-Locale` header, else English |
+| Import problems and warnings, written by a queue worker | The uploader's; the hotel's once they are gone |
 | Staff notices and emails | Each recipient's own: their choice, else their home hotel's, else English |
 | Guest messages and vouchers | The guest's |
+| Fixed WhatsApp replies | Whoever receives them: the guest's, or the staff member's own |
 | Text saved for the whole team (system task titles, AI insights, starter content) | The hotel's default language |
 | The AI advisor's reply | The message's; the admin's own when it has no letters (an image, a number) |
 | What an AI agent reads: instructions, tool results | English |
@@ -37,6 +39,11 @@ The system speaks English and Arabic. This page is the rules and the term list. 
     validator's own name, which shows its position.
 14. An AI agent that writes text for staff names the language in its instructions, with
     `Locale::englishName(Locale::forHotel($hotel))`, and says that codes, ids and refs are not translated.
+15. Export columns are keyed by their English heading (`columns()`), because date formats find them by it. The written
+    heading is `labels.exports.columns`; a new column needs its name in both files.
+16. An import heading in `config/reservation_import.php` is written as `ImportFileReader::normalizeHeader()` returns it:
+    lower case, `_` for spaces, Arabic folded by `ArabicText`. A name changed in `labels.php` needs its heading there too.
+17. A job that writes text for one person runs it in `Locale::as($language, …)`, inside `TenantContext::runForHotel()`.
 
 ## Codes the dashboard reads
 
@@ -44,8 +51,8 @@ A client that acts on a refusal or a task reads its code, never its text: `body.
 `reasons.{field}.code` (`App\Enums\RoomRefusal`) and a task's `memory_request`. Before translating a text,
 check that no client looks for its English words; if one does, give it a code first.
 
-`tests/Feature/Invariants/TranslationCompletenessTest.php` fails when a sentence has no Arabic. Folders
-not translated yet are listed in it as pending; a finished folder is removed from that list.
+`tests/Feature/Invariants/TranslationCompletenessTest.php` fails when a sentence anywhere in `app/` has no Arabic. One
+sentence is held in English there until the dashboard reads its reason (`staff_have_account_role`).
 
 Who translates what: the API translates what it sends and writes to files. The dashboard translates
 what it writes itself, including its own status labels.
@@ -53,7 +60,7 @@ what it writes itself, including its own status labels.
 ## Term list
 
 **Status: approved by the owner on 2026-12-26.** Every later text follows this table (FR-027).
-The Stage 2 texts were approved by the owner on 2026-12-26 too. The Stage 3 texts, with the terms marked Stage 3, on 2026-12-27. The Stage 4 texts on 2026-12-27.
+The Stage 2 texts were approved by the owner on 2026-12-26 too. The Stage 3 texts, with the terms marked Stage 3, on 2026-12-27. The Stage 4 texts on 2026-12-27. The Stage 5 texts on 2026-12-28.
 
 | English | Arabic | Note |
 | --- | --- | --- |

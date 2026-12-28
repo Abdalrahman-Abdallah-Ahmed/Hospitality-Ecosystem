@@ -1,5 +1,7 @@
 # Super Admin Dashboard API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 For the frontend's super admin area: three read-only sections that show the platform at a glance. They cover how many customers there are and who is suspended, what each account uses and costs, and which hotels are in use.
 
 All endpoints below sit under `/api/superadmin`, in `routes/superadmin.php`, and only a super admin can call them.

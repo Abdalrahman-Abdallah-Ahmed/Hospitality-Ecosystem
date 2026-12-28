@@ -18,6 +18,7 @@ use App\Models\Stay;
 use App\Services\AvailabilityService;
 use App\Services\Billing\PlanLimits;
 use App\Services\BookingService;
+use App\Support\Localization\Locale;
 use App\Support\PhoneNumber;
 use App\Support\Reservations\ReservationCreator;
 use App\Support\Reservations\RoomAssignmentRules;
@@ -60,7 +61,7 @@ class ReservationImportWriter
                 ->first();
 
             if ($existing) {
-                return ['outcome' => ImportRowOutcome::DUPLICATE, 'reservation' => $existing, 'reason' => "Reservation {$existing->reservation_id} already exists at this hotel.", 'warnings' => []];
+                return ['outcome' => ImportRowOutcome::DUPLICATE, 'reservation' => $existing, 'reason' => __('Reservation :reservation already exists at this hotel.', ['reservation' => $existing->reservation_id]), 'warnings' => []];
             }
 
             $units = $this->rooms($draft['units'], $hotel);
@@ -73,7 +74,7 @@ class ReservationImportWriter
             foreach ($units as $i => $unit) {
                 if ($live && $unit['assign'] && ($code = $this->heldBy($unit['room_id'], $draft['attributes'], $hotel))) {
                     $units[$i]['assign'] = false;
-                    $warnings[] = ['row' => $unit['row'], 'code' => ImportWarning::ROOM_CLASH, 'message' => "Room {$unit['room_number']} is booked for {$code} on overlapping nights, so this line was imported without a room."];
+                    $warnings[] = ['row' => $unit['row'], 'code' => ImportWarning::ROOM_CLASH, 'message' => __('Room :room is booked for :reservation on overlapping nights, so this line was imported without a room.', ['room' => $unit['room_number'], 'reservation' => $code])];
                 }
             }
 
@@ -101,7 +102,7 @@ class ReservationImportWriter
             ], $units), fromImport: true));
 
             if (! empty($draft['restore'])) {
-                $warnings[] = ['row' => $draft['position'], 'code' => ImportWarning::RESTORED, 'message' => "Reservation {$reference} had been deleted; it was restored with the file's data."];
+                $warnings[] = ['row' => $draft['position'], 'code' => ImportWarning::RESTORED, 'message' => __('Reservation :reservation had been deleted; it was restored with the file\'s data.', ['reservation' => $reference])];
             }
 
             foreach ($draft['bookings'] as $booking) {
@@ -153,7 +154,7 @@ class ReservationImportWriter
         try {
             app(PlanLimits::class)->assertCanAddRooms($hotel);
         } catch (BillingRuleException $e) {
-            throw new DraftRejected("room {$unit['room_number']} is new, and the plan allows at most {$e->extra['max']} rooms per hotel.");
+            throw new DraftRejected(__('room :room is new, and the plan allows at most :max rooms per hotel.', ['room' => $unit['room_number'], 'max' => $e->extra['max']]));
         }
 
         return Room::create([
@@ -228,7 +229,7 @@ class ReservationImportWriter
             ->get();
 
         if ($matches->count() > 1) {
-            throw new DraftRejected('a guest on it now matches more than one guest profile at this hotel. Import the file again to have it reported.');
+            throw new DraftRejected(__('a guest on it now matches more than one guest profile at this hotel. Import the file again to have it reported.'));
         }
 
         return $matches->first();
@@ -304,7 +305,7 @@ class ReservationImportWriter
             'confirmed_at' => $status !== BookingStatus::CANCELLED ? $at->utc() : null,
             'realised_at' => $status === BookingStatus::REALISED ? $at->utc() : null,
             'cancelled_at' => $status === BookingStatus::CANCELLED ? $at->utc() : null,
-            'cancellation_reason' => $status === BookingStatus::CANCELLED ? 'Imported with a cancelled or no-show reservation.' : null,
+            'cancellation_reason' => $status === BookingStatus::CANCELLED ? __('system_tasks.imported_cancelled', [], Locale::forHotel($hotel)) : null,
             'from_import' => true,
         ]);
     }

@@ -30,29 +30,29 @@ class BillingCatalogueController extends Controller
 
     public function rateSets(CreditRateSetIndexRequest $request): JsonResponse
     {
-        return apiResponse('Credit rate sets fetched successfully.', 200, CreditRateSetResource::collection(GenericQuery::apply(CreditRateSet::query()->orderByDesc('version'), $request)));
+        return apiResponse(__('Credit rate sets fetched successfully.'), 200, CreditRateSetResource::collection(GenericQuery::apply(CreditRateSet::query()->orderByDesc('version'), $request)));
     }
 
     public function storeRateSet(Request $request): JsonResponse
     {
         $set = $this->catalogue->createRateSet($this->rates($request));
 
-        return apiResponse('Credit rate set created.', 201, CreditRateSetResource::make($set));
+        return apiResponse(__('Credit rate set created.'), 201, CreditRateSetResource::make($set));
     }
 
     public function updateRateSet(Request $request, CreditRateSet $set): JsonResponse
     {
-        return apiResponse('Credit rate set updated.', 200, CreditRateSetResource::make($this->catalogue->updateRateSet($set, $this->rates($request))));
+        return apiResponse(__('Credit rate set updated.'), 200, CreditRateSetResource::make($this->catalogue->updateRateSet($set, $this->rates($request))));
     }
 
     public function publishRateSet(CreditRateSet $set): JsonResponse
     {
-        return apiResponse('Credit rate set published.', 200, CreditRateSetResource::make($this->catalogue->publishRateSet($set)));
+        return apiResponse(__('Credit rate set published.'), 200, CreditRateSetResource::make($this->catalogue->publishRateSet($set)));
     }
 
     public function topupPacks(TopupPackIndexRequest $request): JsonResponse
     {
-        return apiResponse('Top-up packs fetched successfully.', 200, TopupPackResource::collection(GenericQuery::apply(TopupPack::query()->orderBy('credits'), $request)));
+        return apiResponse(__('Top-up packs fetched successfully.'), 200, TopupPackResource::collection(GenericQuery::apply(TopupPack::query()->orderBy('credits'), $request)));
     }
 
     public function storeTopupPack(Request $request): JsonResponse
@@ -60,7 +60,7 @@ class BillingCatalogueController extends Controller
         $pack = TopupPack::create($this->pack($request, creating: true));
         EventLogger::recordPlatform('billing.topup_pack_created', $pack);
 
-        return apiResponse('Top-up pack created.', 201, TopupPackResource::make($pack->fresh()));
+        return apiResponse(__('Top-up pack created.'), 201, TopupPackResource::make($pack->fresh()));
     }
 
     public function updateTopupPack(Request $request, TopupPack $pack): JsonResponse
@@ -68,12 +68,12 @@ class BillingCatalogueController extends Controller
         $pack->update($this->pack($request, creating: false));
         EventLogger::recordPlatform('billing.topup_pack_updated', $pack);
 
-        return apiResponse('Top-up pack updated.', 200, TopupPackResource::make($pack));
+        return apiResponse(__('Top-up pack updated.'), 200, TopupPackResource::make($pack));
     }
 
     public function exchangeRates(ExchangeRateIndexRequest $request): JsonResponse
     {
-        return apiResponse('Exchange rates fetched successfully.', 200, ExchangeRateResource::collection(GenericQuery::apply(ExchangeRate::query()->orderByDesc('effective_from'), $request)));
+        return apiResponse(__('Exchange rates fetched successfully.'), 200, ExchangeRateResource::collection(GenericQuery::apply(ExchangeRate::query()->orderByDesc('effective_from'), $request)));
     }
 
     public function storeExchangeRate(Request $request): JsonResponse
@@ -90,7 +90,7 @@ class BillingCatalogueController extends Controller
         $rate = ExchangeRate::create([...$data, 'created_by' => $request->user()->id]);
         EventLogger::recordPlatform('billing.exchange_rate_added', $rate);
 
-        return apiResponse('Exchange rate added.', 201, ExchangeRateResource::make($rate));
+        return apiResponse(__('Exchange rate added.'), 201, ExchangeRateResource::make($rate));
     }
 
     /**

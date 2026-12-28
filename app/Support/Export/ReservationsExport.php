@@ -2,7 +2,6 @@
 
 namespace App\Support\Export;
 
-use App\Enums\ReservationChannels;
 use App\Models\Reservation;
 
 /**
@@ -13,7 +12,7 @@ class ReservationsExport extends ModuleExport
 {
     public function title(): string
     {
-        return 'Reservations';
+        return __('labels.exports.titles.reservations');
     }
 
     protected function relations(): array
@@ -56,7 +55,7 @@ class ReservationsExport extends ModuleExport
             'Rooms' => fn (Reservation $r) => $this->joined($r->reservationRooms->map(fn ($line) => $line->room?->room_number)),
             'Party Guests' => fn (Reservation $r) => $this->joined($r->reservationGuests->map(fn ($party) => $this->fullName($party->guest))),
             'Status' => fn (Reservation $r) => $this->label($r->status),
-            'Source' => fn (Reservation $r) => $this->label($r->source, ReservationChannels::class),
+            'Source' => fn (Reservation $r) => $this->channel($r->source),
             'Reservation Value' => fn (Reservation $r) => $this->amount($r->reservation_value),
             'Currency' => fn (Reservation $r) => $r->currency,
             'Special Requests' => fn (Reservation $r) => $r->special_requests,

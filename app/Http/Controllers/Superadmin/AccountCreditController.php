@@ -25,7 +25,7 @@ class AccountCreditController extends Controller
 {
     public function show(HotelGroup $account, CreditStatement $statement): JsonResponse
     {
-        return apiResponse('Credits fetched successfully.', 200, CreditBalanceResource::make($statement->balance($account->id)));
+        return apiResponse(__('Credits fetched successfully.'), 200, CreditBalanceResource::make($statement->balance($account->id)));
     }
 
     /** The full ledger, with rates, meter events and actors. */
@@ -43,7 +43,7 @@ class AccountCreditController extends Controller
             ->orderByDesc('occurred_at')
             ->paginate($validated['per_page'] ?? 25);
 
-        return apiResponse('Credit history fetched successfully.', 200, CreditEntryDetailResource::collection($page));
+        return apiResponse(__('Credit history fetched successfully.'), 200, CreditEntryDetailResource::collection($page));
     }
 
     /** Accounts by balance, lowest first: who is out of credits or close to it. */
@@ -62,7 +62,7 @@ class AccountCreditController extends Controller
             ->select(['credit_balances.hotel_group_id', 'credit_balances.balance', 'credit_balances.overdraft', 'hotel_groups.name', 'subscriptions.state'])
             ->paginate($validated['per_page'] ?? 25);
 
-        return apiResponse('Accounts by credit balance fetched successfully.', 200, [
+        return apiResponse(__('Accounts by credit balance fetched successfully.'), 200, [
             'data' => collect($page->items())->map(fn (CreditBalance $row) => [
                 'account_id' => $row->hotel_group_id,
                 'name' => $row->name,
@@ -84,7 +84,7 @@ class AccountCreditController extends Controller
         ]);
 
         if ((int) $validated['credits'] < 0 && isset($validated['expires_at'])) {
-            abort(422, 'An expiry applies only to added credits.');
+            abort(422, __('An expiry applies only to added credits.'));
         }
 
         $ledger->adjust(
@@ -100,7 +100,7 @@ class AccountCreditController extends Controller
             'reason' => $validated['reason'],
         ]);
 
-        return apiResponse('Credits adjusted.', 201, CreditBalanceResource::make($statement->balance($account->id)));
+        return apiResponse(__('Credits adjusted.'), 201, CreditBalanceResource::make($statement->balance($account->id)));
     }
 
     public function reconciliation(Request $request, HotelGroup $account, CreditReconciliation $reconciliation): JsonResponse
@@ -112,8 +112,8 @@ class AccountCreditController extends Controller
 
         $from = Carbon::parse($validated['from'])->startOfDay();
         $to = Carbon::parse($validated['to'])->endOfDay();
-        abort_if($from->diffInDays($to) > 92, 422, 'Reconcile at most 92 days at a time.');
+        abort_if($from->diffInDays($to) > 92, 422, __('Reconcile at most 92 days at a time.'));
 
-        return apiResponse('Credit reconciliation computed.', 200, $reconciliation->for($account->id, $from, $to));
+        return apiResponse(__('Credit reconciliation computed.'), 200, $reconciliation->for($account->id, $from, $to));
     }
 }

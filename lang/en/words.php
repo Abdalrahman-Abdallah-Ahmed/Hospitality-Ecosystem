@@ -7,7 +7,9 @@
 */
 
 return [
+    'or' => ' or ',
     'and' => ' and ',
+    'comma' => ', ',
     'list_separator' => '; ',
     'unassigned' => 'unassigned',
 
@@ -132,4 +134,59 @@ return [
         'invalid' => 'invalid',
         'unresolved' => 'unresolved',
     ],
+
+    // Where a reservation import stopped.
+    'import_stage' => [
+        'start' => 'start',
+        'parse' => 'parse',
+        'normalize' => 'normalize',
+        'validate' => 'validate',
+        'map' => 'map',
+        'import' => 'import',
+        'report' => 'report',
+    ],
+
+    // What an import sentence names besides its fields (ImportFields).
+    'import_parts' => [
+        'guest' => 'guest',
+        'rooms' => 'rooms',
+        'primary guest' => 'primary guest',
+    ],
+
+    // The headings of the sales template. A file may use either language.
+    'sale_import_columns' => [
+        'receipt_number' => 'receipt_number',
+        'item' => 'item',
+        'category' => 'category',
+        'amount' => 'amount',
+        'time' => 'time',
+        'currency' => 'currency',
+        'room_number' => 'room_number',
+        'booking_code' => 'booking_code',
+    ],
+
+    // The state of a guest memory extraction.
+    'guest_memory_extraction_status' => [
+        'running' => 'running',
+        'pending_retry' => 'pending_retry',
+        'extracted' => 'extracted',
+        'skipped_no_messages' => 'skipped_no_messages',
+        'skipped_disabled' => 'skipped_disabled',
+        'skipped_spend_ceiling' => 'skipped_spend_ceiling',
+        'skipped_subscription_inactive' => 'skipped_subscription_inactive',
+        'skipped_credits_exhausted' => 'skipped_credits_exhausted',
+        'failed' => 'failed',
+    ],
+
+    // The headings of the reservation import's report.
+    'import_report_columns' => [
+        'row_number' => 'row_number',
+        'external_reference' => 'external_reference',
+        'outcome' => 'outcome',
+        'fields' => 'fields',
+        'reason' => 'reason',
+        'warning' => 'warning',
+    ],
+
+    'import_decimal_mark' => ['dot' => 'dot', 'comma' => 'comma'],
 ];

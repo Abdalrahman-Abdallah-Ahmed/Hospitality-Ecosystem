@@ -43,7 +43,7 @@ class DashboardController extends Controller
             'upgraded_from_free' => $summary->upgradedFromFree($from, $to),
         ]);
 
-        return apiResponse('Dashboard counts fetched successfully.', 200, [
+        return apiResponse(__('Dashboard counts fetched successfully.'), 200, [
             ...$current,
             ...$signups,
             'cached_at' => min($current['cached_at'], $signups['cached_at']),
@@ -56,7 +56,7 @@ class DashboardController extends Controller
      */
     public function usage(SuperadminDashboardRequest $request, PlatformSummary $summary, AiCostReport $cost): JsonResponse
     {
-        return apiResponse('Dashboard usage fetched successfully.', 200, $this->section('usage', $request, function (Carbon $from, Carbon $to) use ($summary, $cost) {
+        return apiResponse(__('Dashboard usage fetched successfully.'), 200, $this->section('usage', $request, function (Carbon $from, Carbon $to) use ($summary, $cost) {
             $costs = $cost->summary($from, $to);
             $noCost = ['ai_cost_usd' => 0.0, ...AiCostReport::basis(0, 0)];
 
@@ -73,7 +73,7 @@ class DashboardController extends Controller
 
     public function activity(SuperadminDashboardRequest $request, PlatformSummary $summary): JsonResponse
     {
-        return apiResponse('Dashboard activity fetched successfully.', 200, $this->section('activity', $request, fn (Carbon $from, Carbon $to) => [
+        return apiResponse(__('Dashboard activity fetched successfully.'), 200, $this->section('activity', $request, fn (Carbon $from, Carbon $to) => [
             'hotels' => $summary->activity($from, $to),
         ]));
     }

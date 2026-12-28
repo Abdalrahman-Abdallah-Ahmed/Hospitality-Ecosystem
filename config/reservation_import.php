@@ -8,7 +8,8 @@
 | The platform-wide translation tables the import uses to read legacy PMS
 | exports. Headers are normalized first (lower-case; spaces, dashes, dots and
 | other punctuation folded to "_"), then looked up here. Extending a table is
-| how a new PMS's wording is supported — add a test with it.
+| how a new PMS's wording is supported — add a test with it. The fields' own names
+| are in lang/{en,ar}/labels.php (`import_fields`).
 */
 
 return [
@@ -139,6 +140,85 @@ return [
         'activity_day' => 'activity_date',
         'activity_hour' => 'activity_time',
         'activity_guests' => 'activity_pax',
+
+        // Arabic (spec 053), folded by ArabicText: no vowel marks, plain alef, dotted
+        // yeh. A file may mix both languages.
+        'رقم_الحجز' => 'reservation_reference',
+        'رمز_الحجز' => 'reservation_reference',
+        'كود_الحجز' => 'reservation_reference',
+        'رقم_المرجع' => 'reservation_reference',
+        'المرجع' => 'reservation_reference',
+        'مرجع_الحجز' => 'reservation_reference',
+        'رقم_التاكيد' => 'reservation_reference',
+        'هاتف_النزيل' => 'guest_phone',
+        'رقم_هاتف_النزيل' => 'guest_phone',
+        'رقم_الهاتف' => 'guest_phone',
+        'الهاتف' => 'guest_phone',
+        'الجوال' => 'guest_phone',
+        'رقم_الجوال' => 'guest_phone',
+        'الموبايل' => 'guest_phone',
+        'رقم_الموبايل' => 'guest_phone',
+        'المحمول' => 'guest_phone',
+        'بريد_النزيل_الالكتروني' => 'guest_email',
+        'بريد_النزيل' => 'guest_email',
+        'البريد_الالكتروني' => 'guest_email',
+        'الايميل' => 'guest_email',
+        'الاسم_الاول' => 'guest_first_name',
+        'الاسم_الاول_للنزيل' => 'guest_first_name',
+        'اسم_العائلة' => 'guest_last_name',
+        'اسم_عائلة_النزيل' => 'guest_last_name',
+        'اسم_النزيل' => 'guest_full_name',
+        'اسم_النزيل_الكامل' => 'guest_full_name',
+        'الاسم_الكامل' => 'guest_full_name',
+        'الاسم' => 'guest_full_name',
+        'اسم_الضيف' => 'guest_full_name',
+        'معرف_النزيل' => 'guest_external_id',
+        'رقم_النزيل' => 'guest_external_id',
+        'معرف_النزيل_في_النظام_السابق' => 'guest_external_id',
+        'النزيل_الرئيسي' => 'is_primary',
+        'رئيسي' => 'is_primary',
+        'النزلاء_قائمة_json' => 'guests',
+        'تاريخ_الوصول' => 'arrival_date',
+        'الوصول' => 'arrival_date',
+        'تاريخ_الدخول' => 'arrival_date',
+        'تاريخ_المغادرة' => 'departure_date',
+        'المغادرة' => 'departure_date',
+        'تاريخ_الخروج' => 'departure_date',
+        'رقم_الغرفة' => 'room_number',
+        'الغرفة' => 'room_number',
+        'نوع_الغرفة' => 'room_type',
+        'الفئة' => 'room_type',
+        'فئة_الغرفة' => 'room_type',
+        'الطابق' => 'floor',
+        'الدور' => 'floor',
+        'عدد_الغرف' => 'room_count',
+        'الغرف' => 'room_count',
+        'الحالة' => 'status',
+        'حالة_الحجز' => 'status',
+        'المصدر' => 'source',
+        'مصدر_الحجز' => 'source',
+        'القناة' => 'source',
+        'عدد_البالغين' => 'adults',
+        'البالغون' => 'adults',
+        'البالغين' => 'adults',
+        'عدد_الاطفال' => 'children',
+        'الاطفال' => 'children',
+        'اعمار_الاطفال' => 'children_ages',
+        'الطلبات_الخاصة' => 'special_requests',
+        'طلبات_خاصة' => 'special_requests',
+        'الملاحظات' => 'special_requests',
+        'ملاحظات' => 'special_requests',
+        'قيمة_الحجز' => 'reservation_value',
+        'المبلغ' => 'reservation_value',
+        'الاجمالي' => 'reservation_value',
+        'القيمة' => 'reservation_value',
+        'العملة' => 'currency',
+        'النشاط' => 'activity_name',
+        'اسم_النشاط' => 'activity_name',
+        'تاريخ_النشاط' => 'activity_date',
+        'وقت_النشاط' => 'activity_time',
+        'عدد_المشاركين_في_النشاط' => 'activity_pax',
+        'عدد_المشاركين' => 'activity_pax',
     ],
 
     // Every column the import reads. Anything else is reported once as
@@ -152,38 +232,6 @@ return [
         'activity_name', 'activity_date', 'activity_time', 'activity_pax',
     ],
 
-    // How each canonical column is named on the mapping screen. The frontend
-    // translates these by key.
-    'field_labels' => [
-        'reservation_reference' => 'Reservation reference',
-        'arrival_date' => 'Arrival date',
-        'departure_date' => 'Departure date',
-        'status' => 'Status',
-        'source' => 'Source',
-        'adults' => 'Adults',
-        'children' => 'Children',
-        'children_ages' => 'Children ages',
-        'special_requests' => 'Special requests',
-        'reservation_value' => 'Reservation value',
-        'currency' => 'Currency',
-        'room_number' => 'Room number',
-        'room_type' => 'Room type',
-        'floor' => 'Floor',
-        'room_count' => 'Room count',
-        'guest_first_name' => 'Guest first name',
-        'guest_last_name' => 'Guest last name',
-        'guest_full_name' => 'Guest full name',
-        'guest_phone' => 'Guest phone',
-        'guest_email' => 'Guest email',
-        'guest_external_id' => 'Guest id (old system)',
-        'is_primary' => 'Primary guest',
-        'guests' => 'Guests (JSON list)',
-        'activity_name' => 'Activity',
-        'activity_date' => 'Activity date',
-        'activity_time' => 'Activity time',
-        'activity_pax' => 'Activity guests',
-    ],
-
     // A file missing any of these fails before a row is read.
     'required_columns' => ['arrival_date', 'departure_date'],
 
@@ -193,13 +241,25 @@ return [
     // Platform reservation status => legacy labels, matched ignoring case,
     // spaces, dashes and underscores. An empty status means pending.
     'status_labels' => [
-        'confirmed' => ['confirmed', 'conf', 'guaranteed', 'definite', 'booked', 'reserved', 'reservation'],
+        'confirmed' => ['confirmed', 'conf', 'guaranteed', 'definite', 'booked', 'reserved', 'reservation',
+            'مؤكد', 'مؤكدة', 'تم التأكيد', 'محجوز'],
         // A waitlisted request holds nothing yet, which is what pending means here.
-        'pending' => ['pending', 'tentative', 'provisional', 'option', 'unconfirmed', 'waitlist', 'wait list', 'waitlisted'],
-        'cancelled' => ['cancelled', 'canceled', 'cxl', 'cancel', 'cnl'],
-        'checked_in' => ['checked in', 'checkedin', 'check in', 'in house', 'inhouse', 'arrived', 'ci', 'c/i', 'due out'],
-        'checked_out' => ['checked out', 'checkedout', 'check out', 'departed', 'co', 'c/o'],
-        'no_show' => ['no show', 'noshow', 'ns'],
+        'pending' => ['pending', 'tentative', 'provisional', 'option', 'unconfirmed', 'waitlist', 'wait list', 'waitlisted',
+            'قيد الانتظار', 'غير مؤكد', 'مبدئي', 'قائمة الانتظار'],
+        'cancelled' => ['cancelled', 'canceled', 'cxl', 'cancel', 'cnl',
+            'ملغى', 'ملغاة', 'تم الإلغاء'],
+        'checked_in' => ['checked in', 'checkedin', 'check in', 'in house', 'inhouse', 'arrived', 'ci', 'c/i', 'due out',
+            'تم تسجيل الوصول', 'وصل', 'مقيم', 'في الفندق'],
+        'checked_out' => ['checked out', 'checkedout', 'check out', 'departed', 'co', 'c/o',
+            'تم تسجيل المغادرة', 'غادر', 'مغادر'],
+        'no_show' => ['no show', 'noshow', 'ns',
+            'عدم حضور', 'لم يحضر'],
+    ],
+
+    // How a file says a guest is the primary one, matched like a status.
+    'flag_labels' => [
+        'yes' => ['1', 'true', 'yes', 'y', 'primary', 'نعم', 'رئيسي', 'أساسي'],
+        'no' => ['0', 'false', 'no', 'n', 'لا'],
     ],
 
     // Drafts written per WriteReservationImportJob run. Each job must finish

@@ -43,7 +43,7 @@ class AmountParser
             }
             $value = number_format((float) $raw, 2, '.', '');
         } else {
-            $value = self::marked(trim(Digits::ascii((string) $raw)), ImportDecimalMark::DOT);
+            $value = self::marked(trim(Digits::numeric((string) $raw)), ImportDecimalMark::DOT);
         }
 
         if ($value === null || ! preg_match('/^\d+(\.\d{1,2})?$/', $value)) {

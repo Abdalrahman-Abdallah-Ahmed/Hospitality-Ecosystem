@@ -8,6 +8,7 @@ use App\Enums\ImportDecimalMark;
 use App\Enums\ImportStage;
 use App\Enums\ImportStatus;
 use App\Models\Concerns\Filterable;
+use App\Support\Localization\Locale;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -95,6 +96,16 @@ class ReservationImport extends Model
     public function rows(): HasMany
     {
         return $this->hasMany(ReservationImportRow::class);
+    }
+
+    /**
+     * The language its problems are written in: the uploader's, or the hotel's
+     * once the uploader is gone (spec 053). A worker writes them, so never the
+     * request's.
+     */
+    public function language(): string
+    {
+        return $this->uploader?->preferredLocale() ?? Locale::forHotel(Hotel::withTrashed()->findOrFail($this->hotel_id));
     }
 
     public function isFinished(): bool

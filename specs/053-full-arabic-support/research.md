@@ -240,3 +240,18 @@ empty at the end of Stage 5.
 - Eastern digits (٢٠٤) match `\p{Arabic}`, so a number alone counted as an Arabic message. Letters are checked first.
 - The Confirm and Cancel buttons answer in the language the question was asked in, which spec 043 already keeps.
 - `app/Ai/` holds only what the model reads, so `TranslationCompletenessTest` lists it as English on purpose.
+
+## R20. Found while building Stage 5
+
+- Arabic exports write amounts with Western digits, but Arabic files from elsewhere may use `٫`, `٬` or `،`. The reservation
+  import dropped them as noise, so "١٢٫٥٠" was read as 1250. They are now read as `.`, `,` and `,`.
+- One Arabic word is typed in several ways ("الأول", "الاول"; "ملغى", "ملغي"; with or without vowel marks). `ArabicText::fold()`
+  makes them one when headings, statuses and yes/no are compared. Saved text is never folded.
+- In Excel, a CSV opens left to right and shows long phone numbers as 2.01E+11, and date columns of an Excel export open too
+  narrow (`####`) until widened. Both are the same in English, so they were left.
+- The cancellation reason written on an imported booking is read by the whole team, so it is in the hotel's language.
+- The `FAILED_REPLY` and `NOT_PAIRED_REPLY` constants are gone: the texts are in `lang/{en,ar}/concierge.php`.
+- An exported "Rooms" column (room numbers) is read by the import as the number of rooms, in both languages. This was so
+  before; the Arabic heading keeps the same meaning as the English one.
+- Texts left in English on purpose: Meta's webhook answers, the reasons stored with a pitch decision, payment provider
+  errors, and alerts to the platform owner. None reaches a hotel or a guest.

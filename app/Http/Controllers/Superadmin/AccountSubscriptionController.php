@@ -30,7 +30,7 @@ class AccountSubscriptionController extends Controller
 
     public function show(HotelGroup $account): JsonResponse
     {
-        return $this->respond('Subscription fetched successfully.', $this->subscriptionOf($account));
+        return $this->respond(__('Subscription fetched successfully.'), $this->subscriptionOf($account));
     }
 
     /**
@@ -48,7 +48,7 @@ class AccountSubscriptionController extends Controller
         // The Free plan (spec 044) is never sold or activated like a paid one:
         // the account moves to it now, or a paid one at its period end.
         if ($version->plan->is_free_fallback) {
-            return $this->respond('Plan assigned.', $this->subscriptions->switchToFree($subscription, $version, 'super_admin'));
+            return $this->respond(__('Plan assigned.'), $this->subscriptions->switchToFree($subscription, $version, 'super_admin'));
         }
 
         if ($subscription->state->awaitsFirstPayment()) {
@@ -56,12 +56,12 @@ class AccountSubscriptionController extends Controller
                 ? $this->subscriptions->activate($subscription, now(), $version, withoutPayment: true)
                 : $this->subscriptions->choose($subscription, $version, $request->user());
 
-            return $this->respond('Plan assigned.', $subscription, 201);
+            return $this->respond(__('Plan assigned.'), $subscription, 201);
         }
 
         $this->changes->change($subscription, $version, $request->user(), downgradeNow: $request->input('apply') === 'now');
 
-        return $this->respond('Plan assigned.', $subscription);
+        return $this->respond(__('Plan assigned.'), $subscription);
     }
 
     public function setCustomTerms(SubscriptionChangeRequest $request, HotelGroup $account): JsonResponse
@@ -72,14 +72,14 @@ class AccountSubscriptionController extends Controller
             $request->validated('reason'),
         );
 
-        return $this->respond('Custom terms set.', $subscription);
+        return $this->respond(__('Custom terms set.'), $subscription);
     }
 
     public function clearCustomTerms(SubscriptionChangeRequest $request, HotelGroup $account): JsonResponse
     {
         $subscription = $this->subscriptions->clearCustomTerms($this->subscriptionOf($account), $request->validated('reason'));
 
-        return $this->respond('Custom terms removed.', $subscription);
+        return $this->respond(__('Custom terms removed.'), $subscription);
     }
 
     public function extendTrial(SubscriptionChangeRequest $request, HotelGroup $account): JsonResponse
@@ -92,7 +92,7 @@ class AccountSubscriptionController extends Controller
             $request->validated('reason'),
         );
 
-        return $this->respond('Trial extended.', $subscription);
+        return $this->respond(__('Trial extended.'), $subscription);
     }
 
     public function updateTrialHotelLimit(SubscriptionChangeRequest $request, HotelGroup $account): JsonResponse
@@ -114,7 +114,7 @@ class AccountSubscriptionController extends Controller
             $subscription = $this->subscriptions->setTrialRoomLimit($subscription, $roomLimit === null ? null : (int) $roomLimit, $request->validated('reason'));
         }
 
-        return $this->respond('Trial limits updated.', $subscription);
+        return $this->respond(__('Trial limits updated.'), $subscription);
     }
 
     /** Give an account in grace more time (spec 036, FR-022). Later only, with a reason. */
@@ -126,7 +126,7 @@ class AccountSubscriptionController extends Controller
             $request->validated('reason'),
         );
 
-        return $this->respond('Grace period extended.', $subscription);
+        return $this->respond(__('Grace period extended.'), $subscription);
     }
 
     private function subscriptionOf(HotelGroup $account): Subscription

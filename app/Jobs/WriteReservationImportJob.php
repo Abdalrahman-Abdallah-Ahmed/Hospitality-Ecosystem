@@ -17,6 +17,7 @@ use App\Support\Import\Reservations\ImportOutcomeRecorder;
 use App\Support\Import\Reservations\ReservationImportCompleter;
 use App\Support\Import\Reservations\ReservationImportWriter;
 use App\Support\Imports\ReservationImportContext;
+use App\Support\Localization\Locale;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -71,7 +72,7 @@ class WriteReservationImportJob implements HasHotel, ShouldQueue
             return;
         }
 
-        $remaining = TenantContext::runForHotel($import->hotel_id, function () use ($import, $writer, $recorder, $completer) {
+        $remaining = TenantContext::runForHotel($import->hotel_id, fn () => Locale::as($import->language(), function () use ($import, $writer, $recorder, $completer) {
             $hotel = Hotel::findOrFail($import->hotel_id);
             $drafts = ReservationImportDraft::where('reservation_import_id', $import->id)
                 ->orderBy('position')
@@ -90,7 +91,7 @@ class WriteReservationImportJob implements HasHotel, ShouldQueue
             }
 
             return $left;
-        });
+        }));
 
         if ($remaining) {
             self::dispatch($import->id);
@@ -131,14 +132,14 @@ class WriteReservationImportJob implements HasHotel, ShouldQueue
         if ($e instanceof ValidationException) {
             $errors = $e->errors();
 
-            return ['Could not be saved: '.collect($errors)->flatten()->first(), array_keys($errors)];
+            return [__('Could not be saved: :reason', ['reason' => collect($errors)->flatten()->first()]), array_keys($errors)];
         }
 
         if ($e instanceof DraftRejected) {
-            return ['Could not be saved: '.$e->getMessage(), []];
+            return [__('Could not be saved: :reason', ['reason' => $e->getMessage()]), []];
         }
 
-        return ['Could not be saved because of an unexpected error. It has been logged; try importing the file again.', []];
+        return [__('Could not be saved because of an unexpected error. It has been logged; try importing the file again.'), []];
     }
 
     public function failed(?Throwable $exception): void
@@ -154,7 +155,10 @@ class WriteReservationImportJob implements HasHotel, ShouldQueue
                 Log::error('Reservation import write job failed.', ['reservation_import_id' => $import->id, 'exception' => $exception]);
             }
 
-            TenantContext::runForHotel($import->hotel_id, fn () => app(ReservationImportCompleter::class)->fail($import, PrepareReservationImportJob::failureReason($import, $exception)));
+            TenantContext::runForHotel($import->hotel_id, fn () => Locale::as(
+                $import->language(),
+                fn () => app(ReservationImportCompleter::class)->fail($import, PrepareReservationImportJob::failureReason($import, $exception)),
+            ));
         });
     }
 }

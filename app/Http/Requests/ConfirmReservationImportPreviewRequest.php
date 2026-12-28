@@ -7,6 +7,8 @@ use App\Enums\ImportDecimalMark;
 use App\Http\Requests\Concerns\ValidatesImportHeaderRow;
 use App\Models\ReservationImportPreview;
 use App\Support\Import\Reservations\ImportPreviewBuilder;
+use App\Support\Localization\Labels;
+use App\Support\Localization\Words;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -77,19 +79,19 @@ class ConfirmReservationImportPreviewRequest extends FormRequest
 
         $width = count(app(ImportPreviewBuilder::class)->build($preview, (int) $this->input('header_row'), null)['columns']);
         $known = array_column(ImportPreviewBuilder::fields(), 'key');
-        $label = ImportPreviewBuilder::label(...);
+        $label = Labels::importField(...);
         $problems = [];
 
         $mapped = [];
         foreach ($columns as $position => $field) {
             if (! ctype_digit((string) $position) || (int) $position >= $width) {
-                $problems[] = "The file has no column at position {$position}.";
+                $problems[] = __('The file has no column at position :position.', ['position' => $position]);
             }
             if ($field === null) {
                 continue;
             }
             if (! in_array($field, $known, true)) {
-                $problems[] = "\"{$field}\" is not a field this import reads.";
+                $problems[] = __('":field" is not a field this import reads.', ['field' => $field]);
 
                 continue;
             }
@@ -98,23 +100,23 @@ class ConfirmReservationImportPreviewRequest extends FormRequest
 
         foreach ($mapped as $field => $count) {
             if ($count > 1) {
-                $problems[] = "{$label($field)} is mapped to more than one column.";
+                $problems[] = __(':field is mapped to more than one column.', ['field' => $label($field)]);
             }
         }
 
         foreach (config('reservation_import.required_columns', []) as $field) {
             if (! isset($mapped[$field])) {
-                $problems[] = "Map a column to {$label($field)}.";
+                $problems[] = __('Map a column to :field.', ['field' => $label($field)]);
             }
         }
 
         $identifiers = config('reservation_import.guest_identifier_columns', []);
         if (array_intersect($identifiers, array_keys($mapped)) === []) {
-            $problems[] = 'Map a column to at least one of '.implode(', ', array_map($label, $identifiers)).'.';
+            $problems[] = __('Map a column to at least one of :fields.', ['fields' => Words::list(array_map($label, $identifiers))]);
         }
 
         if (isset($mapped['guest_full_name']) && (isset($mapped['guest_first_name']) || isset($mapped['guest_last_name']))) {
-            $problems[] = "Map either {$label('guest_full_name')} or {$label('guest_first_name')} / {$label('guest_last_name')}, not both.";
+            $problems[] = __('Map either :full or :first / :last, not both.', ['full' => $label('guest_full_name'), 'first' => $label('guest_first_name'), 'last' => $label('guest_last_name')]);
         }
 
         foreach ($problems as $problem) {

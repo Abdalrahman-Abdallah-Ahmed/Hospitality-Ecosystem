@@ -1,5 +1,7 @@
 # Super Admin Impersonation API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 For the frontend's super admin area: acting as a hotel user for up to 30 minutes to support them. A session is a token that belongs to that user, so hotel endpoints apply their permissions and hotels, apart from the limits below. The audit trail names the real super admin.
 
 The three endpoints sit under `/api/superadmin`, in `routes/superadmin.php`, and only a super admin can call them. An impersonation token gets `403` on every route in that file.

@@ -52,6 +52,18 @@ class Labels
             ?? Str::headline(Lang::has("words.{$key}", fallback: false) ? Words::status($case) : (string) $case->value);
     }
 
+    /** Where a record came from, when the system wrote it; any other text as stored. */
+    public static function channel(string $channel): string
+    {
+        return self::name("channels.{$channel}") ?? $channel;
+    }
+
+    /** A field of the reservation import, as on its mapping screen: "Arrival date". */
+    public static function importField(string $field): string
+    {
+        return self::name("import_fields.{$field}") ?? $field;
+    }
+
     /** A known reason code; null for a reason a person typed, shown as typed. */
     public static function reason(?string $reason): ?string
     {

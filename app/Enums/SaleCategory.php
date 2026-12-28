@@ -2,6 +2,9 @@
 
 namespace App\Enums;
 
+use App\Support\Localization\Labels;
+use App\Support\Localization\Words;
+
 /**
  * What was sold, as far as the hotel's totals care. A fixed list for every
  * hotel (spec 049).
@@ -33,10 +36,11 @@ enum SaleCategory: string
     }
 
     /**
-     * Every value a person may write, as they would read them in a message.
+     * Every value a person may write, as they would read them in a message: the
+     * codes in English, the names in Arabic. An import reads both.
      */
     public static function list(): string
     {
-        return implode(', ', array_column(self::typed(), 'value'));
+        return Words::list(array_map(fn (self $case) => Words::codeOr($case->value, Labels::enum($case)), self::typed()));
     }
 }

@@ -24,7 +24,7 @@ class KnowledgeRebuildController extends Controller
 
         $rebuild = $rebuilds->start($scope, $hotel, $request->user());
 
-        return apiResponse('Rebuild started.', 202, KnowledgeIndexRebuildResource::make($rebuild->fresh('requester')));
+        return apiResponse(__('Rebuild started.'), 202, KnowledgeIndexRebuildResource::make($rebuild->fresh('requester')));
     }
 
     public function index(Request $request)
@@ -33,11 +33,11 @@ class KnowledgeRebuildController extends Controller
             ->latest('started_at')
             ->paginate(min(max($request->integer('per_page', 15), 1), 100));
 
-        return apiResponse('Rebuilds fetched successfully.', 200, KnowledgeIndexRebuildResource::collection($page));
+        return apiResponse(__('Rebuilds fetched successfully.'), 200, KnowledgeIndexRebuildResource::collection($page));
     }
 
     public function show(string $id)
     {
-        return apiResponse('Rebuild fetched successfully.', 200, KnowledgeIndexRebuildResource::make(KnowledgeIndexRebuild::with('requester')->findOrFail($id)));
+        return apiResponse(__('Rebuild fetched successfully.'), 200, KnowledgeIndexRebuildResource::make(KnowledgeIndexRebuild::with('requester')->findOrFail($id)));
     }
 }

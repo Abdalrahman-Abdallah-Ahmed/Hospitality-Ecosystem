@@ -24,20 +24,20 @@ class PaymentController extends Controller
     {
         $query = Payment::query()->where('hotel_group_id', $account->id)->with('order')->latest('received_at');
 
-        return apiResponse('Payments fetched successfully.', 200, PaymentResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Payments fetched successfully.'), 200, PaymentResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function attempts(GenericIndexRequest $request, HotelGroup $account): JsonResponse
     {
         $query = PaymentAttempt::query()->where('hotel_group_id', $account->id)->latest();
 
-        return apiResponse('Payment attempts fetched successfully.', 200, PaymentAttemptResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Payment attempts fetched successfully.'), 200, PaymentAttemptResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function events(GenericIndexRequest $request, HotelGroup $account): JsonResponse
     {
         $query = GatewayEvent::query()->where('hotel_group_id', $account->id)->latest('received_at');
 
-        return apiResponse('Payment events fetched successfully.', 200, GatewayEventResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Payment events fetched successfully.'), 200, GatewayEventResource::collection(GenericQuery::apply($query, $request)));
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Support\Export;
 
-use App\Enums\ReservationChannels;
 use App\Models\Guest;
 
 /**
@@ -13,7 +12,7 @@ class GuestsExport extends ModuleExport
 {
     public function title(): string
     {
-        return 'Guests';
+        return __('labels.exports.titles.guests');
     }
 
     protected function relations(): array
@@ -37,7 +36,7 @@ class GuestsExport extends ModuleExport
             'Nationality' => fn (Guest $g) => $g->nationality,
             'Loyalty Status' => fn (Guest $g) => $g->loyalty_status,
             'VIP' => fn (Guest $g) => $this->yesNo($g->is_vip),
-            'Channel' => fn (Guest $g) => $this->label($g->channel, ReservationChannels::class),
+            'Channel' => fn (Guest $g) => $this->channel($g->channel),
             'External ID' => fn (Guest $g) => $g->external_id,
             'Created At' => fn (Guest $g) => $g->created_at,
         ];

@@ -2,6 +2,8 @@
 
 namespace App\Support\Import\Reservations;
 
+use App\Support\Import\ArabicText;
+use App\Support\Localization\Words;
 use Maatwebsite\Excel\Concerns\WithFormatData;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
@@ -19,8 +21,6 @@ use Throwable;
  */
 class ImportFileReader
 {
-    private const UNREADABLE = 'The file could not be read. Upload an .xlsx, .xls or .csv file with a header row.';
-
     /**
      * @param  array<int|string, ?string>|null  $columnMap  sheet position => canonical field, or null to leave it unread
      * @return array{rows: list<array{row_number: int, values: array<string, mixed>}>, unrecognized: list<string>}
@@ -108,16 +108,17 @@ class ImportFileReader
         } catch (Throwable $e) {
             report($e);
 
-            throw new ImportFailed(self::UNREADABLE);
+            throw new ImportFailed(__('The file could not be read. Upload an .xlsx, .xls or .csv file with a header row.'));
         }
     }
 
     /**
-     * "Guest Phone", "guest-phone" and "GUEST_PHONE" are one header.
+     * "Guest Phone", "guest-phone" and "GUEST_PHONE" are one header. So are the
+     * ways one Arabic word is typed: "معرّف" and "معرف", "الأول" and "الاول".
      */
     public static function normalizeHeader(mixed $header): string
     {
-        $header = mb_strtolower(trim((string) $header));
+        $header = mb_strtolower(ArabicText::fold(trim((string) $header)));
         $header = preg_replace('/[^\p{L}\p{N}]+/u', '_', $header);
 
         return trim($header, '_');
@@ -188,15 +189,15 @@ class ImportFileReader
     private function assertRequiredColumns(array $columns): void
     {
         $present = array_filter($columns);
-        $missing = array_values(array_diff(config('reservation_import.required_columns', []), $present));
+        $missing = array_map(ImportFields::name(...), array_values(array_diff(config('reservation_import.required_columns', []), $present)));
 
         $identifiers = config('reservation_import.guest_identifier_columns', []);
         if (array_intersect($identifiers, $present) === []) {
-            $missing[] = implode(' or ', $identifiers);
+            $missing[] = implode(__('words.or'), array_map(ImportFields::name(...), $identifiers));
         }
 
         if ($missing !== []) {
-            throw new ImportFailed('The file is missing required columns: '.implode(', ', $missing).'. Add them to the header row and upload it again.');
+            throw new ImportFailed(__('The file is missing required columns: :columns. Add them to the header row and upload it again.', ['columns' => Words::list($missing)]));
         }
     }
 

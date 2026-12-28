@@ -50,4 +50,6 @@ return [
     'reservation_payment' => 'الحجز :code',
 
     'room_type_description' => 'أُنشئ تلقائيًا؛ راجع السعة والسعر.',
+
+    'imported_cancelled' => 'استُورد مع حجز ملغى أو سُجّل كعدم حضور.',
 ];

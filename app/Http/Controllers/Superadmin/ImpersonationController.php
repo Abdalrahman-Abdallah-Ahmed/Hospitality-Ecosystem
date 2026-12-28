@@ -20,7 +20,7 @@ class ImpersonationController extends Controller
     {
         $token = $this->impersonation->start($request->user(), $user);
 
-        return apiResponse('Impersonation started successfully.', 200, [
+        return apiResponse(__('Impersonation started successfully.'), 200, [
             'token' => $token->plainTextToken,
             'token_id' => $token->accessToken->getKey(),
             'expires_at' => $token->accessToken->expires_at->toIso8601String(),
@@ -30,10 +30,10 @@ class ImpersonationController extends Controller
     public function end(EndImpersonationRequest $request): JsonResponse
     {
         if (! $this->impersonation->end((int) $request->validated('token_id'))) {
-            return apiResponse('This is not a running impersonation session.', 404);
+            return apiResponse(__('This is not a running impersonation session.'), 404);
         }
 
-        return apiResponse('Impersonation ended successfully.');
+        return apiResponse(__('Impersonation ended successfully.'));
     }
 
     /**
@@ -46,6 +46,6 @@ class ImpersonationController extends Controller
     {
         abort_if($user->isSuperAdmin(), 404);
 
-        return apiResponse('Impersonation ended successfully.', 200, ['ended' => $this->impersonation->endAllFor($user)]);
+        return apiResponse(__('Impersonation ended successfully.'), 200, ['ended' => $this->impersonation->endAllFor($user)]);
     }
 }

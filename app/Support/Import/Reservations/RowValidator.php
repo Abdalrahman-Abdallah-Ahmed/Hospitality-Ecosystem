@@ -19,7 +19,7 @@ class RowValidator
         // Dates may be left empty on the further rows of a reservation; the
         // mapper requires them once the rows are merged.
         if ($row->arrival && $row->departure && $row->departure->lte($row->arrival)) {
-            $row->error('departure_date', "The departure ({$row->departure->toDateString()}) must be after the arrival ({$row->arrival->toDateString()}).");
+            $row->error('departure_date', __('The departure (:departure) must be after the arrival (:arrival).', ['departure' => $row->departure->toDateString(), 'arrival' => $row->arrival->toDateString()]));
         }
 
         foreach ($row->guests as $guest) {
@@ -42,16 +42,16 @@ class RowValidator
             return;
         }
 
-        $name = trim(($guest['first_name'] ?? '').' '.($guest['last_name'] ?? '')) ?: 'A guest';
+        $name = trim(($guest['first_name'] ?? '').' '.($guest['last_name'] ?? '')) ?: __('A guest');
 
         if ($guest['phone'] === null && $guest['email'] === null && $guest['external_id'] === null) {
-            $row->error($guest['field'] === 'guest' ? 'guest_phone' : $guest['field'], "{$name} has no phone, email or guest id. Add at least one.");
+            $row->error($guest['field'] === 'guest' ? 'guest_phone' : $guest['field'], __(':name has no phone, email or guest id. Add at least one.', ['name' => $name]));
 
             return;
         }
 
         if ($guest['phone'] === null && empty($guest['phone_dropped'])) {
-            $row->warn(ImportWarning::NO_PHONE, "{$name} has no phone number, so they cannot be recognized on WhatsApp until staff add one.");
+            $row->warn(ImportWarning::NO_PHONE, __(':name has no phone number, so they cannot be recognized on WhatsApp until staff add one.', ['name' => $name]));
         }
     }
 }

@@ -36,7 +36,7 @@ class Impersonation
     public function start(User $superAdmin, User $target): NewAccessToken
     {
         if ($target->isSuperAdmin()) {
-            throw new DomainRuleException('A super admin cannot be impersonated.');
+            throw new DomainRuleException(__('A super admin cannot be impersonated.'));
         }
 
         return DB::transaction(function () use ($superAdmin, $target) {

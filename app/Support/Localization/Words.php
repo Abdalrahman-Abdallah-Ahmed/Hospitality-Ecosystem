@@ -17,6 +17,18 @@ class Words
         return __('words.'.Str::snake(class_basename($status)).'.'.$status->value);
     }
 
+    /** A code inside a sentence, where English shows the code and other languages its name. */
+    public static function codeOr(string $code, string $name): string
+    {
+        return app()->getLocale() === Locale::DEFAULT ? $code : $name;
+    }
+
+    /** @param array<string> $items */
+    public static function list(array $items): string
+    {
+        return implode(__('words.comma'), $items);
+    }
+
     /** Refuses the relation invalidRelation() named ('rooms'). */
     public static function notYours(string $relation): string
     {

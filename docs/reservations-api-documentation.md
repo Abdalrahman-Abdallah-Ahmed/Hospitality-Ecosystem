@@ -475,6 +475,8 @@ One row per reservation: Room Types and Rooms list the live room lines (cancelle
 
 ### Audit
 
+**Language (spec 053):** the file follows `X-Locale`: headings, statuses, yes/no, the sheet name and known channels. In Arabic the Excel sheet is right to left. Dates stay dates and amounts numbers, with Western digits. File names, text people typed and SQL files are the same in both languages. This holds for all four list exports.
+
 Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the search/sort/filters used, `row_count`) when the download starts, so it records an export that was started; `row_count` is the records matching at that moment (a record written while a CSV or SQL file streams can make the file differ by that record; the SQL file's last line says how many it holds). A refusal over the limit writes `hotel.<module>_export_refused` with `matching` and `max_rows`. No record content is stored in either.
 
 ## 2. Create a Reservation
@@ -897,6 +899,16 @@ Missing columns aren't checked at upload: the import fails in the background and
 A hotel runs **one import at a time**. A newer upload waits as `queued` and runs after the
 current one, in upload order. Different hotels run in parallel.
 
+### Arabic files (spec 053)
+
+- Headings, statuses and yes/no are recognised in Arabic and English, also mixed in one file. Every heading of an
+  Arabic export is read like its English one.
+- Arabic digits are read, and `٫` `٬` `،` in amounts as `.` `,` `,`.
+- `reason`, `warnings[].message` and `failure_reason` are written when the import runs, in the **uploader's** language
+  (the hotel's, once the uploader is deleted), and never change afterwards. `outcome`, `stage`, `fields` and
+  `warnings[].code` stay codes.
+- On the mapping screen `fields[].label` follows `X-Locale`; `key` does not change.
+
 ### The import record
 
 ```json
@@ -965,6 +977,8 @@ All rows of one reservation share its outcome. Warnings never change the outcome
 | `booking_unresolved` | A booking's activity name matched no activity (or two); the booking was left out |
 
 ### Report download
+
+The file follows `X-Locale`: Arabic headings, outcomes and field names, right to left.
 
 `GET /api/reservation/imports/{id}/report` returns `import-{id}-report.xlsx`, with one line
 per non-imported row and one per warning (`row_number`, `external_reference`, `outcome`,

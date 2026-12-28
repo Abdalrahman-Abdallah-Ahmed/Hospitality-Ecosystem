@@ -8,8 +8,10 @@ use App\Enums\PhoneProblem;
 use App\Enums\ReservationStatus;
 use App\Models\Hotel;
 use App\Support\Import\AmountParser;
+use App\Support\Import\ArabicText;
 use App\Support\Import\DateParser;
 use App\Support\Import\Digits;
+use App\Support\Localization\Words;
 use App\Support\Money\Currencies;
 use App\Support\PhoneNormalizer;
 use Carbon\CarbonImmutable;
@@ -60,11 +62,11 @@ class RowNormalizer
 
     /**
      * A legacy status label in the comparison form: lower-case, with spaces,
-     * dashes and underscores folded to one space.
+     * dashes and underscores folded to one space, and Arabic spellings to one.
      */
     public static function statusKey(string $label): string
     {
-        return trim(preg_replace('/[\s_\-]+/', ' ', mb_strtolower($label)));
+        return trim(preg_replace('/[\s_\-]+/', ' ', mb_strtolower(ArabicText::fold($label))));
     }
 
     /** @param array<string, mixed> $values */
@@ -90,7 +92,7 @@ class RowNormalizer
 
         $date = DateParser::parse($raw, $order);
         if (! $date) {
-            $row->error($column, "\"{$raw}\" in {$column} is not a date this import can read. Use a format like 2025-09-12 or 12/09/2025.");
+            $row->error($column, __('":value" in :field is not a date this import can read. Use a format like 2025-09-12 or 12/09/2025.', ['value' => $raw, 'field' => ImportFields::name($column)]));
         }
 
         return $date;
@@ -111,7 +113,7 @@ class RowNormalizer
 
         $status = $this->statusLabels()[self::statusKey($raw)] ?? null;
         if (! $status) {
-            $row->error('status', "\"{$raw}\" is not a reservation status this import knows. Use confirmed, pending, cancelled, checked in, checked out or no show.");
+            $row->error('status', __('":value" is not a reservation status this import knows. Use confirmed, pending, cancelled, checked in, checked out or no show.', ['value' => $raw]));
         }
 
         $row->status = $status;
@@ -142,7 +144,7 @@ class RowNormalizer
 
         $value = is_numeric($raw) && (float) $raw == (int) $raw ? (int) $raw : null;
         if ($value === null || $value < $min) {
-            $row->error($column, "{$column} must be a whole number of at least {$min}; the file has \"{$raw}\".");
+            $row->error($column, __(':field must be a whole number of at least :min; the file has ":value".', ['field' => ImportFields::name($column), 'min' => $min, 'value' => $raw]));
 
             return null;
         }
@@ -162,14 +164,14 @@ class RowNormalizer
         }
 
         $ages = [];
-        foreach (preg_split('/[,;\/|]+/', (string) $raw) as $item) {
+        foreach (preg_split('/[,;\/|]+/', Digits::numeric((string) $raw)) as $item) {
             $item = trim($item);
             if ($item === '') {
                 continue;
             }
 
             if (! ctype_digit($item) || (int) $item > 17) {
-                $row->error('children_ages', "children_ages must list whole-number ages from 0 to 17; the file has \"{$raw}\".");
+                $row->error('children_ages', __(':field must list whole-number ages from 0 to 17; the file has ":value".', ['field' => ImportFields::name('children_ages'), 'value' => $raw]));
 
                 return null;
             }
@@ -192,12 +194,12 @@ class RowNormalizer
             return (float) $raw;
         }
 
-        $amount = preg_replace('/[^\d.,\-]/', '', (string) $raw);
+        $amount = preg_replace('/[^\d.,\-]/', '', Digits::numeric((string) $raw));
 
         if ($decimalMark !== ImportDecimalMark::AUTO) {
             $value = AmountParser::marked($amount, $decimalMark);
             if ($value === null) {
-                $row->error('reservation_value', "reservation_value \"{$raw}\" doesn't match the decimal mark chosen for this file ({$decimalMark->value}).");
+                $row->error('reservation_value', __(':field ":value" doesn\'t match the decimal mark chosen for this file (:mark).', ['field' => ImportFields::name('reservation_value'), 'value' => $raw, 'mark' => Words::status($decimalMark)]));
             }
 
             return $value === null ? null : (float) $value;
@@ -206,13 +208,13 @@ class RowNormalizer
         $value = self::decimalAmount($amount);
 
         if ($value === null) {
-            $row->error('reservation_value', "reservation_value \"{$raw}\" can be read more than one way. Write it without thousands separators, like 1200 or 1200.50.");
+            $row->error('reservation_value', __(':field ":value" can be read more than one way. Write it without thousands separators, like 1200 or 1200.50.', ['field' => ImportFields::name('reservation_value'), 'value' => $raw]));
 
             return null;
         }
 
         if (! is_numeric($value)) {
-            $row->error('reservation_value', "reservation_value must be an amount; the file has \"{$raw}\".");
+            $row->error('reservation_value', __(':field must be an amount; the file has ":value".', ['field' => ImportFields::name('reservation_value'), 'value' => $raw]));
 
             return null;
         }
@@ -265,7 +267,7 @@ class RowNormalizer
 
         $currency = strtoupper($raw);
         if (! preg_match('/^[A-Z]{3}$/', $currency)) {
-            $row->error('currency', "currency must be a three-letter code such as USD or EGP; the file has \"{$raw}\".");
+            $row->error('currency', __(':field must be a three-letter code such as USD or EGP; the file has ":value".', ['field' => ImportFields::name('currency'), 'value' => $raw]));
 
             return null;
         }
@@ -315,7 +317,7 @@ class RowNormalizer
         }
 
         if (! is_array($list) || ! array_is_list($list) || collect($list)->contains(fn ($item) => ! is_array($item))) {
-            $row->error('guests', 'guests must be a JSON list of guest objects.');
+            $row->error('guests', __(':field must be a JSON list of guest objects.', ['field' => ImportFields::name('guests')]));
 
             return $guests;
         }
@@ -375,15 +377,15 @@ class RowNormalizer
         $phone = PhoneNormalizer::normalize($guest['phone'], $hotel->phoneCountry());
         $guest['phone'] = $phone['phone'] !== null ? ltrim($phone['phone'], '+') : null;
         if ($phone['problem'] === PhoneProblem::COUNTRY_UNKNOWN) {
-            $row->warn($phone['problem']->value, "The phone number in {$field} has no country code and the hotel has none set, so the guest is imported without it. Set the hotel's country, or write the number with + and its country code.");
+            $row->warn($phone['problem']->value, __('The phone number in :field has no country code and the hotel has none set, so the guest is imported without it. Set the hotel\'s country, or write the number with + and its country code.', ['field' => ImportFields::name($field)]));
         } elseif ($phone['problem'] === PhoneProblem::UNRECOGNIZED) {
-            $row->warn($phone['problem']->value, "The phone number in {$field} is not a valid number for the hotel's country, so the guest is imported without it. Check it for a typo.");
+            $row->warn($phone['problem']->value, __('The phone number in :field is not a valid number for the hotel\'s country, so the guest is imported without it. Check it for a typo.', ['field' => ImportFields::name($field)]));
         }
 
         if ($guest['email'] !== null) {
             $guest['email'] = mb_strtolower($guest['email']);
             if (! filter_var($guest['email'], FILTER_VALIDATE_EMAIL)) {
-                $row->error($field === 'guest' ? 'guest_email' : "{$field}.email", "\"{$guest['email']}\" is not a valid email address.");
+                $row->error($field === 'guest' ? 'guest_email' : "{$field}.email", __('":email" is not a valid email address.', ['email' => $guest['email']]));
             }
         }
 
@@ -422,12 +424,13 @@ class RowNormalizer
             return $raw;
         }
 
-        $value = mb_strtolower(trim((string) $raw));
+        $value = self::statusKey(trim((string) $raw));
+        $means = fn (string $flag) => in_array($value, array_map(self::statusKey(...), config("reservation_import.flag_labels.{$flag}", [])), true);
 
         return match (true) {
-            in_array($value, ['1', 'true', 'yes', 'y', 'primary'], true) => true,
-            in_array($value, ['0', 'false', 'no', 'n'], true) => false,
-            default => tap(null, fn () => $row->error('is_primary', "is_primary must be yes or no; the file has \"{$raw}\".")),
+            $means('yes') => true,
+            $means('no') => false,
+            default => tap(null, fn () => $row->error('is_primary', __(':field must be yes or no; the file has ":value".', ['field' => ImportFields::name('is_primary'), 'value' => $raw]))),
         };
     }
 
@@ -444,7 +447,7 @@ class RowNormalizer
 
         $date = $this->date($row, $values, 'activity_date', $order);
         if (! $date && ! isset($row->errors['activity_date'])) {
-            $row->error('activity_date', "The booking for \"{$name}\" needs an activity_date.");
+            $row->error('activity_date', __('The booking for ":activity" needs an :field.', ['activity' => $name, 'field' => ImportFields::name('activity_date')]));
         }
 
         return [
@@ -482,7 +485,7 @@ class RowNormalizer
             }
         }
 
-        $row->error('activity_time', "activity_time must be a time such as 18:30; the file has \"{$raw}\".");
+        $row->error('activity_time', __(':field must be a time such as 18:30; the file has ":value".', ['field' => ImportFields::name('activity_time'), 'value' => $raw]));
 
         return null;
     }

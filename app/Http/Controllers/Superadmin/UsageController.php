@@ -56,7 +56,7 @@ class UsageController extends Controller
             ))
             ->values();
 
-        return apiResponse('Usage fetched successfully.', 200, [
+        return apiResponse(__('Usage fetched successfully.'), 200, [
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'accounts' => $accounts,

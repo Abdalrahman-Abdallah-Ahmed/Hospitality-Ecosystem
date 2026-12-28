@@ -35,7 +35,7 @@ class ReservationImportCompleter
 
     public function fail(ReservationImport $import, string $reason): void
     {
-        $this->recorder->settleUnwritten($import, 'Not imported: the import stopped before this row was written. Upload the file again to import it.');
+        $this->recorder->settleUnwritten($import, __('Not imported: the import stopped before this row was written. Upload the file again to import it.'));
         $this->recorder->refreshTotals($import);
         $import->update(['status' => ImportStatus::FAILED, 'failure_reason' => $reason, 'finished_at' => now()]);
         $this->cleanUp($import);

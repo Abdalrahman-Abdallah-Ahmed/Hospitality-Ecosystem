@@ -44,7 +44,7 @@ class ReservationImportPreviewController extends Controller
 
         $hotel = resolveHotel($request->user());
         if (! $hotel) {
-            throw ValidationException::withMessages(['hotel_id' => 'Name a valid hotel to import into.']);
+            throw ValidationException::withMessages(['hotel_id' => __('Name a valid hotel to import into.')]);
         }
 
         // Read before storing, so an unreadable file leaves nothing behind.
@@ -70,7 +70,7 @@ class ReservationImportPreviewController extends Controller
         ]);
         $preview->save();
 
-        return apiResponse('Upload ready to map.', 201, $this->screen($preview->load('uploader', 'imports')));
+        return apiResponse(__('Upload ready to map.'), 201, $this->screen($preview->load('uploader', 'imports')));
     }
 
     public function index(GenericIndexRequest $request): JsonResponse
@@ -84,7 +84,7 @@ class ReservationImportPreviewController extends Controller
             ->orderByDesc('id')
             ->paginate($request->integer('per_page', 15));
 
-        return apiResponse('Uploads waiting to be mapped fetched successfully.', 200, ReservationImportPreviewResource::collection($previews));
+        return apiResponse(__('Uploads waiting to be mapped fetched successfully.'), 200, ReservationImportPreviewResource::collection($previews));
     }
 
     public function show(ShowReservationImportPreviewRequest $request, ReservationImportPreview $reservationImportPreview): JsonResponse
@@ -93,7 +93,7 @@ class ReservationImportPreviewController extends Controller
 
         $headerRow = $request->validated('header_row');
 
-        return apiResponse('Upload fetched successfully.', 200, $this->screen($reservationImportPreview->load('uploader', 'imports'), $headerRow === null ? null : (int) $headerRow));
+        return apiResponse(__('Upload fetched successfully.'), 200, $this->screen($reservationImportPreview->load('uploader', 'imports'), $headerRow === null ? null : (int) $headerRow));
     }
 
     public function confirm(ConfirmReservationImportPreviewRequest $request, ReservationImportPreview $reservationImportPreview): JsonResponse
@@ -132,7 +132,7 @@ class ReservationImportPreviewController extends Controller
 
         PrepareReservationImportJob::dispatch($import->id)->afterCommit();
 
-        return apiResponse('Reservation import queued.', 202, new ReservationImportResource($import->refresh()->load('uploader')->setAttribute('warned_rows_count', 0)));
+        return apiResponse(__('Reservation import queued.'), 202, new ReservationImportResource($import->refresh()->load('uploader')->setAttribute('warned_rows_count', 0)));
     }
 
     public function destroy(ReservationImportPreview $reservationImportPreview): JsonResponse
@@ -142,7 +142,7 @@ class ReservationImportPreviewController extends Controller
         Storage::disk(config('reservation_import.disk'))->delete($reservationImportPreview->file_path);
         $reservationImportPreview->delete();
 
-        return apiResponse('Upload discarded.', 200);
+        return apiResponse(__('Upload discarded.'), 200);
     }
 
     /**

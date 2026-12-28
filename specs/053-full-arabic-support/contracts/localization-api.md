@@ -24,6 +24,7 @@ Clients must read `body.reason`, not the message.
 | 403 | `super_admin_token` | A super admin's own token on a hotel route |
 | 403 | `unauthorized` | A policy refused the action |
 | 422 | `account_has_owner` | A second owner for an account |
+| 422 | `staff_have_account_role` | Moving a hotel whose staff are attached to its account (Stage 5) |
 
 The shape of the rest of each response does not change. The status shown for `account_has_owner` is the
 one returned today.

@@ -34,7 +34,7 @@ class OrderController extends Controller
     {
         $query = Order::query()->where('hotel_group_id', $account->id)->with('lines')->withPaymentState()->latest();
 
-        return apiResponse('Orders fetched successfully.', 200, OrderResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Orders fetched successfully.'), 200, OrderResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function markPaid(Request $request, Order $order): JsonResponse
@@ -44,7 +44,7 @@ class OrderController extends Controller
         // Kept from spec 034: now a manual payment with method `other` (spec 036).
         $order = $this->payments->confirmPaid($order, $data['reference'], PaymentDetails::manual(PaymentMethodKind::OTHER, now(), $request->user()));
 
-        return apiResponse('Order marked paid.', 200, OrderResource::make($order->load(['lines', 'payment'])));
+        return apiResponse(__('Order marked paid.'), 200, OrderResource::make($order->load(['lines', 'payment'])));
     }
 
     /** Record a payment received outside the gateway (spec 036, FR-026). */
@@ -60,7 +60,7 @@ class OrderController extends Controller
             $data['note'] ?? null,
         ));
 
-        return apiResponse($existed ? 'Payment already recorded.' : 'Payment recorded.', $existed ? 200 : 201, OrderResource::make($order->load(['lines', 'payment'])));
+        return apiResponse($existed ? __('Payment already recorded.') : __('Payment recorded.'), $existed ? 200 : 201, OrderResource::make($order->load(['lines', 'payment'])));
     }
 
     /** Void an order, or add a correction of a given net amount (FR-024). */
@@ -83,6 +83,6 @@ class OrderController extends Controller
 
         EventLogger::recordPlatform('billing.order_adjusted', $adjustment, context: ['reason' => $data['reason']]);
 
-        return apiResponse('Adjustment recorded.', 201, OrderResource::make($adjustment->load('lines')));
+        return apiResponse(__('Adjustment recorded.'), 201, OrderResource::make($adjustment->load('lines')));
     }
 }

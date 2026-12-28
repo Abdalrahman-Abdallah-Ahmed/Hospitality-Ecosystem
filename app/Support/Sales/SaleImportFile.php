@@ -42,7 +42,13 @@ class SaleImportFile
     /** @var list<array{row: ?int, column: ?string, message: string}> */
     public array $errors = [];
 
-    private function __construct(private readonly Hotel $hotel) {}
+    /** @var array<string, SaleCategory> */
+    private readonly array $categories;
+
+    private function __construct(private readonly Hotel $hotel)
+    {
+        $this->categories = SaleImportTemplate::categoriesByName();
+    }
 
     public static function check(Hotel $hotel, UploadedFile $upload): self
     {
@@ -67,21 +73,22 @@ class SaleImportFile
             $sheet = Excel::toArray($this->reader($upload), $upload)[0] ?? [];
         } catch (Throwable $e) {
             report($e);
-            $this->error(null, null, 'The file could not be read. Upload the template as .xlsx, .xls or .csv.');
+            $this->error(null, null, __('The file could not be read. Upload the template as .xlsx, .xls or .csv.'));
 
             return [];
         }
 
+        $known = SaleImportTemplate::columnsByHeading();
         $columns = [];
         foreach (array_shift($sheet) ?? [] as $position => $header) {
-            $column = ImportFileReader::normalizeHeader($header);
-            if (in_array($column, SaleImportTemplate::headers(), true) && ! in_array($column, $columns, true)) {
+            $column = $known[ImportFileReader::normalizeHeader($header)] ?? null;
+            if ($column !== null && ! in_array($column, $columns, true)) {
                 $columns[$position] = $column;
             }
         }
 
         foreach (array_diff(SaleImportTemplate::REQUIRED, $columns) as $missing) {
-            $this->error(null, $missing, "The file has no {$missing} column. Use the template.");
+            $this->error(null, $missing, __('The file has no :column column. Use the template.', ['column' => SaleImportTemplate::heading($missing)]));
         }
 
         $rows = [];
@@ -93,11 +100,11 @@ class SaleImportFile
         }
 
         if ($this->errors === [] && $rows === []) {
-            $this->error(null, null, 'The file has no sales in it.');
+            $this->error(null, null, __('The file has no sales in it.'));
         }
 
         if ($rows !== [] && array_key_last($rows) > self::MAX_ROWS + 1) {
-            $this->error(null, null, 'The file has more than '.number_format(self::MAX_ROWS).' rows. Split it and upload each part.');
+            $this->error(null, null, __('The file has more than :max rows. Split it and upload each part.', ['max' => number_format(self::MAX_ROWS)]));
         }
 
         return $rows;
@@ -154,11 +161,11 @@ class SaleImportFile
             }
 
             if ($receipt === null) {
-                $this->error($number, 'receipt_number', 'Enter the receipt number, formatted as text.');
+                $this->error($number, 'receipt_number', __('Enter the receipt number, formatted as text.'));
             } elseif (mb_strlen($receipt) > 100) {
-                $this->error($number, 'receipt_number', 'The receipt number is longer than 100 characters.');
+                $this->error($number, 'receipt_number', __('The receipt number is longer than 100 characters.'));
             } elseif (isset($repeated[$receipt])) {
-                $this->error($number, 'receipt_number', "Receipt {$receipt} is in the file more than once.");
+                $this->error($number, 'receipt_number', __('Receipt :receipt is in the file more than once.', ['receipt' => $receipt]));
             }
 
             $parsed[$number] = ['receipt_number' => $receipt, ...$this->fields($number, $values)];
@@ -175,31 +182,31 @@ class SaleImportFile
     {
         $item = trim((string) ($values['item'] ?? ''));
         if ($item === '' || mb_strlen($item) > 255) {
-            $this->error($row, 'item', $item === '' ? 'Enter what was sold.' : 'The item is longer than 255 characters.');
+            $this->error($row, 'item', $item === '' ? __('Enter what was sold.') : __('The item is longer than 255 characters.'));
         }
 
-        $category = SaleCategory::tryFrom(ImportFileReader::normalizeHeader($values['category'] ?? null));
+        $category = $this->categories[ImportFileReader::normalizeHeader($values['category'] ?? null)] ?? null;
         if ($category === null) {
-            $this->error($row, 'category', 'The category must be one of: '.SaleCategory::list().'.');
+            $this->error($row, 'category', __('The category must be one of: :categories.', ['categories' => SaleCategory::list()]));
         } elseif ($category === SaleCategory::ROOMS) {
             $this->error($row, 'category', SaleCategory::roomsRefusal());
         }
 
         $amount = AmountParser::money($values['amount'] ?? null);
         if ($amount === null) {
-            $this->error($row, 'amount', 'The amount must be above zero and written like 1200.50 or 1,200.50.');
+            $this->error($row, 'amount', __('The amount must be above zero and written like 1200.50 or 1,200.50.'));
         }
 
         $soldAt = $this->time($values['time'] ?? null);
         if ($soldAt === null) {
-            $this->error($row, 'time', 'Write the date and time like 2026-12-25 14:30.');
+            $this->error($row, 'time', __('Write the date and time like 2026-12-25 14:30.'));
         } elseif ($soldAt->isFuture()) {
-            $this->error($row, 'time', 'The time of sale cannot be in the future.');
+            $this->error($row, 'time', __('The time of sale cannot be in the future.'));
         }
 
         $currency = strtoupper(trim((string) ($values['currency'] ?? ''))) ?: null;
         if ($currency !== null && ! preg_match('/^[A-Z]{3}$/', $currency)) {
-            $this->error($row, 'currency', 'The currency must be three letters, like USD.');
+            $this->error($row, 'currency', __('The currency must be three letters, like USD.'));
         } elseif ($currency !== null && blank($values['booking_code'] ?? null) && ! $this->hotel->acceptsCurrency($currency)) {
             // A booking's own currency is checked against the booking instead.
             $this->error($row, 'currency', Currencies::message($currency));
@@ -235,7 +242,7 @@ class SaleImportFile
             $booking = null;
 
             if ($roomNumber !== null && $roomId === null) {
-                $this->error($row, 'room_number', "There is no room {$roomNumber}.");
+                $this->error($row, 'room_number', __('There is no room :room.', ['room' => $roomNumber]));
             } elseif ($roomNumber !== null && $soldAt !== null) {
                 $stay = $occupancy->stayIn($roomNumber, $soldAt);
             }
@@ -282,10 +289,10 @@ class SaleImportFile
     private function checkBooking(int $row, string $code, int $uses, ?Booking $booking, ?string $currency): void
     {
         $why = match (true) {
-            $booking === null => "There is no booking {$code}.",
-            $uses > 1 => "Booking {$code} is in the file more than once. A booking is paid with one sale.",
+            $booking === null => __('There is no booking :code.', ['code' => $code]),
+            $uses > 1 => __('Booking :code is in the file more than once. A booking is paid with one sale.', ['code' => $code]),
             ! $booking->canBePaid() => __('Booking :code cannot be paid: it is :reason.', ['code' => $code, 'reason' => $booking->paymentRefusal()]),
-            $currency !== null && $booking->currency !== null && $currency !== $booking->currency => "Booking {$code} is in {$booking->currency}, not {$currency}.",
+            $currency !== null && $booking->currency !== null && $currency !== $booking->currency => __('Booking :code is in :booking_currency, not :currency.', ['code' => $code, 'booking_currency' => $booking->currency, 'currency' => $currency]),
             default => null,
         };
 

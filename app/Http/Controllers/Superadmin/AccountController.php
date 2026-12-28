@@ -45,47 +45,47 @@ class AccountController extends Controller
             $query->whereHas('subscription.planVersion', fn ($version) => $version->where('plan_id', $planId));
         }
 
-        return apiResponse('Accounts fetched successfully.', 200, AccountResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Accounts fetched successfully.'), 200, AccountResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function store(StoreAccountRequest $request): JsonResponse
     {
         $account = $this->accounts->create($request->validated());
 
-        return apiResponse('Account created successfully.', 201, $this->resource($account));
+        return apiResponse(__('Account created successfully.'), 201, $this->resource($account));
     }
 
     public function show(HotelGroup $account): JsonResponse
     {
-        return apiResponse('Account fetched successfully.', 200, $this->resource($account));
+        return apiResponse(__('Account fetched successfully.'), 200, $this->resource($account));
     }
 
     public function update(UpdateAccountRequest $request, HotelGroup $account): JsonResponse
     {
         $account = $this->accounts->update($account, $request->validated());
 
-        return apiResponse('Account updated successfully.', 200, $this->resource($account));
+        return apiResponse(__('Account updated successfully.'), 200, $this->resource($account));
     }
 
     public function destroy(HotelGroup $account): JsonResponse
     {
         $this->accounts->delete($account);
 
-        return apiResponse('Account deleted successfully.');
+        return apiResponse(__('Account deleted successfully.'));
     }
 
     public function suspend(SuspendRequest $request, HotelGroup $account): JsonResponse
     {
         $account = $this->suspension->suspendAccount($account, $request->validated('reason'), $request->user());
 
-        return apiResponse('Account suspended successfully.', 200, $this->resource($account));
+        return apiResponse(__('Account suspended successfully.'), 200, $this->resource($account));
     }
 
     public function reactivate(HotelGroup $account): JsonResponse
     {
         $account = $this->suspension->reactivateAccount($account);
 
-        return apiResponse('Account reactivated successfully.', 200, $this->resource($account));
+        return apiResponse(__('Account reactivated successfully.'), 200, $this->resource($account));
     }
 
     /**

@@ -182,6 +182,10 @@ Download `GET /api/sales/import/template` (`.xlsx`), fill it in, and send it as 
 | `room_number` | no | must exist; the guest who was there then gets the sale |
 | `booking_code` | no | pays that booking; decides the guest |
 
+**Arabic (spec 053):** with `X-Locale: ar` the template has Arabic headings and help, right to left. An import reads both
+languages whatever the header, also mixed in one file: headings, categories (`المأكولات والمشروبات` = `food_drinks`) and
+Arabic digits. `message` follows `X-Locale`; `column` stays the code.
+
 All rows are saved, or none:
 
 ```json

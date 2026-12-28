@@ -6,7 +6,9 @@
 */
 
 return [
+    'or' => ' أو ',
     'and' => ' و',
+    'comma' => '، ',
     'list_separator' => '؛ ',
     'unassigned' => 'دون غرفة محددة',
 
@@ -131,4 +133,59 @@ return [
         'invalid' => 'غير صالحة',
         'unresolved' => 'غير محسومة',
     ],
+
+    // Where a reservation import stopped.
+    'import_stage' => [
+        'start' => 'البداية',
+        'parse' => 'قراءة الملف',
+        'normalize' => 'قراءة القيم',
+        'validate' => 'التحقق',
+        'map' => 'تجميع الحجوزات',
+        'import' => 'الحفظ',
+        'report' => 'التقرير',
+    ],
+
+    // What an import sentence names besides its fields (ImportFields).
+    'import_parts' => [
+        'guest' => 'النزيل',
+        'rooms' => 'الغرف',
+        'primary guest' => 'النزيل الرئيسي',
+    ],
+
+    // The headings of the sales template. A file may use either language.
+    'sale_import_columns' => [
+        'receipt_number' => 'رقم الإيصال',
+        'item' => 'البند',
+        'category' => 'الفئة',
+        'amount' => 'المبلغ',
+        'time' => 'وقت البيع',
+        'currency' => 'العملة',
+        'room_number' => 'رقم الغرفة',
+        'booking_code' => 'رمز حجز النشاط',
+    ],
+
+    // The state of a guest memory extraction.
+    'guest_memory_extraction_status' => [
+        'running' => 'قيد التنفيذ',
+        'pending_retry' => 'بانتظار إعادة المحاولة',
+        'extracted' => 'مكتمل',
+        'skipped_no_messages' => 'متجاوز لعدم وجود رسائل',
+        'skipped_disabled' => 'متجاوز لأن ذاكرة النزلاء متوقفة',
+        'skipped_spend_ceiling' => 'متجاوز لبلوغ حد الإنفاق',
+        'skipped_subscription_inactive' => 'متجاوز لأن الاشتراك غير نشط',
+        'skipped_credits_exhausted' => 'متجاوز لنفاد الرصيد',
+        'failed' => 'فاشل',
+    ],
+
+    // The headings of the reservation import's report.
+    'import_report_columns' => [
+        'row_number' => 'رقم الصف',
+        'external_reference' => 'رقم الحجز',
+        'outcome' => 'النتيجة',
+        'fields' => 'الحقول',
+        'reason' => 'السبب',
+        'warning' => 'التحذير',
+    ],
+
+    'import_decimal_mark' => ['dot' => 'النقطة', 'comma' => 'الفاصلة'],
 ];

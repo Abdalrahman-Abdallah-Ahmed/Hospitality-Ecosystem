@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\GuestMemoryExtractionResource;
 use App\Jobs\ExtractGuestMemoriesJob;
 use App\Models\GuestMemoryExtraction;
+use App\Support\Localization\Words;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -33,7 +34,7 @@ class GuestMemoryExtractionController extends Controller
             ->latest('updated_at')
             ->paginate($validated['per_page'] ?? 25);
 
-        return apiResponse('Guest memory extractions fetched successfully.', 200, GuestMemoryExtractionResource::collection($extractions));
+        return apiResponse(__('Guest memory extractions fetched successfully.'), 200, GuestMemoryExtractionResource::collection($extractions));
     }
 
     /**
@@ -45,7 +46,7 @@ class GuestMemoryExtractionController extends Controller
         $extraction = GuestMemoryExtraction::withoutGlobalScope('hotel')->findOrFail($extraction);
 
         if (! $extraction->status->isRerunnable()) {
-            return apiResponse("An extraction that is {$extraction->status->value} cannot be re-run.", 422);
+            return apiResponse(__('An extraction that is :status cannot be re-run.', ['status' => Words::status($extraction->status)]), 422);
         }
 
         $extraction->forceFill([
@@ -56,6 +57,6 @@ class GuestMemoryExtractionController extends Controller
 
         ExtractGuestMemoriesJob::dispatch($extraction->hotel_id, $extraction->guest_id, $extraction->reservation_id);
 
-        return apiResponse('Extraction re-run queued.', 202, GuestMemoryExtractionResource::make($extraction));
+        return apiResponse(__('Extraction re-run queued.'), 202, GuestMemoryExtractionResource::make($extraction));
     }
 }

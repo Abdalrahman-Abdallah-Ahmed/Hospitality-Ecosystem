@@ -1,4 +1,4 @@
-@php($rtl = app()->getLocale() === 'ar') {{-- Spec 053: Arabic reads right to left. --}}
+@php($rtl = \App\Support\Localization\Locale::isRtl()) {{-- Spec 053: Arabic reads right to left. --}}
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ $rtl ? 'rtl' : 'ltr' }}">
 <head>

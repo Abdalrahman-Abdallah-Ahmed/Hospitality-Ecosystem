@@ -22,6 +22,6 @@ class TeamController extends Controller
     {
         $query = Team::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->with('hotel');
 
-        return apiResponse('Teams fetched successfully.', 200, TeamResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Teams fetched successfully.'), 200, TeamResource::collection(GenericQuery::apply($query, $request)));
     }
 }

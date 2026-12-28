@@ -53,9 +53,9 @@ class SuperadminDashboardRequest extends FormRequest
             [$from, $to] = $this->window();
 
             if ($to->lt($from)) {
-                $validator->errors()->add('to', 'The to date must be on or after the from date.');
+                $validator->errors()->add('to', __('The to date must be on or after the from date.'));
             } elseif ($to->copy()->startOfDay()->gt($from->copy()->addMonthsNoOverflow(self::MAX_MONTHS))) {
-                $validator->errors()->add($this->filled('to') ? 'to' : 'from', 'The window can be at most 12 months.');
+                $validator->errors()->add($this->filled('to') ? 'to' : 'from', __('The window can be at most 12 months.'));
             }
         }];
     }

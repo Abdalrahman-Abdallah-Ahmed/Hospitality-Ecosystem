@@ -174,7 +174,7 @@ it('stamps contact even when the AI call throws', function () {
     $job = contactJob($guest, $stay->reservation);
     runContactJob($job);
 
-    expect($job->inbound->fresh()->reply_text)->toBe(ProcessInboundWhatsAppMessageJob::FAILED_REPLY)
+    expect($job->inbound->fresh()->reply_text)->toBe(__('concierge.failed_reply', [], 'en'))
         ->and($guest->fresh()->first_contacted_at)->not->toBeNull()
         ->and($stay->fresh()->first_contacted_at)->not->toBeNull();
 });

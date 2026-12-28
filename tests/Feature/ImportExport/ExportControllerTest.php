@@ -1,6 +1,13 @@
 <?php
 
+use App\Enums\ActivityAudience;
+use App\Enums\BookingOrigin;
+use App\Enums\BookingStatus;
+use App\Enums\ChargeModel;
 use App\Enums\Permission;
+use App\Enums\PriceBasis;
+use App\Enums\ReservationChannels;
+use App\Enums\ReservationStatus;
 use App\Enums\UserRole;
 use App\Models\Activity;
 use App\Models\ActivityCategory;
@@ -13,6 +20,7 @@ use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\StaffRole;
 use App\Models\User;
+use App\Support\Localization\Labels;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -509,4 +517,99 @@ it('reads the CSV under the hotel scope even though it streams after the request
     TenantContext::reset();
 
     expect(exportColumn(csvRows($response), 'First Name'))->toBe(['Mine']);
+});
+
+/*
+| Arabic files (spec 053, stage 5)
+*/
+
+/** One record of every list, with a value in each status, date, amount and yes/no column. */
+function exportArabicFixture(): User
+{
+    test()->travelTo('2026-12-01 12:00:00');
+    [$admin, $hotel] = exportAdmin();
+    $guest = exportGuest($hotel, ['is_vip' => true]);
+    exportReservation($hotel, ['guest_id' => $guest->id, 'reservation_id' => 'RES-AR', 'status' => 'checked_in', 'reservation_value' => 450.5, 'source' => 'whatsapp']);
+    $activity = Activity::create(['hotel_id' => $hotel->id, 'name' => 'Snorkel', 'price' => 35.5, 'currency' => 'USD', 'is_active' => true, 'available_from' => '2026-06-01', 'audience' => 'family']);
+    $booking = wp5Booking($hotel, ['guest_id' => $guest->id, 'activity_id' => $activity->id, 'scheduled_date' => '2026-12-10', 'channel' => 'desk']);
+    $booking->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->saveQuietly();
+    $activity->update(['is_active' => false]);
+
+    return $admin;
+}
+
+dataset('arabic exports', [
+    'reservations' => ['reservation', 'الحجوزات', ['رقم الحجز' => 'RES-AR', 'الحالة' => 'تم تسجيل الوصول', 'المصدر' => 'واتساب'], 'تاريخ الوصول', '2026-09-01', 'قيمة الحجز', 450.5],
+    'guests' => ['guest', 'النزلاء', ['الاسم الأول' => 'Ada', 'نزيل VIP' => 'نعم', 'القناة' => 'Booking.com'], 'وقت الإنشاء', '2026-12-01 12:00', null, null],
+    'bookings' => ['booking', 'حجوزات الأنشطة', ['الحالة' => 'مؤكد', 'طريقة الدفع' => 'الدفع في الموقع', 'المصدر' => 'طلب النزيل', 'القناة' => 'مكتب الاستقبال'], 'وقت التأكيد', '2026-12-01 12:00', 'القيمة', 60],
+    'activities' => ['activity', 'الأنشطة', ['نشط' => 'لا', 'أساس السعر' => 'للشخص', 'الفئة المستهدفة' => 'العائلات'], 'متاح من', '2026-06-01', 'السعر', 35.5],
+]);
+
+it('writes a CSV in Arabic: headings, statuses and yes/no', function (string $module, string $title, array $values, string $dateColumn, string $date) {
+    $admin = exportArabicFixture();
+    $this->withHeaders(['X-Locale' => 'ar']);
+
+    $rows = csvRows(exportGet($admin, "/api/{$module}/export")->assertOk());
+
+    expect(array_filter($rows[0], fn (string $heading) => ! isArabic($heading)))->toBe([])
+        ->and(exportColumn($rows, $dateColumn))->toBe([$date]);
+
+    foreach ($values as $heading => $value) {
+        expect(exportColumn($rows, $heading))->toBe([$value]);
+    }
+})->with('arabic exports');
+
+it('writes an Excel file in Arabic, right to left, with real dates and numbers', function (string $module, string $title, array $values, string $dateColumn, string $date, ?string $amountColumn, ?float $amount) {
+    $admin = exportArabicFixture();
+    $this->withHeaders(['X-Locale' => 'ar']);
+
+    $sheet = xlsxSheet(exportGet($admin, "/api/{$module}/export?format=xlsx")->assertOk());
+    $headings = $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0];
+    $cell = fn (string $heading) => $sheet->getCell([array_search($heading, $headings, true) + 1, 2]);
+
+    expect($sheet->getRightToLeft())->toBeTrue()
+        ->and($sheet->getTitle())->toBe($title)
+        ->and(array_filter($headings, fn (string $heading) => ! isArabic($heading)))->toBe([])
+        ->and(Date::isDateTime($cell($dateColumn)))->toBeTrue()
+        ->and(Date::excelToDateTimeObject($cell($dateColumn)->getValue())->format('Y-m-d'))->toBe(substr($date, 0, 10));
+
+    foreach ($values as $heading => $value) {
+        expect($cell($heading)->getValue())->toBe($value);
+    }
+
+    if ($amountColumn !== null) {
+        expect($cell($amountColumn)->getDataType())->toBe(DataType::TYPE_NUMERIC)
+            ->and($cell($amountColumn)->getValue())->toEqual($amount);
+    }
+})->with('arabic exports');
+
+it('keeps the English Excel left to right and the SQL the same in both languages', function () {
+    $admin = exportArabicFixture();
+
+    $sheet = xlsxSheet(exportGet($admin, '/api/reservation/export?format=xlsx')->assertOk());
+    $sql = exportBody(exportGet($admin, '/api/reservation/export?format=sql')->assertOk());
+    $this->withHeaders(['X-Locale' => 'ar']);
+
+    expect($sheet->getRightToLeft())->toBeFalse()
+        ->and(exportBody(exportGet($admin, '/api/reservation/export?format=sql')->assertOk()))->toBe($sql);
+});
+
+it('refuses an export above the row cap in Arabic', function () {
+    [$admin, $hotel] = exportAdmin();
+    config(['exports.max_rows' => 1]);
+    exportReservation($hotel);
+    exportReservation($hotel);
+
+    $message = $this->withHeaders([...exportHeaders(), 'X-Locale' => 'ar'])->actingAs($admin, 'sanctum')
+        ->getJson('/api/reservation/export')->assertUnprocessable()->json('message');
+
+    expect(isArabic($message))->toBeTrue()->and($message)->toContain('2');
+});
+
+it('names every exported status the same in English as before', function () {
+    foreach ([ReservationStatus::class, ReservationChannels::class, BookingStatus::class, ChargeModel::class, BookingOrigin::class, PriceBasis::class, ActivityAudience::class] as $enum) {
+        foreach ($enum::cases() as $case) {
+            expect(Labels::enum($case))->toBe(Str::headline($case->value));
+        }
+    }
 });

@@ -50,7 +50,7 @@ class Suspension
             $locked = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
 
             if ($locked->suspended_at !== null) {
-                throw new DomainRuleException('This is already suspended.', 422);
+                throw new DomainRuleException(__('This is already suspended.'), 422);
             }
 
             $locked->forceFill([
@@ -77,7 +77,7 @@ class Suspension
             $locked = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
 
             if ($locked->suspended_at === null) {
-                throw new DomainRuleException('This is not suspended.', 422);
+                throw new DomainRuleException(__('This is not suspended.'), 422);
             }
 
             $locked->forceFill([

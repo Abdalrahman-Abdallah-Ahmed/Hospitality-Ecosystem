@@ -168,17 +168,17 @@
 
 ### Tests
 
-- [ ] T055 [P] [US5] In `tests/Feature/ImportExport/ExportControllerTest.php` test for all four lists, in Excel and CSV, with `X-Locale: ar`: Arabic headings, statuses and yes/no; dates still dates and amounts still numbers; the Excel sheet is right to left; English output and SQL exports are unchanged
-- [ ] T056 [P] [US5] Write `tests/Feature/ImportExport/ArabicImportTest.php`: Arabic headings and statuses, and a file mixing both languages, map the same as English; every Arabic export heading that has an import field is recognised; Arabic-Indic digits are read; row problems, warnings and the report are in the uploader's language although a worker writes them
-- [ ] T057 [P] [US5] Add the same for the sales import and its template in `tests/Feature/Finance/`
+- [X] T055 [P] [US5] In `tests/Feature/ImportExport/ExportControllerTest.php` test for all four lists, in Excel and CSV, with `X-Locale: ar`: Arabic headings, statuses and yes/no; dates still dates and amounts still numbers; the Excel sheet is right to left; English output and SQL exports are unchanged
+- [X] T056 [P] [US5] Write `tests/Feature/ImportExport/ArabicImportTest.php`: Arabic headings and statuses, and a file mixing both languages, map the same as English; every Arabic export heading that has an import field is recognised; Arabic-Indic digits are read; row problems, warnings and the report are in the uploader's language although a worker writes them
+- [X] T057 [P] [US5] Add the same for the sales import and its template in `tests/Feature/Finance/`
 
 ### Implementation
 
-- [ ] T058 [US5] In `app/Support/Export/ModuleExport.php` translate headings only when they are written, keep the English column keys for date formats, take values from `Labels`, and set the Excel sheet right to left in Arabic; translate titles in `ReservationsExport.php`, `BookingsExport.php`, `GuestsExport.php` and `ActivitiesExport.php`, and the row-limit sentence in `app/Services/Exports/DataExporter.php`
-- [ ] T059 [US5] Add Arabic entries to `header_synonyms`, `status_labels` and the field labels in `config/reservation_import.php`, and Arabic yes/no and primary values in `app/Support/Import/Reservations/RowNormalizer.php`. Write headings as `ImportFileReader::normalizeHeader()` returns them
-- [ ] T060 [US5] Run `app/Jobs/PrepareReservationImportJob.php` and `app/Jobs/WriteReservationImportJob.php` inside `Locale::as()` with the uploader's `preferredLocale()`; translate the sentences in `app/Support/Import/`, `app/Http/Controllers/ImportExport/` and the report headings in `ImportReportExport.php`
-- [ ] T061 [US5] In `app/Support/Sales/SaleImportTemplate.php` and `app/Support/Sales/SaleImportFile.php` offer the template in the request's language, accept headings and categories in both, and translate the help and problems
-- [ ] T062 [US5] Update the export, import and sales documentation in `docs/`; write the files part of the "Stage 5" section of `specs/053-full-arabic-support/frontend-changes.md`
+- [X] T058 [US5] In `app/Support/Export/ModuleExport.php` translate headings only when they are written, keep the English column keys for date formats, take values from `Labels`, and set the Excel sheet right to left in Arabic; translate titles in `ReservationsExport.php`, `BookingsExport.php`, `GuestsExport.php` and `ActivitiesExport.php`, and the row-limit sentence in `app/Services/Exports/DataExporter.php`
+- [X] T059 [US5] Add Arabic entries to `header_synonyms`, `status_labels` and the field labels in `config/reservation_import.php`, and Arabic yes/no and primary values in `app/Support/Import/Reservations/RowNormalizer.php`. Write headings as `ImportFileReader::normalizeHeader()` returns them
+- [X] T060 [US5] Run `app/Jobs/PrepareReservationImportJob.php` and `app/Jobs/WriteReservationImportJob.php` inside `Locale::as()` with the uploader's `preferredLocale()`; translate the sentences in `app/Support/Import/`, `app/Http/Controllers/ImportExport/` and the report headings in `ImportReportExport.php`
+- [X] T061 [US5] In `app/Support/Sales/SaleImportTemplate.php` and `app/Support/Sales/SaleImportFile.php` offer the template in the request's language, accept headings and categories in both, and translate the help and problems
+- [X] T062 [US5] Update the export, import and sales documentation in `docs/`; write the files part of the "Stage 5" section of `specs/053-full-arabic-support/frontend-changes.md`
 
 **Checkpoint**: run `ImportExport` and `Finance`.
 
@@ -190,9 +190,11 @@
 
 **Independent Test**: Go through the platform screens in Arabic, and start and end a support session.
 
-- [ ] T063 [P] [US6] Write `tests/Feature/Superadmin/SuperadminArabicTest.php`: one success and one refusal in Arabic for accounts, users, plans, payments, credits, global knowledge and support sessions
-- [ ] T064 [US6] Translate the sentences in `app/Http/Controllers/Superadmin/`, `app/Http/Requests/Superadmin/` and `app/Services/Superadmin/`, including the notes in `AiCostController.php`. **First** give the "account-wide role" refusal of a hotel move a `reason` (research R3)
-- [ ] T065 [US6] Update the super admin documentation in `docs/`; write the platform part of the "Stage 5" section of `specs/053-full-arabic-support/frontend-changes.md`
+- [X] T063 [P] [US6] Write `tests/Feature/Superadmin/SuperadminArabicTest.php`: one success and one refusal in Arabic for accounts, users, plans, payments, credits, global knowledge and support sessions
+- [X] T064 [US6] Translate the sentences in `app/Http/Controllers/Superadmin/`, `app/Http/Requests/Superadmin/` and `app/Services/Superadmin/`, including the notes in `AiCostController.php`. **First** give the "account-wide role" refusal of a hotel move a `reason` (research R3)
+  - The reason is `staff_have_account_role`. The sentence itself stays in English until the dashboard reads the reason; it is
+    listed in `tcHeldBack()` of `TranslationCompletenessTest`
+- [X] T065 [US6] Update the super admin documentation in `docs/`; write the platform part of the "Stage 5" section of `specs/053-full-arabic-support/frontend-changes.md`
 
 **Checkpoint (Stage 5)**: run `Superadmin`, then the [stage steps](#at-the-end-of-every-stage).
 
@@ -200,11 +202,16 @@
 
 ## Phase 9: Finish
 
-- [ ] T066 Search all of `app/` for sentences no earlier task named (start with `app/Models/`, `app/Exceptions/`, `app/Support/` and `app/Policies/`) and translate them. Then delete the pending list in `tests/Feature/Invariants/TranslationCompletenessTest.php`, so new English-only text fails by name
-- [ ] T067 [P] Add to `CLAUDE.md`: sentences go through `__()` with Arabic in `lang/ar.json`; guest texts name their language; text saved for the team uses `Locale::forHotel()`; clients read `body.reason`; a new permission or event needs a name in `lang/{en,ar}/labels.php`
-- [ ] T068 [P] Write `docs/latest-changes-<date>.md` for the header, reasons, labels, `language` fields and new route. Clients without the header see one change: the "not found" text no longer names a model (T010)
-- [ ] T069 Run the `/simplify` skill, then `./vendor/bin/pint` and `composer test`
-- [ ] T070 Run every check in `specs/053-full-arabic-support/quickstart.md` and record what needs people: wording approval (SC-006) and the staff trial (SC-002)
+- [X] T066 Search all of `app/` for sentences no earlier task named (start with `app/Models/`, `app/Exceptions/`, `app/Support/` and `app/Policies/`) and translate them. Then delete the pending list in `tests/Feature/Invariants/TranslationCompletenessTest.php`, so new English-only text fails by name
+- [X] T067 [P] Add to `CLAUDE.md`: sentences go through `__()` with Arabic in `lang/ar.json`; guest texts name their language; text saved for the team uses `Locale::forHotel()`; clients read `body.reason`; a new permission or event needs a name in `lang/{en,ar}/labels.php`
+- [X] T068 [P] Write `docs/latest-changes-<date>.md` for the header, reasons, labels, `language` fields and new route. Clients without the header see one change: the "not found" text no longer names a model (T010)
+- [X] T069 Run the `/simplify` skill, then `./vendor/bin/pint` and `composer test`
+- [X] T070 Run every check in `specs/053-full-arabic-support/quickstart.md` and record what needs people: wording approval (SC-006) and the staff trial (SC-002)
+  - **Checked (2026-12-28)**: every automatic check, and the Stage 1 to 5 lists through the feature tests that cover them. One
+    Arabic Excel export, one Arabic CSV and the Arabic sales template were opened in Excel 16. Not checked: the dashboard's own
+    screens, and Stage 4's list with a real model (declined in T053)
+  - The owner approved the Stage 5 wording on 2026-12-28 (SC-006)
+  - **Still needs people**: the trial of the daily tasks by Arabic-reading staff (SC-002), which no stage has recorded yet
 - [ ] T071 Run the `frontend-apply-changes` skill with `specs/053-full-arabic-support/frontend-changes.md`, once per released stage. Tick this after the Stage 5 handoff. Never edit the frontend from here
 
 ## At the end of every stage

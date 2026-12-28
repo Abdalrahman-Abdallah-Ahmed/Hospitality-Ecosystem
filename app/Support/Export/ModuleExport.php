@@ -3,16 +3,19 @@
 namespace App\Support\Export;
 
 use App\Enums\ExportFormat;
+use App\Enums\ReservationChannels;
+use App\Support\Localization\Labels;
+use App\Support\Localization\Words;
 use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
@@ -30,9 +33,14 @@ use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
  * dates are real dates, amounts are numbers and text cells are stored as
  * text, so nothing typed into the system runs as a formula. CSV is streamed
  * by streamCsv(): dates as text, risky text prefixed (SpreadsheetSafe).
+ *
+ * Headings and coded values are written in the request's language (spec 053).
+ * The keys of columns() stay in English: the date formats find columns by them.
  */
-abstract class ModuleExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomValueBinder, WithHeadings, WithMapping, WithStrictNullComparison, WithTitle
+abstract class ModuleExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStrictNullComparison, WithTitle
 {
+    use ReadsRightToLeft;
+
     /** Date-times are stored in UTC and written in the hotel's own time. */
     private string $timezone = 'UTC';
 
@@ -72,7 +80,7 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
     }
 
     /**
-     * Header => value for one record, in column order.
+     * English column name => value for one record, in column order.
      *
      * @return array<string, Closure(Model): mixed>
      */
@@ -86,7 +94,7 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
     abstract protected function relations(): array;
 
     /**
-     * Headers holding a date without a time.
+     * Columns holding a date without a time.
      *
      * @return list<string>
      */
@@ -96,7 +104,7 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
     }
 
     /**
-     * Headers holding a date and time.
+     * Columns holding a date and time.
      *
      * @return list<string>
      */
@@ -122,7 +130,7 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
      */
     public function headings(): array
     {
-        return array_keys($this->columns());
+        return array_map(fn (string $column) => __("labels.exports.columns.{$column}"), array_keys($this->columns()));
     }
 
     /**
@@ -134,8 +142,8 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
         $dates = $this->dateColumns();
         $values = [];
 
-        foreach ($this->columns() as $header => $value) {
-            $values[] = $this->cell($value($row), in_array($header, $dates, true));
+        foreach ($this->columns() as $column => $value) {
+            $values[] = $this->cell($value($row), in_array($column, $dates, true));
         }
 
         return $values;
@@ -150,15 +158,15 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
             return [];
         }
 
-        $headers = $this->headings();
+        $columns = array_keys($this->columns());
         $formats = [];
 
-        foreach ($this->dateColumns() as $header) {
-            $formats[$this->letter($headers, $header)] = NumberFormat::FORMAT_DATE_YYYYMMDD;
+        foreach ($this->dateColumns() as $column) {
+            $formats[$this->letter($columns, $column)] = NumberFormat::FORMAT_DATE_YYYYMMDD;
         }
 
-        foreach ($this->dateTimeColumns() as $header) {
-            $formats[$this->letter($headers, $header)] = 'yyyy-mm-dd hh:mm';
+        foreach ($this->dateTimeColumns() as $column) {
+            $formats[$this->letter($columns, $column)] = 'yyyy-mm-dd hh:mm';
         }
 
         return $formats;
@@ -200,36 +208,30 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
     }
 
     /**
-     * @param  list<string>  $headers
+     * @param  list<string>  $columns
      */
-    private function letter(array $headers, string $header): string
+    private function letter(array $columns, string $column): string
     {
-        return Coordinate::stringFromColumnIndex(array_search($header, $headers, true) + 1);
+        return Coordinate::stringFromColumnIndex(array_search($column, $columns, true) + 1);
     }
 
-    /**
-     * A readable label for a coded value: the enum's own label when it has
-     * one, otherwise its value in words. A stored string that is not one of
-     * the enum's values is shown as stored.
-     *
-     * @param  class-string<BackedEnum>|null  $enum
-     */
-    protected function label(BackedEnum|string|null $value, ?string $enum = null): ?string
+    /** The name of a coded value, in the request's language. */
+    protected function label(?BackedEnum $value): ?string
     {
-        if (is_string($value) && $enum !== null) {
-            $value = $enum::tryFrom($value) ?? $value;
-        }
+        return $value === null ? null : Labels::enum($value);
+    }
 
-        if (! $value instanceof BackedEnum) {
-            return $value === '' ? null : $value;
-        }
+    /** Where a record came from: a booking site, a channel the system writes, or text as stored. */
+    protected function channel(?string $value): ?string
+    {
+        $site = $value === null ? null : ReservationChannels::tryFrom($value);
 
-        return method_exists($value, 'label') ? $value->label() : Str::headline((string) $value->value);
+        return $site ? Labels::enum($site) : ($value === null || $value === '' ? null : Labels::channel($value));
     }
 
     protected function yesNo(?bool $value): ?string
     {
-        return $value === null ? null : ($value ? 'Yes' : 'No');
+        return $value === null ? null : __($value ? 'labels.exports.yes' : 'labels.exports.no');
     }
 
     protected function fullName(?Model $person): ?string
@@ -248,9 +250,9 @@ abstract class ModuleExport extends DefaultValueBinder implements FromQuery, Wit
      */
     protected function joined(iterable $values): ?string
     {
-        $joined = collect($values)->filter(fn ($value) => $value !== null && $value !== '')->unique()->implode(', ');
+        $joined = collect($values)->filter(fn ($value) => $value !== null && $value !== '')->unique();
 
-        return $joined === '' ? null : $joined;
+        return $joined->isEmpty() ? null : Words::list($joined->all());
     }
 
     protected function amount(mixed $value): ?float

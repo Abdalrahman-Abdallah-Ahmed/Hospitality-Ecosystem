@@ -30,7 +30,7 @@ class ReservationImportController extends Controller
 
         $imports = GenericQuery::apply($this->withCounts(ReservationImport::query()), $request);
 
-        return apiResponse('Reservation imports fetched successfully.', 200, ReservationImportResource::collection($imports));
+        return apiResponse(__('Reservation imports fetched successfully.'), 200, ReservationImportResource::collection($imports));
     }
 
     public function show(ReservationImport $reservationImport)
@@ -39,7 +39,7 @@ class ReservationImportController extends Controller
 
         $import = $this->withCounts(ReservationImport::query())->findOrFail($reservationImport->id);
 
-        return apiResponse('Reservation import fetched successfully.', 200, new ReservationImportResource($import));
+        return apiResponse(__('Reservation import fetched successfully.'), 200, new ReservationImportResource($import));
     }
 
     public function rows(ReservationImportRowsRequest $request, ReservationImport $reservationImport)
@@ -54,7 +54,7 @@ class ReservationImportController extends Controller
             ->orderBy('row_number')
             ->paginate($request->integer('per_page', 50));
 
-        return apiResponse('Reservation import rows fetched successfully.', 200, ReservationImportRowResource::collection($rows));
+        return apiResponse(__('Reservation import rows fetched successfully.'), 200, ReservationImportRowResource::collection($rows));
     }
 
     /**
@@ -66,7 +66,7 @@ class ReservationImportController extends Controller
         $this->authorize('view', $reservationImport);
 
         if (! $reservationImport->isFinished()) {
-            return apiResponse('The import has not finished yet.', 409);
+            return apiResponse(__('The import has not finished yet.'), 409);
         }
 
         return Excel::download(new ImportReportExport($reservationImport), "import-{$reservationImport->id}-report.xlsx");

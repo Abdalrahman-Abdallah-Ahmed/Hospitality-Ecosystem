@@ -47,14 +47,14 @@ class UserController extends Controller
 
         $users = TenantContext::withoutScope(fn () => GenericQuery::apply($query, $request));
 
-        return apiResponse('Users fetched successfully.', 200, UserResource::collection($users));
+        return apiResponse(__('Users fetched successfully.'), 200, UserResource::collection($users));
     }
 
     public function store(StoreUserRequest $request): JsonResponse
     {
         [$user, $emailSent] = $this->users->create($request->validated());
 
-        return apiResponse('User created successfully.', 201, [
+        return apiResponse(__('User created successfully.'), 201, [
             ...$this->resource($user)->resolve(),
             'reset_email_sent' => $emailSent,
         ]);
@@ -62,37 +62,37 @@ class UserController extends Controller
 
     public function show(User $user): JsonResponse
     {
-        return apiResponse('User fetched successfully.', 200, $this->resource($this->administrable($user)));
+        return apiResponse(__('User fetched successfully.'), 200, $this->resource($this->administrable($user)));
     }
 
     public function update(UpdateUserRequest $request, User $user): JsonResponse
     {
         $user = $this->users->update($this->administrable($user), $request->validated());
 
-        return apiResponse('User updated successfully.', 200, $this->resource($user));
+        return apiResponse(__('User updated successfully.'), 200, $this->resource($user));
     }
 
     public function updateAccess(UpdateUserAccessRequest $request, User $user): JsonResponse
     {
         $user = $this->users->changeAccess($this->administrable($user), $request->validated());
 
-        return apiResponse('User access updated successfully.', 200, $this->resource($user));
+        return apiResponse(__('User access updated successfully.'), 200, $this->resource($user));
     }
 
     public function sendPasswordReset(User $user): JsonResponse
     {
         if (! $this->users->sendPasswordReset($this->administrable($user))) {
-            return apiResponse('The password email could not be sent. Please try again.', 503);
+            return apiResponse(__('The password email could not be sent. Please try again.'), 503);
         }
 
-        return apiResponse('Password email sent successfully.');
+        return apiResponse(__('Password email sent successfully.'));
     }
 
     public function revokeTokens(User $user): JsonResponse
     {
         $this->users->revokeAccess($this->administrable($user));
 
-        return apiResponse('User access revoked successfully.');
+        return apiResponse(__('User access revoked successfully.'));
     }
 
     /**
@@ -103,7 +103,7 @@ class UserController extends Controller
     {
         $this->users->delete($this->administrable($user));
 
-        return apiResponse('User deleted successfully.');
+        return apiResponse(__('User deleted successfully.'));
     }
 
     /**

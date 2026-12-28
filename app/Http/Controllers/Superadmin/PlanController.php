@@ -26,19 +26,19 @@ class PlanController extends Controller
     {
         $query = Plan::query()->with('currentVersion')->orderBy('name');
 
-        return apiResponse('Plans fetched successfully.', 200, GenericQuery::apply($query, $request));
+        return apiResponse(__('Plans fetched successfully.'), 200, GenericQuery::apply($query, $request));
     }
 
     public function store(PlanVersionRequest $request): JsonResponse
     {
         $plan = $this->catalogue->createPlan($request->validated());
 
-        return apiResponse('Plan created.', 201, $this->detail($plan));
+        return apiResponse(__('Plan created.'), 201, $this->detail($plan));
     }
 
     public function show(Plan $plan): JsonResponse
     {
-        return apiResponse('Plan fetched successfully.', 200, $this->detail($plan));
+        return apiResponse(__('Plan fetched successfully.'), 200, $this->detail($plan));
     }
 
     public function update(Request $request, Plan $plan): JsonResponse
@@ -55,14 +55,14 @@ class PlanController extends Controller
             $this->catalogue->setFreeFallback($plan, (bool) $data['is_free_fallback']);
         }
 
-        return apiResponse('Plan updated.', 200, $this->detail($plan));
+        return apiResponse(__('Plan updated.'), 200, $this->detail($plan));
     }
 
     public function storeVersion(PlanVersionRequest $request, Plan $plan): JsonResponse
     {
         $this->catalogue->createVersion($plan, $request->validated());
 
-        return apiResponse('Plan version created.', 201, $this->detail($plan));
+        return apiResponse(__('Plan version created.'), 201, $this->detail($plan));
     }
 
     public function updateVersion(PlanVersionRequest $request, Plan $plan, PlanVersion $version): JsonResponse
@@ -70,7 +70,7 @@ class PlanController extends Controller
         $this->belongs($plan, $version);
         $this->catalogue->updateDraftVersion($version, $request->validated());
 
-        return apiResponse('Plan version updated.', 200, $this->detail($plan));
+        return apiResponse(__('Plan version updated.'), 200, $this->detail($plan));
     }
 
     public function publishVersion(Plan $plan, PlanVersion $version): JsonResponse
@@ -78,14 +78,14 @@ class PlanController extends Controller
         $this->belongs($plan, $version);
         $this->catalogue->publishVersion($version);
 
-        return apiResponse('Plan version published.', 200, $this->detail($plan));
+        return apiResponse(__('Plan version published.'), 200, $this->detail($plan));
     }
 
     public function retire(Plan $plan): JsonResponse
     {
         $this->catalogue->retire($plan);
 
-        return apiResponse('Plan retired.', 200, $this->detail($plan));
+        return apiResponse(__('Plan retired.'), 200, $this->detail($plan));
     }
 
     public function migrate(Request $request, Plan $plan, PlanVersion $version): JsonResponse
@@ -95,7 +95,7 @@ class PlanController extends Controller
 
         $count = $this->catalogue->migrateSubscribers($version, PlanVersion::findOrFail($data['to_version_id']));
 
-        return apiResponse('Subscribers will move at their next renewal.', 200, ['count' => $count]);
+        return apiResponse(__('Subscribers will move at their next renewal.'), 200, ['count' => $count]);
     }
 
     private function belongs(Plan $plan, PlanVersion $version): void

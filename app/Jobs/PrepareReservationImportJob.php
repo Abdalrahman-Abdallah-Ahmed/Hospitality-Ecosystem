@@ -21,6 +21,7 @@ use App\Support\Import\Reservations\ReservationImportResolver;
 use App\Support\Import\Reservations\ReservationMapper;
 use App\Support\Import\Reservations\RowNormalizer;
 use App\Support\Import\Reservations\RowValidator;
+use App\Support\Localization\Locale;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -98,7 +99,7 @@ class PrepareReservationImportJob implements HasHotel, ShouldQueue
             return;
         }
 
-        $hasDrafts = TenantContext::runForHotel($import->hotel_id, function () use ($import, $reader, $normalizer, $validator, $mapper, $resolver, $recorder, $completer) {
+        $hasDrafts = TenantContext::runForHotel($import->hotel_id, fn () => Locale::as($import->language(), function () use ($import, $reader, $normalizer, $validator, $mapper, $resolver, $recorder, $completer) {
             $import->refresh();
 
             try {
@@ -111,7 +112,7 @@ class PrepareReservationImportJob implements HasHotel, ShouldQueue
             }
 
             return false;
-        });
+        }));
 
         if ($hasDrafts === null) {
             TenantContext::runForHotel($import->hotel_id, fn () => $completer->complete($import->fresh()));
@@ -185,7 +186,7 @@ class PrepareReservationImportJob implements HasHotel, ShouldQueue
     public static function failureReason(?ReservationImport $import, ?Throwable $exception): string
     {
         return $exception instanceof HotelSuspended
-            ? 'The hotel was suspended before this import finished. Upload the file again after it is reactivated; rows already imported will be reported as duplicates.'
+            ? __('The hotel was suspended before this import finished. Upload the file again after it is reactivated; rows already imported will be reported as duplicates.')
             : self::stoppedReason($import);
     }
 
@@ -193,7 +194,7 @@ class PrepareReservationImportJob implements HasHotel, ShouldQueue
     {
         $stage = $import?->stage?->value ?? 'start';
 
-        return "The import stopped unexpectedly at the {$stage} stage. Upload the file again to finish it; rows already imported will be reported as duplicates.";
+        return __('The import stopped unexpectedly at the :stage stage. Upload the file again to finish it; rows already imported will be reported as duplicates.', ['stage' => __("words.import_stage.{$stage}")]);
     }
 
     public function failed(?Throwable $exception): void
@@ -209,7 +210,10 @@ class PrepareReservationImportJob implements HasHotel, ShouldQueue
                 Log::error('Reservation import prepare job failed.', ['reservation_import_id' => $import->id, 'exception' => $exception]);
             }
 
-            TenantContext::runForHotel($import->hotel_id, fn () => app(ReservationImportCompleter::class)->fail($import, self::failureReason($import, $exception)));
+            TenantContext::runForHotel($import->hotel_id, fn () => Locale::as(
+                $import->language(),
+                fn () => app(ReservationImportCompleter::class)->fail($import, self::failureReason($import, $exception)),
+            ));
         });
     }
 }

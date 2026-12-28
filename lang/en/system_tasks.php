@@ -52,4 +52,6 @@ return [
     'reservation_payment' => 'Reservation :code',
 
     'room_type_description' => 'Created automatically; review capacity and price.',
+
+    'imported_cancelled' => 'Imported with a cancelled or no-show reservation.',
 ];

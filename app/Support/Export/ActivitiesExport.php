@@ -11,7 +11,7 @@ class ActivitiesExport extends ModuleExport
 {
     public function title(): string
     {
-        return 'Activities';
+        return __('labels.exports.titles.activities');
     }
 
     protected function relations(): array

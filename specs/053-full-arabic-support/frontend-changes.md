@@ -154,3 +154,44 @@ dashboard compares.
    - [ ] Playwright in Arabic: approve and reject a recommendation, approve one already decided (Arabic error), generate
      for a hotel with no activities (the notice still offers to add them), ask the advisor in Arabic and in English,
      confirm and cancel an action
+
+## Stage 5: files and platform screens
+
+The backend must be live first. Everything here is additive: no code, field or status changed.
+
+1. **One reason before language**
+   - [ ] `src/components/hotels/HotelModal.tsx` looks for "account-wide role" in the message when a hotel can't be moved.
+     Read `body.reason === 'staff_have_account_role'` (`422`) instead
+   - [ ] Tell the backend session when this is live. That one sentence stays in English until then
+
+     ```json
+     { "message": "This hotel has staff attached to its account. …", "code": 422, "body": { "reason": "staff_have_account_role" } }
+     ```
+
+2. **Files**
+   - [ ] Send `X-Locale` on every download too: the four list exports, `GET /api/reservation/imports/{id}/report` and
+     `GET /api/sales/import/template`. File names do not change. SQL exports are the same in both languages
+   - [ ] Import screens (upload, column mapping, progress, history, report, sales import): translate your own texts. Labels
+     for `status`, `stage`, `outcome` and warning `code` are yours; use the words of `lang/ar/words.php`
+     (`import_outcomes`, `import_stage`)
+   - [ ] Mapping screen: show `fields[].label` as received, and load the preview again after a language change. `key` is
+     the code to send back
+   - [ ] `reason`, `warnings[].message` and `failure_reason` are in the language of the person who **uploaded** the file, and
+     stay so. Show them as received, with `dir="auto"`
+   - [ ] Row `fields` and sales `errors[].column` are codes: label them yourself. File names, headers and samples from the
+     file: `dir="auto"`
+   - [ ] Any help text that lists the accepted headings may say that Arabic and English both work, also in one file
+3. **Platform screens**
+   - [ ] Translate accounts, hotels, users and access, plans and versions, subscriptions, orders, payments, payment events,
+     overdue accounts, credits, rate sets, top-up packs, exchange rates, AI cost, usage, global knowledge, rebuilds, memory
+     extractions, the dashboard and support sessions
+   - [ ] AI cost: show `notes`, `unattributed.note`, `unpriced_models[].note`, `margin_basis` and
+     `margin_unavailable_reason` as received. `cost_basis` is a code (`measured`, `estimated`, `mixed`, `no data`)
+   - [ ] In a support session keep the current language and save nothing (Stage 1 rule)
+   - [ ] `dir="auto"` on account, hotel, plan and user names, typed reasons and notes. Emails, slugs, references, model
+     names, amounts and dates stay left to right
+   - [ ] Show `message` and `errors` as received
+4. **Tests**
+   - [ ] Playwright in Arabic: export a list and check the request carries `X-Locale: ar`; map and import a file with Arabic
+     headings and one bad row; download the sales template; move a hotel that is refused for `staff_have_account_role` and
+     see the help link in both languages; start and end a support session

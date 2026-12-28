@@ -125,12 +125,11 @@ class ConciergeDriver implements AgentDriver
      */
     private function isFallback(string $body, ?Hotel $hotel): bool
     {
-        $fallbacks = [
-            ProcessInboundWhatsAppMessageJob::FAILED_REPLY,
-            ProcessInboundWhatsAppMessageJob::NOT_PAIRED_REPLY,
-        ];
+        $fallbacks = [];
 
         foreach (Locale::SUPPORTED as $locale) {
+            $fallbacks[] = __('concierge.failed_reply', [], $locale);
+            $fallbacks[] = __('concierge.not_paired_reply', [], $locale);
             $fallbacks[] = __('billing.credits_exhausted', [], $locale);
             $fallbacks[] = __('billing.credits_exhausted_guest_reply', [], $locale);
             $fallbacks[] = __('suspension.guest_reply', [], $locale);

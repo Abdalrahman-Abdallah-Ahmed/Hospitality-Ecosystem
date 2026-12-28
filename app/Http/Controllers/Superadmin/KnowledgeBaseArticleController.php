@@ -23,7 +23,7 @@ class KnowledgeBaseArticleController extends Controller
     {
         $articles = GenericQuery::apply($this->globalArticles(), $request);
 
-        return apiResponse('Global articles fetched successfully.', 200, KnowledgeBaseArticleResource::collection($articles));
+        return apiResponse(__('Global articles fetched successfully.'), 200, KnowledgeBaseArticleResource::collection($articles));
     }
 
     public function store(GenericStoreRequest $request)
@@ -40,12 +40,12 @@ class KnowledgeBaseArticleController extends Controller
             TenantContext::setCurrentHotelId($previous);
         }
 
-        return apiResponse('Global article created successfully.', 201, KnowledgeBaseArticleResource::make($article));
+        return apiResponse(__('Global article created successfully.'), 201, KnowledgeBaseArticleResource::make($article));
     }
 
     public function show(string $id)
     {
-        return apiResponse('Global article fetched successfully.', 200, KnowledgeBaseArticleResource::make($this->globalArticles()->findOrFail($id)));
+        return apiResponse(__('Global article fetched successfully.'), 200, KnowledgeBaseArticleResource::make($this->globalArticles()->findOrFail($id)));
     }
 
     public function update(GenericUpdateRequest $request, string $id)
@@ -53,14 +53,14 @@ class KnowledgeBaseArticleController extends Controller
         $article = $this->globalArticles()->findOrFail($id);
         $article->update(unsetAttributes($request->validated(), ['hotel_id']));
 
-        return apiResponse('Global article updated successfully.', 200, KnowledgeBaseArticleResource::make($article->refresh()));
+        return apiResponse(__('Global article updated successfully.'), 200, KnowledgeBaseArticleResource::make($article->refresh()));
     }
 
     public function destroy(string $id)
     {
         $this->globalArticles()->findOrFail($id)->delete();
 
-        return apiResponse('Global article deleted successfully.', 200);
+        return apiResponse(__('Global article deleted successfully.'), 200);
     }
 
     private function globalArticles(): Builder

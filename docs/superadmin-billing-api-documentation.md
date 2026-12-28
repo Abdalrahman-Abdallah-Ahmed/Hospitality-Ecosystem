@@ -1,5 +1,7 @@
 # Super Admin Billing API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 For the frontend's super admin area: the plan catalogue, each account's subscription and orders, and recording payments (spec 034).
 
 All endpoints sit under `/api/superadmin` and only a super admin can call them. Every write records one `billing.*` platform event with the super admin as actor. Hotels never see these events.
@@ -108,5 +110,7 @@ A paid `topup` order (see `mark-paid` above) adds its pack's credits once, valid
 `GET /accounts` takes `filter[subscription_state]` (`trial`, `active`, `free`, `grace`, `billing_suspended`, `cancelled`, `expired`) and `filter[plan_id]`. Each account carries `subscription: { state, plan_code, trial_ends_at, has_custom_terms }`.
 
 ## Margin
+
+`notes`, `margin_basis`, `margin_unavailable_reason` and each `note` are texts in the request's language: show them, never compare them.
 
 `GET /ai-cost` reads revenue from orders. See [ai-cost-attribution-api-documentation.md](ai-cost-attribution-api-documentation.md#margin).

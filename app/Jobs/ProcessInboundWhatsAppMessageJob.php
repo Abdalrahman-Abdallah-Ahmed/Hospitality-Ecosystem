@@ -71,10 +71,6 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public const NOT_PAIRED_REPLY = 'This number is not yet paired to your account. Please pair your WhatsApp device from the dashboard before using the advisor here.';
-
-    public const FAILED_REPLY = "Sorry, something went wrong on our side and I couldn't answer that. Please try again in a moment, or contact the hotel directly.";
-
     private const SUSPENDED_REPLY_SECONDS = 86400;
 
     /**
@@ -403,6 +399,12 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         return __('suspension.guest_reply', [], Locale::forRecipient($this->sender));
     }
 
+    /** The turn failed: said in the sender's language, like every fixed reply. */
+    private function failedReply(): string
+    {
+        return __('concierge.failed_reply', [], Locale::forRecipient($this->sender));
+    }
+
     /** When the account's next billing period starts: a month after this one. */
     private function nextPeriodStart(): CarbonInterface
     {
@@ -432,7 +434,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
     private function replyFor(WhatsAppInboundMessage $inbound, WhatsAppMessageService $whatsApp, MeteringService $metering): ?string
     {
         if ($this->senderType === SenderType::ADMIN && ! $this->devicePaired) {
-            return self::NOT_PAIRED_REPLY;
+            return __('concierge.not_paired_reply', [], Locale::forRecipient($this->sender));
         }
 
         // "STOP" and its equivalents are handled in code, without the AI: a
@@ -446,7 +448,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         // reply (worker killed, timeout). Its tool calls may already have
         // written records, so running it again is not safe.
         if ($inbound->generation_started_at) {
-            return self::FAILED_REPLY;
+            return $this->failedReply();
         }
 
         // No AI runs for a suspended hotel. The WhatsApp advisor can't choose a
@@ -483,7 +485,7 @@ class ProcessInboundWhatsAppMessageJob implements ShouldQueue
         } catch (Throwable $e) {
             report($e);
 
-            return self::FAILED_REPLY;
+            return $this->failedReply();
         }
 
         // Metered once, when the model actually answered — generation never

@@ -63,7 +63,7 @@ class DataExporter
             ]);
 
             return apiResponse(
-                "This export matches {$matching} records; the limit is {$cap}. Narrow the filters and try again.",
+                __('This export matches :matching records; the limit is :max. Narrow the filters and try again.', ['matching' => $matching, 'max' => $cap]),
                 422,
                 ['matching' => $matching, 'max_rows' => $cap],
             );

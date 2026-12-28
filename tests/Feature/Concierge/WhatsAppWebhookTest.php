@@ -462,7 +462,7 @@ it('apologises instead of re-running a turn an earlier attempt already started',
     runInboundJob($job);
 
     GuestConciergeAgent::assertNeverPrompted();
-    Http::assertSent(fn ($request) => $request['text']['body'] === ProcessInboundWhatsAppMessageJob::FAILED_REPLY);
+    Http::assertSent(fn ($request) => $request['text']['body'] === __('concierge.failed_reply', [], 'en'));
 });
 
 it('apologises when the agent turn fails', function () {
@@ -471,7 +471,7 @@ it('apologises when the agent turn fails', function () {
 
     runInboundJob(inboundJobFor($guest));
 
-    Http::assertSent(fn ($request) => $request['text']['body'] === ProcessInboundWhatsAppMessageJob::FAILED_REPLY);
+    Http::assertSent(fn ($request) => $request['text']['body'] === __('concierge.failed_reply', [], 'en'));
 });
 
 it('runs the agent turn scoped to the sender hotel', function () {

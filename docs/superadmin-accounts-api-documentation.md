@@ -1,5 +1,7 @@
 # Super Admin Accounts API Documentation
 
+> **Language (spec 053):** `message` and `errors` follow the `X-Locale` header; codes and data never change. See [localization.md](localization.md).
+
 For the frontend's super admin area: how a super admin onboards a customer and administers accounts, hotels and users without SQL.
 
 All endpoints below sit under `/api/superadmin`, in `routes/superadmin.php`, and only a super admin can call them.
@@ -134,7 +136,7 @@ Editing a hotel's slug to one any hotel holds, including a soft-deleted one, ret
 Users attached only through their home hotel follow it. A move returns `422` while any of these is true, because someone would end up linked across accounts:
 
 - the hotel has memberships;
-- a user based at the hotel is attached directly to its account, such as a customer who registered themselves and owns their account. `PUT /users/{user}/access` with `group_role: null` detaches them;
+- a user based at the hotel is attached directly to its account, such as a customer who registered themselves and owns their account. `PUT /users/{user}/access` with `group_role: null` detaches them. This refusal carries `body.reason: staff_have_account_role`; read it, not the text;
 - a user based at the hotel has memberships in other hotels.
 
 The account's owner stops reaching a hotel that moves out, and the destination's owner reaches it at once. Nobody becomes the destination's owner by moving: assign one afterwards if needed.

@@ -37,46 +37,46 @@ class HotelController extends Controller
             $suspended ? $query->suspended() : $query->notSuspended();
         }
 
-        return apiResponse('Hotels fetched successfully.', 200, HotelResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Hotels fetched successfully.'), 200, HotelResource::collection(GenericQuery::apply($query, $request)));
     }
 
     public function store(StoreHotelRequest $request, HotelGroup $account): JsonResponse
     {
         $hotel = $this->hotels->create($account, $request->validated());
 
-        return apiResponse('Hotel created successfully.', 201, HotelResource::make($hotel));
+        return apiResponse(__('Hotel created successfully.'), 201, HotelResource::make($hotel));
     }
 
     public function show(Hotel $hotel): JsonResponse
     {
-        return apiResponse('Hotel fetched successfully.', 200, HotelResource::make($hotel));
+        return apiResponse(__('Hotel fetched successfully.'), 200, HotelResource::make($hotel));
     }
 
     public function update(UpdateHotelRequest $request, Hotel $hotel): JsonResponse
     {
         $hotel = $this->hotels->update($hotel, $request->validated());
 
-        return apiResponse('Hotel updated successfully.', 200, HotelResource::make($hotel));
+        return apiResponse(__('Hotel updated successfully.'), 200, HotelResource::make($hotel));
     }
 
     public function destroy(Hotel $hotel): JsonResponse
     {
         $this->hotels->delete($hotel);
 
-        return apiResponse('Hotel deleted successfully.');
+        return apiResponse(__('Hotel deleted successfully.'));
     }
 
     public function suspend(SuspendRequest $request, Hotel $hotel): JsonResponse
     {
         $hotel = $this->suspension->suspendHotel($hotel, $request->validated('reason'), $request->user());
 
-        return apiResponse('Hotel suspended successfully.', 200, HotelResource::make($hotel));
+        return apiResponse(__('Hotel suspended successfully.'), 200, HotelResource::make($hotel));
     }
 
     public function reactivate(Hotel $hotel): JsonResponse
     {
         $hotel = $this->suspension->reactivateHotel($hotel);
 
-        return apiResponse('Hotel reactivated successfully.', 200, HotelResource::make($hotel));
+        return apiResponse(__('Hotel reactivated successfully.'), 200, HotelResource::make($hotel));
     }
 }

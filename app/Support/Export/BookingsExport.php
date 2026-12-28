@@ -12,7 +12,7 @@ class BookingsExport extends ModuleExport
 {
     public function title(): string
     {
-        return 'Bookings';
+        return __('labels.exports.titles.bookings');
     }
 
     protected function relations(): array
@@ -40,7 +40,7 @@ class BookingsExport extends ModuleExport
             'Expected Value' => fn (Booking $b) => $this->amount($b->expected_value),
             'Currency' => fn (Booking $b) => $b->currency,
             'Origin' => fn (Booking $b) => $this->label($b->origin),
-            'Channel' => fn (Booking $b) => $this->label($b->channel),
+            'Channel' => fn (Booking $b) => $this->channel($b->channel),
             'Created By' => fn (Booking $b) => $b->createdBy?->name,
             'Confirmed At' => fn (Booking $b) => $b->confirmed_at,
             'Realised At' => fn (Booking $b) => $b->realised_at,

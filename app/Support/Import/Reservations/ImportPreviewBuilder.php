@@ -4,6 +4,7 @@ namespace App\Support\Import\Reservations;
 
 use App\Models\ReservationImportMapping;
 use App\Models\ReservationImportPreview;
+use App\Support\Localization\Labels;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
 /**
@@ -42,7 +43,7 @@ class ImportPreviewBuilder
             $columns[] = [
                 'position' => $position,
                 'letter' => $letter,
-                'header' => $text !== '' ? $text : "Column {$letter}",
+                'header' => $text !== '' ? $text : __('Column :letter', ['letter' => $letter]),
                 'samples' => array_slice($samples, 0, self::SAMPLES),
                 'suggested_field' => $suggestions[$position],
             ];
@@ -64,21 +65,14 @@ class ImportPreviewBuilder
      */
     public static function fields(): array
     {
-        $labels = config('reservation_import.field_labels', []);
         $required = config('reservation_import.required_columns', []);
         $identifiers = config('reservation_import.guest_identifier_columns', []);
 
         return array_map(fn (string $key) => [
             'key' => $key,
-            'label' => $labels[$key] ?? $key,
+            'label' => Labels::importField($key),
             'required' => in_array($key, $required, true),
             'guest_identifier' => in_array($key, $identifiers, true),
         ], config('reservation_import.canonical_columns', []));
-    }
-
-    /** A field's label, for messages. */
-    public static function label(string $key): string
-    {
-        return config("reservation_import.field_labels.{$key}", $key);
     }
 }

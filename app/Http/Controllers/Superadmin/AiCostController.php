@@ -66,14 +66,14 @@ class AiCostController extends Controller
             ))
             ->values();
 
-        return apiResponse('AI cost fetched successfully.', 200, [
+        return apiResponse(__('AI cost fetched successfully.'), 200, [
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'currency' => 'USD',
             'accounts' => $accounts,
             'unattributed' => $this->unattributed($byAccount->get(null) ?? collect()),
             'unpriced_models' => $this->unpricedModels($rows),
-            'notes' => 'All amounts are USD. Contract value is manually recorded, not invoiced — it is what someone agreed by hand, and no invoice exists behind it.',
+            'notes' => __('All amounts are USD. Contract value is manually recorded, not invoiced — it is what someone agreed by hand, and no invoice exists behind it.'),
         ]);
     }
 
@@ -199,7 +199,7 @@ class AiCostController extends Controller
             'revenue_usd' => $usd,
             'gross_margin' => $usd === null ? null : round($usd - $cost, 2),
             'gross_margin_pct' => $usd === null || $usd <= 0.0 ? null : round((($usd - $cost) / $usd) * 100, 1),
-            'margin_basis' => $usd === null ? null : 'subscription orders, apportioned by time',
+            'margin_basis' => $usd === null ? null : __('subscription orders, apportioned by time'),
             'margin_unavailable_reason' => $revenue['reason'],
         ];
     }
@@ -236,8 +236,8 @@ class AiCostController extends Controller
             'calls' => $rows->count(),
             'ai_cost_usd' => $this->money($costUsd),
             'note' => $rows->isEmpty()
-                ? 'Every logged call was attributed to an account.'
-                : 'These calls reached a provider without an account behind them. Usually a call site that did not open an AiCostContext; the cost is real either way.',
+                ? __('Every logged call was attributed to an account.')
+                : __('These calls reached a provider without an account behind them. Usually a call site that did not open an AiCostContext; the cost is real either way.'),
         ];
     }
 
@@ -261,7 +261,7 @@ class AiCostController extends Controller
             ->map(fn (Collection $group, string $key) => [
                 'model' => $key,
                 'calls' => $group->count(),
-                'note' => 'Logged as an estimate (zero when nothing could be priced) because the pricing package could not fully price this model. Add its rates to config/ai-pricing.php.',
+                'note' => __('Logged as an estimate (zero when nothing could be priced) because the pricing package could not fully price this model. Add its rates to config/ai-pricing.php.'),
             ])
             ->values()
             ->all();

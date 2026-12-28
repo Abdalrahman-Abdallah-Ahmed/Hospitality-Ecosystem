@@ -91,10 +91,10 @@ class ReservationImportResolver
                 continue;
             }
 
-            $this->plan->settle($draft['rows'], ImportRowOutcome::DUPLICATE, ImportStage::MAP, "Reservation {$reservation->reservation_id} already exists at this hotel.", [], $reservation->id);
+            $this->plan->settle($draft['rows'], ImportRowOutcome::DUPLICATE, ImportStage::MAP, __('Reservation :reservation already exists at this hotel.', ['reservation' => $reservation->reservation_id]), [], $reservation->id);
 
             if ($differs = $this->differences($draft, $reservation)) {
-                $this->plan->warn($draft['position'], ImportWarning::DATA_DIFFERS, 'The file differs from the stored reservation in '.implode(', ', $differs).'; the stored reservation was left unchanged. Edit it by hand if the file is right.');
+                $this->plan->warn($draft['position'], ImportWarning::DATA_DIFFERS, __('The file differs from the stored reservation in :fields; the stored reservation was left unchanged. Edit it by hand if the file is right.', ['fields' => ImportFields::names($differs)]));
             }
         }
     }
@@ -194,14 +194,14 @@ class ReservationImportResolver
 
         foreach ($person['guest_ids'] as $guestId) {
             if (! $matches->contains('id', $guestId)) {
-                return ['problem' => [ImportRowOutcome::INVALID, ImportStage::MAP, "The guest id {$guestId} on row {$person['row']} is not a guest of this hotel.", ['guests']]];
+                return ['problem' => [ImportRowOutcome::INVALID, ImportStage::MAP, __('The guest id :id on row :row is not a guest of this hotel.', ['id' => $guestId, 'row' => $person['row']]), ['guests']]];
             }
         }
 
         if ($matches->count() > 1) {
-            $names = $matches->map(fn (Guest $match) => trim("{$match->first_name} {$match->last_name}") ?: 'an unnamed guest')->implode(' and ');
+            $names = $matches->map(fn (Guest $match) => trim("{$match->first_name} {$match->last_name}") ?: __('an unnamed guest'))->implode(__('words.and'));
 
-            return ['problem' => [ImportRowOutcome::UNRESOLVED, ImportStage::MAP, "The guest on row {$person['row']} matches more than one existing guest ({$names}): their phone, email or guest id belong to different profiles. Correct the file or merge the guests, then import again.", ['guest_phone', 'guest_email', 'guest_external_id']]];
+            return ['problem' => [ImportRowOutcome::UNRESOLVED, ImportStage::MAP, __('The guest on row :row matches more than one existing guest (:names): their phone, email or guest id belong to different profiles. Correct the file or merge the guests, then import again.', ['row' => $person['row'], 'names' => $names]), ['guest_phone', 'guest_email', 'guest_external_id']]];
         }
 
         return ['existing_id' => $matches->first()?->id];
@@ -296,7 +296,7 @@ class ReservationImportResolver
                 ->first(fn (Reservation $reservation) => $this->sameTypes($reservation->reservationRooms, $wanted));
 
             if ($match) {
-                $this->plan->settle($draft['rows'], ImportRowOutcome::DUPLICATE, ImportStage::MAP, "This matches reservation {$match->reservation_id} (same guest, dates and room types).", [], $match->id);
+                $this->plan->settle($draft['rows'], ImportRowOutcome::DUPLICATE, ImportStage::MAP, __('This matches reservation :reservation (same guest, dates and room types).', ['reservation' => $match->reservation_id]), [], $match->id);
             }
         }
     }
@@ -398,10 +398,10 @@ class ReservationImportResolver
 
                 if ($clash) {
                     $this->plan->drafts[$position]['units'][$i]['assign'] = false;
-                    $this->plan->warn($unit['row'], ImportWarning::ROOM_CLASH, "Room {$unit['room_number']} is booked for {$clash->code} on overlapping nights, so this line was imported without a room.");
+                    $this->plan->warn($unit['row'], ImportWarning::ROOM_CLASH, __('Room :room is booked for :reservation on overlapping nights, so this line was imported without a room.', ['room' => $unit['room_number'], 'reservation' => $clash->code]));
 
                     if ($draft['attributes']['status'] === ReservationStatus::CHECKED_IN->value) {
-                        $this->plan->warn($unit['row'], ImportWarning::NO_ROOM_ASSIGNED, 'The guest is in house but no room is assigned to this line; assign one at the front desk.');
+                        $this->plan->warn($unit['row'], ImportWarning::NO_ROOM_ASSIGNED, __('The guest is in house but no room is assigned to this line; assign one at the front desk.'));
                     }
                 }
             }
@@ -428,8 +428,9 @@ class ReservationImportResolver
                 $matches = $activities->get(mb_strtolower(trim($booking['name'])), collect());
 
                 if ($matches->count() !== 1) {
-                    $why = $matches->isEmpty() ? 'no activity at this hotel has that name' : 'more than one activity has that name';
-                    $this->plan->warn($booking['row'], ImportWarning::BOOKING_UNRESOLVED, "The booking for \"{$booking['name']}\" was not imported: {$why}.");
+                    $this->plan->warn($booking['row'], ImportWarning::BOOKING_UNRESOLVED, $matches->isEmpty()
+                        ? __('The booking for ":activity" was not imported: no activity at this hotel has that name.', ['activity' => $booking['name']])
+                        : __('The booking for ":activity" was not imported: more than one activity has that name.', ['activity' => $booking['name']]));
 
                     continue;
                 }

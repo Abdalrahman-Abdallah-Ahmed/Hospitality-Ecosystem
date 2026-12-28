@@ -22,6 +22,6 @@ class StaffRoleController extends Controller
     {
         $query = StaffRole::withoutGlobalScope('hotel')->where('hotel_id', $hotel->id)->withCount('users');
 
-        return apiResponse('Staff roles fetched successfully.', 200, StaffRoleResource::collection(GenericQuery::apply($query, $request)));
+        return apiResponse(__('Staff roles fetched successfully.'), 200, StaffRoleResource::collection(GenericQuery::apply($query, $request)));
     }
 }

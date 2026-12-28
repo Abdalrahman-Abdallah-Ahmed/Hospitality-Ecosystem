@@ -36,7 +36,7 @@ class BillingOverdueController extends Controller
         $sort = $data['sort'] ?? 'oldest_due_at';
 
         if ($sort === '-total' && ! $currency) {
-            throw new BillingRuleException('Sorting by total needs filter[currency]: totals in different currencies cannot be compared.', 422, 'currency_required');
+            throw new BillingRuleException(__('Sorting by total needs filter[currency]: totals in different currencies cannot be compared.'), 422, 'currency_required');
         }
 
         $states = isset($data['filter']['state']) ? [$data['filter']['state']] : [SubscriptionState::GRACE->value, SubscriptionState::BILLING_SUSPENDED->value];
@@ -68,7 +68,7 @@ class BillingOverdueController extends Controller
             ->get()
             ->groupBy('subscription_id');
 
-        return apiResponse('Overdue accounts fetched successfully.', 200, [
+        return apiResponse(__('Overdue accounts fetched successfully.'), 200, [
             'data' => collect($page->items())->map(fn (Subscription $subscription) => [
                 'account_id' => $subscription->hotel_group_id,
                 'account_name' => $subscription->account?->name,

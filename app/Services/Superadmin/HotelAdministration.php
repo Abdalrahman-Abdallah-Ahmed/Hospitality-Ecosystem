@@ -45,7 +45,7 @@ class HotelAdministration
             $trashed = Hotel::onlyTrashed()->where('slug', $attributes['slug'])->first();
 
             if ($trashed && $trashed->hotel_group_id !== $account->getKey()) {
-                throw new DomainRuleException('The slug has already been taken.', 422);
+                throw new DomainRuleException(__('The slug has already been taken.'), 422);
             }
 
             // A restored hotel brings its rooms back, which the per-hotel limit checks (spec 045).
@@ -120,15 +120,16 @@ class HotelAdministration
         $homeUsers = User::query()->where('hotel_id', $hotel->getKey());
 
         if (DB::table('hotel_user')->where('hotel_id', $hotel->getKey())->exists()) {
-            throw new DomainRuleException('This hotel has memberships. Remove them before moving it to another account.', 422);
+            throw new DomainRuleException(__('This hotel has memberships. Remove them before moving it to another account.'), 422);
         }
 
         if ((clone $homeUsers)->whereNotNull('hotel_group_id')->exists()) {
-            throw new DomainRuleException('This hotel has staff attached to its account. Clear their account-wide role before moving it to another account.', 422);
+            // Held in English until the dashboard reads the reason (spec 053, research R3).
+            throw new DomainRuleException('This hotel has staff attached to its account. Clear their account-wide role before moving it to another account.', 422, 'staff_have_account_role');
         }
 
         if (DB::table('hotel_user')->whereIn('user_id', (clone $homeUsers)->select('id'))->exists()) {
-            throw new DomainRuleException('This hotel has staff with memberships in other hotels. Remove them before moving it to another account.', 422);
+            throw new DomainRuleException(__('This hotel has staff with memberships in other hotels. Remove them before moving it to another account.'), 422);
         }
     }
 }

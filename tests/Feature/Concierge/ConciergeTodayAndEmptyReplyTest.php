@@ -57,5 +57,5 @@ it('never sends the guest a blank message when the concierge returns no text', f
     ))->handle(app(WhatsAppMessageService::class), app(MeteringService::class));
 
     expect($whatsApp->sent)->toHaveCount(1)
-        ->and($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::FAILED_REPLY);
+        ->and($whatsApp->sent[0]['text'])->toBe(__('concierge.failed_reply', [], 'en'));
 });

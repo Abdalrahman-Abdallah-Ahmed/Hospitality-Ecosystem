@@ -180,7 +180,7 @@ it('leaves a turn that already started on its own path, without using up the dai
     $started->inbound->update(['generation_started_at' => now()]);
     swRun($started);
 
-    expect($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::FAILED_REPLY);
+    expect($whatsApp->sent[0]['text'])->toBe(__('concierge.failed_reply', [], 'en'));
     GuestConciergeAgent::assertNeverPrompted();
 
     swRun(swJob($guest, $hotel, 'Hello?'));
@@ -215,7 +215,7 @@ it('gives an unpaired admin the not-paired reply, which says nothing about suspe
 
     swRun(swJob($admin, $hotel, paired: false));
 
-    expect($whatsApp->sent[0]['text'])->toBe(ProcessInboundWhatsAppMessageJob::NOT_PAIRED_REPLY);
+    expect($whatsApp->sent[0]['text'])->toBe(__('concierge.not_paired_reply', [], 'en'));
     AdminAdvisorAgent::assertNeverPrompted();
 });
 

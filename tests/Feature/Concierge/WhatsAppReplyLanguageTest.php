@@ -32,7 +32,7 @@ beforeEach(function () {
     Sleep::fake();
 });
 
-function wrlReply(Guest|User $sender, Hotel $hotel, string $text = 'Hello'): ?string
+function wrlReply(Guest|User $sender, Hotel $hotel, string $text = 'Hello', bool $paired = true): ?string
 {
     $whatsApp = gsFakeWhatsApp();
     (new ProcessInboundWhatsAppMessageJob(
@@ -43,7 +43,7 @@ function wrlReply(Guest|User $sender, Hotel $hotel, string $text = 'Hello'): ?st
         sender: $sender,
         hotel: $hotel,
         reservation: null,
-        devicePaired: true,
+        devicePaired: $paired,
     ))->handle(app(WhatsAppMessageService::class), app(MeteringService::class));
 
     return $whatsApp->sent[0]['text'] ?? null;
@@ -95,3 +95,27 @@ it('writes why staff got the message in the hotel\'s language, with the guest\'s
         ->and(Task::withoutGlobalScope('hotel')->where('guest_id', $guest->id)->sole()->description)
         ->toStartWith('نفد رصيد الذكاء الاصطناعي')->toEndWith('Is breakfast included?');
 });
+
+it('says something went wrong in the reader\'s language', function (string $language) {
+    crRates(['ai_messages' => 1]);
+    [, , [$hotel]] = blAccount();
+    // The other language, so neither the hotel nor the process decides.
+    hotelSpeaks($hotel, $language === 'ar' ? 'en' : 'ar');
+    $fail = fn () => throw new RuntimeException('The provider is down.');
+    GuestConciergeAgent::fake($fail);
+    AdminAdvisorAgent::fake($fail);
+    $admin = adminOfHotel($hotel);
+    $admin->forceFill(['locale' => $language])->save();
+
+    expect(wrlReply(gsGuest($hotel, ['preferred_language' => $language]), $hotel))->toBe(__('concierge.failed_reply', [], $language))
+        ->and(wrlReply($admin, $hotel))->toBe(__('concierge.failed_reply', [], $language));
+})->with('reply languages');
+
+it('tells an unpaired staff member to pair in their own language', function (string $language) {
+    AdminAdvisorAgent::fake()->preventStrayPrompts();
+    [, , [$hotel]] = blAccount();
+    $admin = adminOfHotel($hotel);
+    $admin->forceFill(['locale' => $language])->save();
+
+    expect(wrlReply($admin, $hotel, paired: false))->toBe(__('concierge.not_paired_reply', [], $language));
+})->with('reply languages');

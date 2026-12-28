@@ -26,19 +26,15 @@ use Symfony\Component\Finder\Finder;
 | It reads the source, so it needs no database.
 */
 
-/** Folders and files whose plain sentences are not translated yet. Each stage removes its own. */
-function tcPending(): array
+/**
+ * Sentences a released dashboard still looks for in English (path => what it
+ * looks for). Remove one once the dashboard reads its code instead.
+ */
+function tcHeldBack(): array
 {
     return [
-        'app/Http/Controllers/ImportExport/',
-        'app/Http/Controllers/Superadmin/',
-        'app/Http/Requests/ConfirmReservationImportPreviewRequest.php',
-        'app/Http/Requests/Superadmin/',
-        'app/Jobs/',
-        'app/Services/Exports/',
-        'app/Services/Superadmin/',
-        'app/Support/Import/',
-        'app/Support/Sales/',
+        // HotelModal.tsx; the refusal now carries `reason: staff_have_account_role` (research R3).
+        'app/Services/Superadmin/HotelAdministration.php' => 'account-wide role',
     ];
 }
 
@@ -311,7 +307,7 @@ it('passes no plain sentence to anything a user reads', function () {
     $found = [];
 
     foreach (tcSources() as $path => $source) {
-        if (tcUnder($path, array_keys(tcDeveloperOnly())) || tcUnder($path, tcPending())) {
+        if (tcUnder($path, array_keys(tcDeveloperOnly()))) {
             continue;
         }
 
@@ -322,7 +318,11 @@ it('passes no plain sentence to anything a user reads', function () {
 
         foreach ($shown as $pattern) {
             if (preg_match_all($pattern, $source, $matches, PREG_OFFSET_CAPTURE)) {
-                foreach ($matches[0] as [, $offset]) {
+                foreach ($matches[0] as [$text, $offset]) {
+                    if (isset(tcHeldBack()[$path]) && str_contains($text, tcHeldBack()[$path])) {
+                        continue;
+                    }
+
                     $found[] = $path.':'.(substr_count($source, "\n", 0, $offset) + 1);
                 }
             }
@@ -332,6 +332,8 @@ it('passes no plain sentence to anything a user reads', function () {
     expect(array_values(array_unique($found)))->toBe([]);
 });
 
-it('lists only pending folders that exist', function () {
-    expect(array_values(array_filter(tcPending(), fn (string $path) => ! file_exists(base_path($path)))))->toBe([]);
+it('holds back only sentences that are still there', function () {
+    foreach (tcHeldBack() as $path => $words) {
+        expect(tcSources()[$path] ?? '')->toContain($words);
+    }
 });
