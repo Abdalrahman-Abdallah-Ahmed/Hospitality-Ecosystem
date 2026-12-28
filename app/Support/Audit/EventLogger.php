@@ -11,6 +11,7 @@ use App\Enums\EvidenceLevel;
 use App\Models\AiUsageLog;
 use App\Models\EventLog;
 use App\Models\Hotel;
+use App\Models\HotelGroup;
 use App\Models\MeterEvent;
 use App\Models\UsageCounter;
 use App\Models\User;
@@ -109,9 +110,7 @@ class EventLogger
     /**
      * Record what a super admin did on the platform. The row never has a
      * hotel, whatever the subject or the current hotel, so it cannot appear
-     * on any tenant event log. It is written with the current hotel cleared:
-     * setting hotel_id to null is not enough, because BelongsToHotel's create
-     * hook fills an empty hotel_id from the current hotel.
+     * on any tenant event log, only on the super admin's (spec 054).
      *
      * Never put a password, a hash or a token in $changes or $context.
      *
@@ -123,24 +122,52 @@ class EventLogger
         ?array $changes = null,
         array $context = [],
     ): void {
-        TenantContext::runForHotel(null, fn () => self::write($subject, $eventType, null, [
-            'changes' => $changes,
-            'context' => $context,
-        ]));
+        self::writePlatform($subject, $eventType, ['changes' => $changes, 'context' => $context]);
+    }
+
+    /**
+     * Written with the current hotel cleared: setting hotel_id to null is not
+     * enough, because BelongsToHotel's create hook fills an empty hotel_id
+     * from the current hotel.
+     *
+     * @param  array<string, mixed>  $details  as write() takes them
+     */
+    private static function writePlatform(Model $subject, string $eventType, array $details): void
+    {
+        TenantContext::runForHotel(null, fn () => self::write($subject, $eventType, null, [...$details, 'platform' => true]));
+    }
+
+    /**
+     * The account a platform event concerns, kept because hotels and users
+     * move and users are deleted for good. Null for what belongs to none.
+     */
+    private static function accountIdOf(Model $subject): ?string
+    {
+        return match (true) {
+            $subject instanceof HotelGroup => $subject->getKey(),
+            // Attached to the account, or only to one of its hotels.
+            $subject instanceof User => $subject->account(withTrashed: true)?->getKey(),
+            default => $subject->getAttribute('hotel_group_id'),
+        };
     }
 
     /**
      * A sign-in event of a staff member (spec 050, FR-015a), in their home
-     * hotel. A failed attempt has no actor: nobody proved who they are. Never
-     * pass the password or code tried.
+     * hotel, or of a super admin, on the platform (spec 054). A failed
+     * attempt has no actor: nobody proved who they are. Never pass the
+     * password or code tried.
      */
     public static function recordSignIn(User $user, string $verb, ?User $actor = null, EventResult $result = EventResult::SUCCEEDED, ?string $reason = null): void
     {
-        self::write($user, 'user.'.$verb, $user->hotel_id, [
-            'actor' => $actor,
-            'result' => $result,
-            'reason' => $reason,
-        ]);
+        $details = ['actor' => $actor, 'result' => $result, 'reason' => $reason];
+
+        if ($user->isSuperAdmin()) {
+            self::writePlatform($user, 'user.'.$verb, $details);
+
+            return;
+        }
+
+        self::write($user, 'user.'.$verb, $user->hotel_id, $details);
     }
 
     /**
@@ -210,7 +237,7 @@ class EventLogger
      * The one place an audit row is built. Silently does nothing while
      * recording is paused.
      *
-     * @param  array{changes?: array|null, context?: array<string, scalar|list<string>|null>, evidence_level?: EvidenceLevel|null, reason?: string|null, notice?: bool, actor?: ?User, result?: EventResult}  $details
+     * @param  array{changes?: array|null, context?: array<string, scalar|list<string>|null>, evidence_level?: EvidenceLevel|null, reason?: string|null, notice?: bool, actor?: ?User, result?: EventResult, platform?: bool}  $details
      */
     private static function write(Model $subject, string $eventType, ?string $hotelId, array $details): void
     {
@@ -228,9 +255,12 @@ class EventLogger
         $session = $named ? null : CurrentImpersonation::token();
         $actorKind = $named ? ActorKind::USER : self::resolveActorKind($actor);
         $hidden = self::hiddenFieldsOf($subject);
+        $platform = $details['platform'] ?? false;
 
         EventLog::create([
             'hotel_id' => $hotelId,
+            'is_platform' => $platform,
+            'hotel_group_id' => $platform ? self::accountIdOf($subject) : null,
             'event_type' => $eventType,
             'subject_type' => $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),

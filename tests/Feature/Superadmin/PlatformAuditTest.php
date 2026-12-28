@@ -2,15 +2,19 @@
 
 use App\Enums\UserRole;
 use App\Models\EventLog;
+use App\Models\ExchangeRate;
 use App\Models\Hotel;
 use App\Models\HotelGroup;
+use App\Models\TopupPack;
 use App\Models\User;
 use App\Support\Audit\EventLogger;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 
 /*
 | Spec 023 Story 6: every administrative write records one event with no hotel
@@ -147,4 +151,87 @@ it('writes no platform event for a tenant edit or a completed public reset', fun
     ])->assertOk();
 
     expect(platformRows()->count())->toBe(0);
+});
+
+/*
+| Spec 054: each platform event carries its mark, its account and a name.
+*/
+
+it('marks a platform event and keeps the account it concerns', function () {
+    [$owner, $account, [$hotel]] = blAccount([1]);
+    $version = blPlan('pro');
+    $subscription = blActivate($account, $version);
+    $order = $subscription->orders()->firstOrFail();
+    // Attached to a hotel only, not to the account itself.
+    $employee = User::factory()->role(UserRole::EMPLOYEE)->create(['hotel_id' => $hotel->id]);
+    $superAdmin = User::factory()->role(UserRole::SUPER_ADMIN)->create();
+    $pack = TopupPack::create(['name' => 'Small pack', 'credits' => 100, 'price_minor' => 5_000, 'currency' => 'EGP', 'validity_months' => 12, 'status' => 'published']);
+    $rate = ExchangeRate::create(['currency' => 'EGP', 'usd_per_unit' => '0.02', 'effective_from' => now()]);
+
+    $expected = [
+        [$account, $account->id, $account->name],
+        [$hotel, $account->id, $hotel->name],
+        [$subscription, $account->id, $account->name],
+        [$order, $account->id, number_format($order->total_minor / 100, 2).' EGP'],
+        [$owner, $account->id, $owner->name],
+        [$employee, $account->id, $employee->name],
+        [$superAdmin, null, $superAdmin->name],
+        [$version->plan, null, 'Pro'],
+        [$version, null, "Pro v{$version->version}"],
+        [$version->creditRateSet, null, "v{$version->creditRateSet->version}"],
+        [$pack, null, 'Small pack'],
+        [$rate, null, 'EGP'],
+    ];
+
+    foreach ($expected as [$subject, $accountId, $name]) {
+        EventLogger::recordPlatform('platform.test.happened', $subject);
+        $row = EventLog::withoutGlobalScopes()->where('event_type', 'platform.test.happened')->where('subject_id', $subject->getKey())->sole();
+
+        expect([$row->is_platform, $row->hotel_id, $row->hotel_group_id, $row->subject_name])
+            ->toBe([true, null, $accountId, $name], $subject::class);
+    }
+});
+
+it('does not mark an ordinary event', function () {
+    $hotel = makeHotel();
+
+    EventLogger::record($hotel, 'updated');
+    $row = EventLog::withoutGlobalScopes()->where('event_type', 'hotel.updated')->latest('id')->firstOrFail();
+
+    expect($row->is_platform)->toBeFalse()->and($row->hotel_group_id)->toBeNull();
+});
+
+it('keeps an event with the account its hotel belonged to at the time', function () {
+    $superAdmin = User::factory()->role(UserRole::SUPER_ADMIN)->create();
+    $first = HotelGroup::create(['name' => 'First', 'slug' => 'first']);
+    $second = HotelGroup::create(['name' => 'Second', 'slug' => 'second']);
+    $hotel = Hotel::create(['hotel_group_id' => $first->id, 'name' => 'Harbor', 'slug' => 'harbor']);
+    $put = fn (array $body) => $this->withHeaders(apiHeaders())->actingAs($superAdmin, 'sanctum')->putJson("/api/superadmin/hotels/{$hotel->id}", $body)->assertOk();
+
+    $put(['name' => 'Renamed']);
+    $put(['hotel_group_id' => $second->id]);
+
+    expect(platformRows()->where('event_type', 'platform.hotel.updated')->orderBy('id')->pluck('hotel_group_id')->all())->toBe([$first->id, $second->id]);
+});
+
+it('marks the platform events recorded before the mark existed, and nothing else', function () {
+    $hotel = makeHotel();
+    DB::table('event_log')->delete();
+    $insert = function (string $type, ?string $hotelId): string {
+        $id = (string) Str::uuid7();
+        DB::table('event_log')->insert(['id' => $id, 'event_type' => $type, 'hotel_id' => $hotelId, 'actor_kind' => 'user', 'occurred_at' => now()]);
+
+        return $id;
+    };
+
+    $platform = [$insert('platform.account.suspended', null), $insert('billing.order_paid', null)];
+    $insert('knowledge_document.created', null);
+    $insert('reservation.updated', null);
+    $insert('reservation.updated', $hotel->id);
+
+    $migration = require database_path('migrations/2026_12_28_000001_mark_platform_events.php');
+    $migration->down();
+    $migration->up();
+
+    expect(DB::table('event_log')->where('is_platform', true)->pluck('id')->all())->toEqualCanonicalizing($platform);
 });

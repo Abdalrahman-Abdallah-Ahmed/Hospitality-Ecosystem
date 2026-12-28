@@ -57,4 +57,9 @@ class PlanVersion extends Model
     {
         return $this->published_at !== null;
     }
+
+    public function eventLogName(): ?string
+    {
+        return trim("{$this->plan?->name} v{$this->version}");
+    }
 }

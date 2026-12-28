@@ -53,7 +53,7 @@ class EventLogEntryResource extends JsonResource
             'hidden_fields' => $hidden,
             'labels' => EventLabels::for($this->resource, $changes, [...($context['changed_fields'] ?? []), ...$hidden]),
             'account_wide' => ($context['level'] ?? null) === 'account',
-            'context' => Arr::except($context, [...self::INTERNAL_CONTEXT, ...($this->actorIsPlatformOrGone() ? ['ip'] : [])]) ?: null,
+            'context' => Arr::except($context, [...self::INTERNAL_CONTEXT, ...($this->hidesActorIp() ? ['ip'] : [])]) ?: null,
             'ai' => $this->ai_category === null ? null : [
                 'category' => $this->ai_category->value,
                 'agent' => $this->ai_agent?->value,
@@ -65,5 +65,10 @@ class EventLogEntryResource extends JsonResource
                 'usage' => $this->ai_usage,
             ],
         ];
+    }
+
+    protected function hidesActorIp(): bool
+    {
+        return $this->actorIsPlatformOrGone();
     }
 }

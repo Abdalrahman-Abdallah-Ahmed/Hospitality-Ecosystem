@@ -36,4 +36,9 @@ class ExchangeRate extends Model
             ->orderByDesc('effective_from')
             ->first();
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->currency;
+    }
 }

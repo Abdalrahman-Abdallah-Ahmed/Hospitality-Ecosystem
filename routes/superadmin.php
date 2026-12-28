@@ -7,6 +7,7 @@ use App\Http\Controllers\Superadmin\AiCostController;
 use App\Http\Controllers\Superadmin\BillingCatalogueController;
 use App\Http\Controllers\Superadmin\BillingOverdueController;
 use App\Http\Controllers\Superadmin\DashboardController;
+use App\Http\Controllers\Superadmin\EventLogController;
 use App\Http\Controllers\Superadmin\GatewayEventController;
 use App\Http\Controllers\Superadmin\GuestMemoryExtractionController;
 use App\Http\Controllers\Superadmin\HotelController;
@@ -127,6 +128,10 @@ Route::post('/impersonation/end', [ImpersonationController::class, 'end']);
 Route::get('/dashboard/counts', [DashboardController::class, 'counts']);
 Route::get('/dashboard/usage', [DashboardController::class, 'usage']);
 Route::get('/dashboard/activity', [DashboardController::class, 'activity']);
+
+// What happened on the platform itself (spec 054). Read only.
+Route::get('/event-log', [EventLogController::class, 'index']);
+Route::get('/event-log/filters', [EventLogController::class, 'filters']);
 
 // Platform billing (spec 034): the catalogue, each account subscription and
 // orders, and recording a payment by hand.

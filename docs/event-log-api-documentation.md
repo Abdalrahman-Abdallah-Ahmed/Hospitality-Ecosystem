@@ -170,8 +170,8 @@ reply, or the words a check matched, and never a cost.
   `ai.run_id` and `ai.tool_call_id`.
 - Sign-ins appear in the user's **home hotel** only. A failed attempt is recorded only for an email
   that has an account; `reason` is `password`, `two_factor` or `suspended`. Ending a support session
-  is not a sign-out. A super admin's own sign-ins belong to no hotel.
-- What a super admin does from the platform side is not in a hotel's log.
+  is not a sign-out. A super admin's own sign-ins, and what they do from the platform
+  side, are in the [platform log](superadmin-event-log-api-documentation.md) *(since 2026-12-28)*, never in a hotel's.
 - Older entries: a guest's answer to a pitch made before this feature may appear twice.
 
 ## `GET /api/event-log/filters`

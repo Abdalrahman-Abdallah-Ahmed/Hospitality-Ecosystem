@@ -197,7 +197,7 @@ it('names every permission, record type and recorded event in both languages', f
     $missing = array_values(array_diff([
         ...array_map(fn (Permission $permission) => "permissions.{$permission->action()}", Permission::cases()),
         ...array_map(fn (Permission $permission) => "permission_groups.{$permission->group()}", Permission::cases()),
-        ...array_map(fn (string $slug) => "subjects.{$slug}", HistorySubjects::slugs()),
+        ...array_map(fn (string $slug) => "subjects.{$slug}", [...HistorySubjects::slugs(), ...HistorySubjects::platformSlugs()]),
         ...array_map(fn (string $event) => "events.{$event}", $events),
     ], $named));
 

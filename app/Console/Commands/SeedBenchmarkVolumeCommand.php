@@ -31,7 +31,8 @@ class SeedBenchmarkVolumeCommand extends Command
         {--hotels=100 : How many hotels to create}
         {--years=3 : How many years of reservations each hotel gets}
         {--rooms=60 : Rooms per hotel}
-        {--events=0 : Seed one hotel with this many activity log rows instead (spec 050 SC-004)}';
+        {--events=0 : Seed one hotel with this many activity log rows instead (spec 050 SC-004)}
+        {--platform-events=0 : With --events, add this many platform rows across 500 accounts (spec 054 SC-004)}';
 
     protected $description = 'Seed the SC-005 benchmark volume into a *_bench database';
 
@@ -57,6 +58,8 @@ class SeedBenchmarkVolumeCommand extends Command
 
         if (($events = (int) $this->option('events')) > 0) {
             $this->seedActivityLog($events);
+            $this->seedPlatformLog((int) $this->option('platform-events'));
+            DB::statement('ANALYZE event_log');
 
             return self::SUCCESS;
         }
@@ -124,9 +127,30 @@ class SeedBenchmarkVolumeCommand extends Command
             'ai_run_id' => (string) Str::uuid7(), 'occurred_at' => now()->subYears(3),
         ]);
 
-        DB::statement('ANALYZE event_log');
-
         $this->info("Hotel {$hotel->id}, admin {$admin->id}, rows: ".DB::table('event_log')->where('hotel_id', $hotel->id)->count());
+    }
+
+    /** The platform's own rows over a year: a third by the system, the rest by 5 super admins. */
+    private function seedPlatformLog(int $events): void
+    {
+        DB::statement(<<<'SQL'
+            INSERT INTO event_log (
+                id, is_platform, hotel_group_id, event_type, subject_type, subject_id, subject_name,
+                actor_type, actor_id, actor_name, actor_kind, result, evidence_level, occurred_at
+            )
+            SELECT
+                gen_random_uuid(), true, md5('account' || (n % 500))::uuid,
+                (ARRAY['platform.account.updated','platform.hotel.updated','platform.user.updated','billing.renewed','billing.order_paid','user.signed_in'])[1 + n % 6],
+                (ARRAY['App\Models\HotelGroup','App\Models\Hotel','App\Models\User','App\Models\Subscription','App\Models\Order','App\Models\User'])[1 + n % 6],
+                md5('platform' || (n % 2000))::uuid, 'Record ' || (n % 2000),
+                CASE WHEN n % 3 > 0 THEN 'App\Models\User' END,
+                CASE WHEN n % 3 > 0 THEN md5('super' || (n % 5))::uuid END,
+                CASE WHEN n % 3 > 0 THEN 'Super ' || (n % 5) END,
+                CASE WHEN n % 3 > 0 THEN 'user' ELSE 'system' END,
+                CASE WHEN n % 1000 = 0 THEN 'failed' ELSE 'succeeded' END,
+                'L1', NOW() - (n * INTERVAL '10 minutes')
+            FROM generate_series(1, ?) AS n
+        SQL, [$events]);
     }
 
     private function seedHotel(int $number, int $years, int $roomCount): void

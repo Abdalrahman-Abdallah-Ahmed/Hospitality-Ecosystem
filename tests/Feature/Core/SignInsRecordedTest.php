@@ -111,20 +111,51 @@ it('records nothing for a challenge that names no one', function () {
     expect(sirLog())->toBe([]);
 });
 
-it('records no sign-in or sign-out of a super admin, or for a session ending', function () {
+it('records a super admin\'s sign-in, sign-out and wrong password as platform events (spec 054)', function () {
     $super = imSuperAdmin();
     $super->forceFill(['password' => 'Right-password-1!'])->save();
 
-    sirPost($this, '/api/login', ['email' => $super->email, 'password' => 'Right-password-1!'])->assertOk();
-    $token = impersonationTokenFor($this, $super, cmaAdmin(cmaHotel()));
+    $wrong = sirPost($this, '/api/login', ['email' => $super->email, 'password' => 'Wrong-password-1!'])->assertStatus(401);
+    $unknown = sirPost($this, '/api/login', ['email' => 'nobody@example.com', 'password' => 'Wrong-password-1!'])->assertStatus(401);
+    $token = sirPost($this, '/api/login', ['email' => $super->email, 'password' => 'Right-password-1!'])->assertOk()->json('body.token');
+    sirPost($this, '/api/logout', [], $token)->assertOk();
+
+    $rows = EventLog::withoutGlobalScope('hotel')->where('subject_id', $super->id)->get();
+
+    expect($wrong->json())->toBe($unknown->json())
+        ->and(sirLog())->toBe([
+            ['user.sign_in_failed', 'failed', 'password', null],
+            ['user.signed_in', 'succeeded', null, $super->id],
+            ['user.signed_out', 'succeeded', null, $super->id],
+        ])
+        ->and($rows->every(fn (EventLog $row) => $row->is_platform && $row->hotel_id === null))->toBeTrue()
+        ->and($rows->toJson())->not->toContain('Wrong-password-1!');
+});
+
+it('records a super admin\'s wrong second step as a platform event', function () {
+    $super = imSuperAdmin();
+    $secret = app(Google2FA::class)->generateSecretKey();
+    $super->forceFill(['password' => 'Right-password-1!', 'two_factor_secret' => $secret, 'two_factor_confirmed_at' => now()])->save();
+    EventLog::withoutGlobalScope('hotel')->getQuery()->delete();
+
+    $challenge = sirPost($this, '/api/login', ['email' => $super->email, 'password' => 'Right-password-1!'])->assertOk()->json('body.challenge');
+    sirPost($this, '/api/login/two-factor', ['challenge' => $challenge, 'code' => app(Google2FA::class)->getCurrentOtp($secret) === '000000' ? '111111' : '000000'])->assertStatus(422);
+
+    expect(sirLog())->toBe([['user.sign_in_failed', 'failed', 'two_factor', null]])
+        ->and(EventLog::withoutGlobalScope('hotel')->sole()->is_platform)->toBeTrue();
+});
+
+it('records no sign-out when a support session ends', function () {
+    $token = impersonationTokenFor($this, imSuperAdmin(), cmaAdmin(cmaHotel()));
     sirPost($this, '/api/logout', [], $token)->assertOk();
 
     expect(EventLog::withoutGlobalScope('hotel')->whereIn('event_type', ['user.signed_in', 'user.signed_out', 'user.sign_in_failed'])->count())->toBe(0);
 });
 
-it('signs in even when the entry cannot be written', function () {
-    $user = sirUser();
+it('signs in even when the entry cannot be written', function (bool $superAdmin) {
+    $user = $superAdmin ? imSuperAdmin() : sirUser();
+    $user->forceFill(['password' => 'Right-password-1!'])->save();
     EventLog::creating(fn () => throw new RuntimeException('log is down'));
 
     sirPost($this, '/api/login', ['email' => $user->email, 'password' => 'Right-password-1!'])->assertOk();
-});
+})->with(['staff' => false, 'super admin' => true]);

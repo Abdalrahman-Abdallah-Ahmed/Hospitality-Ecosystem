@@ -33,6 +33,14 @@ final class Money
         };
     }
 
+    /** An amount to read, e.g. "1,140.00 EGP". */
+    public static function format(int $minor, string $currency): string
+    {
+        $decimals = self::minorUnits($currency);
+
+        return number_format($minor / 10 ** $decimals, $decimals).' '.$currency;
+    }
+
     /** VAT on a net amount at a decimal rate such as "0.1400". */
     public static function vat(int $netMinor, string $rate): int
     {

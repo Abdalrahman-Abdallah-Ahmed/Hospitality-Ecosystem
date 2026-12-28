@@ -182,11 +182,11 @@ class AuthenticatedSessionController extends Controller
      * Written after the response, so an email with an account answers no more
      * slowly than one without, and a failure to record never fails a sign-in.
      * `always`, because deferred work is otherwise skipped on an error answer.
-     * A super admin belongs to no hotel, and an unknown email to no one.
+     * An unknown email belongs to no one, so nothing is recorded.
      */
     private function recordSignIn(?User $user, string $verb, ?User $actor = null, EventResult $result = EventResult::SUCCEEDED, ?string $reason = null): void
     {
-        if (! $user || $user->isSuperAdmin()) {
+        if (! $user) {
             return;
         }
 

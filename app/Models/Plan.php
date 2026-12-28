@@ -58,4 +58,9 @@ class Plan extends Model
     {
         return $query->offered()->where('is_free_fallback', true);
     }
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
 }

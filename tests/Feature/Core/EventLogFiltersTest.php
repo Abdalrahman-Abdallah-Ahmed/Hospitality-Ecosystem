@@ -7,6 +7,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Audit\EventLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 
@@ -149,4 +150,14 @@ it('offers the actions, tools and staff of this hotel\'s log, deleted staff incl
         ->and($body['results'])->toBe(['succeeded', 'refused', 'failed'])
         ->and($body['subject_types'])->toContain('booking', 'user', 'sale')
         ->and($body['ai_agents'][0])->toBe(['value' => 'concierge', 'label' => 'Concierge']);
+});
+
+it('offers a hotel no platform action or record type (spec 054)', function () {
+    $hotel = cmaHotel();
+    EventLogger::recordPlatform('platform.hotel.updated', $hotel);
+
+    $body = cmaRequest($this, cmaAdmin($hotel), 'GET', '/api/event-log/filters')->assertOk()->json('body');
+
+    expect(preg_grep('/^(platform|billing)\./', $body['event_types']))->toBe([])
+        ->and(array_intersect($body['subject_types'], ['plan', 'order']))->toBe([]);
 });

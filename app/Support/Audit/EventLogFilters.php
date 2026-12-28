@@ -10,6 +10,7 @@ use App\Models\EventLog;
 use App\Models\Hotel;
 use App\Models\User;
 use App\Support\Localization\Labels;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -36,10 +37,43 @@ class EventLogFilters
             'ai_agents' => array_map(fn (AiAgentName $agent) => ['value' => $agent->value, 'label' => $agent->label()], AiAgentName::cases()),
             'ai_tools' => self::distinct($hotel, 'ai_tool'),
             // The same codes with their names in the reader's language (spec 053).
-            'labels' => [
-                'event_types' => (object) array_combine($eventTypes, array_map(Labels::event(...), $eventTypes)),
-                'subject_types' => array_combine($subjectTypes, array_map(Labels::subject(...), $subjectTypes)),
-            ],
+            'labels' => self::labels($eventTypes, $subjectTypes),
+        ];
+    }
+
+    /**
+     * The same for the platform's own log (spec 054). No AI and no import
+     * writes a platform event, and accounts have a list of their own.
+     *
+     * @return array<string, mixed>
+     */
+    public static function platformChoices(): array
+    {
+        $entries = EventLog::query()->where('is_platform', true);
+        $eventTypes = $entries->clone()->distinct()->orderBy('event_type')->pluck('event_type')->all();
+        $subjectTypes = HistorySubjects::platformSlugs();
+        $actorIds = $entries->clone()->where('actor_type', (new User)->getMorphClass())->distinct()->pluck('actor_id')->all();
+
+        return [
+            'actors' => self::named($actorIds, $entries),
+            'actor_kinds' => [ActorKind::USER->value, ActorKind::SYSTEM->value],
+            'event_types' => $eventTypes,
+            'subject_types' => $subjectTypes,
+            'results' => array_column(EventResult::cases(), 'value'),
+            'labels' => self::labels($eventTypes, $subjectTypes),
+        ];
+    }
+
+    /**
+     * @param  list<string>  $eventTypes
+     * @param  list<string>  $subjectTypes
+     * @return array<string, mixed>
+     */
+    private static function labels(array $eventTypes, array $subjectTypes): array
+    {
+        return [
+            'event_types' => (object) array_combine($eventTypes, array_map(Labels::event(...), $eventTypes)),
+            'subject_types' => array_combine($subjectTypes, array_map(Labels::subject(...), $subjectTypes)),
         ];
     }
 
@@ -80,22 +114,31 @@ class EventLogFilters
     }
 
     /**
-     * Staff with at least one entry, under their latest stored name, so someone
-     * since deleted can still be picked.
+     * Staff with at least one entry.
      *
      * @return list<array{id: string, name: string}>
      */
     private static function actors(Hotel $hotel): array
     {
-        $type = (new User)->getMorphClass();
-        $ids = self::distinct($hotel, 'actor_id', 'AND actor_type = ?', [$type]);
+        $ids = self::distinct($hotel, 'actor_id', 'AND actor_type = ?', [(new User)->getMorphClass()]);
 
+        return self::named($ids, EventLog::query()->where('hotel_id', $hotel->id));
+    }
+
+    /**
+     * These users by name, the latest stored in `$entries` for someone since
+     * deleted, so they can still be picked.
+     *
+     * @param  list<string>  $ids
+     * @param  Builder<EventLog>  $entries
+     * @return list<array{id: string, name: string}>
+     */
+    private static function named(array $ids, Builder $entries): array
+    {
         $names = User::query()->whereKey($ids)->pluck('name', 'id');
 
-        // The latest stored name of each one who no longer exists.
-        $names = $names->union(EventLog::query()
-            ->where('hotel_id', $hotel->id)
-            ->where('actor_type', $type)
+        $names = $names->union($entries->clone()
+            ->where('actor_type', (new User)->getMorphClass())
             ->whereIn('actor_id', array_values(array_diff($ids, $names->keys()->all())))
             ->whereNotNull('actor_name')
             ->selectRaw('DISTINCT ON (actor_id) actor_id, actor_name')

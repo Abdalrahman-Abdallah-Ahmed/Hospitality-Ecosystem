@@ -27,4 +27,9 @@ class TopupPack extends Model
         'validity_months' => 'integer',
         'status' => PlanStatus::class,
     ];
+
+    public function eventLogName(): ?string
+    {
+        return $this->name;
+    }
 }

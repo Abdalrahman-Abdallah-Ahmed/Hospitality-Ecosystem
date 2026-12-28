@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ActorKind;
 use App\Enums\AiActivityCategory;
 use App\Enums\AiAgentName;
-use App\Enums\EventResult;
+use App\Http\Requests\Concerns\FiltersEventLog;
 use App\Models\EventLog;
 use App\Models\Hotel;
 use App\Support\Audit\EventLogFilters;
@@ -20,7 +19,7 @@ use Illuminate\Validation\Rule;
  */
 class EventLogIndexRequest extends FormRequest
 {
-    private const LISTS = ['actor_kind', 'event_type', 'ai_category'];
+    use FiltersEventLog;
 
     /**
      * Checked before the filters are: otherwise a refused caller could learn
@@ -38,11 +37,7 @@ class EventLogIndexRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (self::LISTS as $key) {
-            if (is_string($this->input($key))) {
-                $this->merge([$key => array_values(array_filter(explode(',', $this->input($key))))]);
-            }
-        }
+        $this->splitCommaLists(['actor_kind', 'event_type', 'ai_category']);
     }
 
     /**
@@ -62,24 +57,14 @@ class EventLogIndexRequest extends FormRequest
         };
 
         return [
-            'actor_id' => ['nullable', 'uuid'],
-            'actor_kind' => ['nullable', 'array'],
-            'actor_kind.*' => [Rule::enum(ActorKind::class)],
-            'event_type' => ['nullable', 'array', 'max:50'],
+            ...$this->sharedRules(HistorySubjects::slugs()),
             'event_type.*' => [$inThisLog('event_type')],
-            'subject_type' => ['nullable', 'required_with:subject_id', Rule::in(HistorySubjects::slugs())],
-            'subject_id' => ['nullable', 'uuid'],
-            'result' => ['nullable', Rule::enum(EventResult::class)],
-            'from' => ['nullable', 'date_format:Y-m-d'],
-            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'ai_category' => ['nullable', 'array'],
             'ai_category.*' => [Rule::enum(AiActivityCategory::class)],
             'ai_agent' => ['nullable', Rule::enum(AiAgentName::class)],
             'ai_tool' => ['nullable', 'string', 'max:255', $inThisLog('ai_tool')],
             'ai_run_id' => ['nullable', 'uuid'],
             'conversation_id' => ['nullable', 'string', 'max:36'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
-            'page' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

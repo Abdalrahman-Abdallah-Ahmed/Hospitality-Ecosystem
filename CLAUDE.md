@@ -199,7 +199,10 @@ only, through `EventLogPolicy::browse()`, never a permission) and per record at
 or deleted. To record a model, use `RecordsEvents` (or `RecordsHotelSideEvents` when the platform
 also writes it) and define `eventLoggedAttributes()`, `eventNameOnlyAttributes()` for secrets and
 long text, `eventHiddenFields()` for text the AI or a guest wrote, and `eventLogName()`; add its slug
-to `HistorySubjects` (`RecordedTypesTest` names a missing one). Never put a password, token, message
+to `HistorySubjects` (`RecordedTypesTest` names a missing one). Platform events (spec 054) are written only by
+`EventLogger::recordPlatform()`, and by `recordSignIn()` for a super admin: both set `is_platform` and the account concerned, and
+only those rows are read at `GET /api/superadmin/event-log`. A new kind of platform subject needs a slug in
+`HistorySubjects::PLATFORM_ONLY` and an `eventLogName()`. Never put a password, token, message
 text or cost in a row.
 
 ### Layers

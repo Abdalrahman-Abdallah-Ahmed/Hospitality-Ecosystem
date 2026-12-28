@@ -39,6 +39,8 @@ dataset('administration routes', [
     'dashboard counts' => ['GET', '/dashboard/counts'],
     'dashboard usage' => ['GET', '/dashboard/usage'],
     'dashboard activity' => ['GET', '/dashboard/activity'],
+    'event log' => ['GET', '/event-log'],
+    'event log filters' => ['GET', '/event-log/filters'],
     'impersonate' => ['POST', '/users/{user}/impersonate'],
     'end impersonation' => ['POST', '/impersonation/end'],
     'end all impersonation' => ['POST', '/users/{user}/end-impersonation'],
@@ -107,3 +109,12 @@ it('refuses a request with no API key', function (string $method, string $path) 
 
     assertNothingChanged($hotel, $target);
 })->with('administration routes');
+
+// Spec 054, FR-016: refused before the filters are read.
+it('refuses the event log to an owner and to a support session, whatever the filter', function (string $uri) {
+    [$owner] = blAccount([1]);
+    $url = "/api/superadmin{$uri}?subject_type=nonsense&per_page=9999";
+
+    $this->withHeaders(apiHeaders())->actingAs($owner, 'sanctum')->getJson($url)->assertForbidden();
+    imRequest($this, impersonationTokenFor($this, imSuperAdmin(), $owner), 'GET', $url)->assertForbidden();
+})->with(['/event-log', '/event-log/filters']);

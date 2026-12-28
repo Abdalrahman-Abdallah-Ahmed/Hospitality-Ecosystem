@@ -12,6 +12,7 @@ use App\Enums\EvidenceLevel;
 use App\Models\Concerns\Filterable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use RuntimeException;
 
@@ -53,6 +54,8 @@ class EventLog extends Model
         'conversation_id',
         'ai_trigger_kind',
         'ai_usage',
+        'is_platform',
+        'hotel_group_id',
     ];
 
     protected $casts = [
@@ -66,6 +69,7 @@ class EventLog extends Model
         'ai_agent' => AiAgentName::class,
         'ai_trigger_kind' => AiTriggerKind::class,
         'ai_usage' => 'array',
+        'is_platform' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -88,6 +92,12 @@ class EventLog extends Model
     {
         return $this->actor_type === (new User)->getMorphClass()
             && ($this->actor === null || $this->actor->isSuperAdmin());
+    }
+
+    /** The account a platform event concerned at the time (spec 054). */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(HotelGroup::class, 'hotel_group_id')->withTrashed();
     }
 
     public function subject(): MorphTo

@@ -6,6 +6,7 @@ use App\Enums\OrderKind;
 use App\Enums\PaymentAttemptStatus;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\Freezable;
+use App\Support\Billing\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -157,5 +158,10 @@ class Order extends Model
         return $query->whereNotExists(fn ($voids) => $voids->selectRaw('1')
             ->from('orders as voids')
             ->whereColumn('voids.voids_order_id', 'orders.id'));
+    }
+
+    public function eventLogName(): ?string
+    {
+        return Money::format($this->total_minor, $this->currency);
     }
 }

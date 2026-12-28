@@ -76,4 +76,9 @@ class CreditRateSet extends Model
             }
         }
     }
+
+    public function eventLogName(): ?string
+    {
+        return "v{$this->version}";
+    }
 }

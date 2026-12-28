@@ -205,3 +205,13 @@ it('keeps a super admin\'s address off an AI entry about a guest', function () {
     expect($entry->context)->not->toHaveKey('ip')
         ->and($entry->context['impersonated_user_id'])->toBe($admin->id);
 });
+
+it('holds no platform event about the hotel or its account (spec 054)', function () {
+    $hotel = cmaHotel();
+    EventLogger::recordPlatform('platform.hotel.updated', $hotel);
+    EventLogger::recordPlatform('platform.account.updated', $hotel->hotelGroup);
+
+    $types = array_column(cmaRequest($this, cmaAdmin($hotel), 'GET', '/api/event-log?per_page=100')->assertOk()->json('body.data'), 'event_type');
+
+    expect(preg_grep('/^(platform|billing)\./', $types))->toBe([]);
+});

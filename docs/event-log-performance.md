@@ -25,3 +25,23 @@ migration was needed. Re-run on a production-sized host before go-live.
 
 To repeat: create and migrate a database whose name ends in `_bench`, then
 `php artisan hardening:seed-volume --events=1000000` with `DB_DATABASE` naming it.
+
+## Platform log (spec 054, SC-004)
+
+**Measured** 2026-12-28 the same way, with 50,001 platform rows among 1,050,004. **Met.** No index beyond the two of
+the migration was needed.
+
+| `GET /api/superadmin/event-log` | Matches | Slowest |
+| --- | --- | --- |
+| No filter (first call of the run, cold) | 50,001 | 1,336 ms |
+| Page 1,500 | 50,001 | 210 ms |
+| `account_id` / one with no entries | 100 / 0 | 96 / 43 ms |
+| `actor_id` | 6,667 | 131 ms |
+| `actor_kind` | 16,667 | 99 ms |
+| `event_type` / one with no entries | 8,333 / 0 | 89 / 58 ms |
+| `subject_type` / one record | 8,333 / 9 | 183 / 55 ms |
+| `result` failed / refused | 50 / 0 | 79 / 59 ms |
+| `from` last day / `to` oldest | 129 / 1,056 | 56 / 60 ms |
+| `/filters` | — | 382 ms |
+
+To repeat, add `--platform-events=50000` to the command above.

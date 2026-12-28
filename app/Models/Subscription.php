@@ -177,4 +177,10 @@ class Subscription extends Model
 
         return max(0, (int) ceil(now()->diffInSeconds($this->trial_ends_at, false) / 86400));
     }
+
+    /** Its account's name, a deleted account's included. */
+    public function eventLogName(): ?string
+    {
+        return $this->account()->withTrashed()->value('name');
+    }
 }

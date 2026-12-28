@@ -6,6 +6,8 @@ use App\Models\Activity;
 use App\Models\ActivityCategory;
 use App\Models\AiInsights;
 use App\Models\Booking;
+use App\Models\CreditRateSet;
+use App\Models\ExchangeRate;
 use App\Models\Guest;
 use App\Models\GuestMemory;
 use App\Models\Hotel;
@@ -15,6 +17,9 @@ use App\Models\HotelSetup;
 use App\Models\KnowledgeBaseArticle;
 use App\Models\KnowledgeDocument;
 use App\Models\KnowledgeIndexRebuild;
+use App\Models\Order;
+use App\Models\Plan;
+use App\Models\PlanVersion;
 use App\Models\ProactiveMessage;
 use App\Models\Recommendation;
 use App\Models\RecommendationOutcome;
@@ -26,9 +31,11 @@ use App\Models\RoomType;
 use App\Models\Sale;
 use App\Models\StaffRole;
 use App\Models\Stay;
+use App\Models\Subscription;
 use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\Team;
+use App\Models\TopupPack;
 use App\Models\User;
 use App\Models\VoucherEmailRequest;
 use App\Models\VoucherTemplate;
@@ -87,11 +94,27 @@ class HistorySubjects
     ];
 
     /**
+     * Named only by platform events (spec 054). Apart from the lists above, so
+     * a hotel's log never offers a plan or an order as a filter.
+     *
+     * @var array<string, class-string>
+     */
+    private const PLATFORM_ONLY = [
+        'plan' => Plan::class,
+        'plan-version' => PlanVersion::class,
+        'subscription' => Subscription::class,
+        'order' => Order::class,
+        'credit-rate-set' => CreditRateSet::class,
+        'topup-pack' => TopupPack::class,
+        'exchange-rate' => ExchangeRate::class,
+    ];
+
+    /**
      * @return class-string|null
      */
     public static function classFor(string $slug): ?string
     {
-        return self::READABLE[$slug] ?? self::NAMED_ONLY[$slug] ?? null;
+        return self::READABLE[$slug] ?? self::NAMED_ONLY[$slug] ?? self::PLATFORM_ONLY[$slug] ?? null;
     }
 
     /**
@@ -103,7 +126,7 @@ class HistorySubjects
             return null;
         }
 
-        $slug = array_search($morphType, [...self::READABLE, ...self::NAMED_ONLY], true);
+        $slug = array_search($morphType, [...self::READABLE, ...self::NAMED_ONLY, ...self::PLATFORM_ONLY], true);
 
         return $slug === false ? null : $slug;
     }
@@ -116,6 +139,16 @@ class HistorySubjects
     public static function slugs(): array
     {
         return array_keys([...self::READABLE, ...self::NAMED_ONLY]);
+    }
+
+    /**
+     * Every slug a platform event can name.
+     *
+     * @return list<string>
+     */
+    public static function platformSlugs(): array
+    {
+        return ['hotel-account', 'hotel', 'user', ...array_keys(self::PLATFORM_ONLY)];
     }
 
     public static function hasHistory(string $slug): bool
