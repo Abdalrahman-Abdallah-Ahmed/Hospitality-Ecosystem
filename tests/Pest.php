@@ -44,6 +44,8 @@ use App\Models\Hotel;
 use App\Models\HotelGroup;
 use App\Models\HotelPolicy;
 use App\Models\HousekeepingDayRun;
+use App\Models\ImportMatch;
+use App\Models\ImportUpload;
 use App\Models\KnowledgeBaseArticle;
 use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeDocument;
@@ -123,6 +125,7 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -1810,6 +1813,21 @@ function tenantOwnedModelFactories(): array
             'file_path' => "reservation-import-previews/{$hotel->id}/r.csv",
             'expires_at' => now()->addDay(),
         ]),
+        ImportUpload::class => fn (Hotel $hotel) => ImportUpload::create([
+            'hotel_id' => $hotel->id,
+            'kind' => 'rooms',
+            'file_name' => 'rooms.csv',
+            'file_path' => "imports/{$hotel->id}/rooms.csv",
+            'sheets' => [['name' => '', 'last_row' => 2, 'rows' => [['Room number'], ['101']]]],
+            'expires_at' => now()->addDay(),
+        ]),
+        ImportMatch::class => fn (Hotel $hotel) => ImportMatch::create([
+            'hotel_id' => $hotel->id,
+            'kind' => 'rooms',
+            'header_row' => 1,
+            'columns' => ['rm' => 'room_number'],
+            'names' => [],
+        ]),
         ReservationImportMapping::class => fn (Hotel $hotel) => ReservationImportMapping::create([
             'hotel_id' => $hotel->id,
             'header_row' => 1,
@@ -3071,4 +3089,65 @@ function recordedModels(): array
 function isArabic(?string $text): bool
 {
     return preg_match('/\p{Arabic}/u', (string) $text) === 1;
+}
+
+/*
+| Imports of rooms, activities and sales (spec 055).
+*/
+
+/** An .xlsx file of sheets by name, each a list of rows. A cell keeps its type. */
+function iuBook(array $sheets, string $name = 'import.xlsx'): UploadedFile
+{
+    $book = new Spreadsheet;
+    $book->removeSheetByIndex(0);
+    foreach ($sheets as $title => $rows) {
+        $sheet = $book->createSheet()->setTitle($title);
+        foreach ($rows as $r => $row) {
+            foreach (array_values($row) as $c => $value) {
+                $sheet->getCell([$c + 1, $r + 1])->setValueExplicit($value, match (true) {
+                    is_bool($value) => 'b',
+                    is_int($value), is_float($value) => 'n',
+                    default => 's',
+                });
+            }
+        }
+    }
+    $path = tempnam(sys_get_temp_dir(), 'import').'.xlsx';
+    IOFactory::createWriter($book, 'Xlsx')->save($path);
+
+    return new UploadedFile($path, $name, null, null, true);
+}
+
+function iuUpload(User $user, string $kind, UploadedFile $file): TestResponse
+{
+    return test()->withHeaders(apiHeaders())->actingAs($user, 'sanctum')
+        ->post('/api/imports', ['kind' => $kind, 'file' => $file], ['Accept' => 'application/json']);
+}
+
+/** The choices the screen suggests, with some of them changed. */
+function iuOptions(array $screen, array $changes = []): array
+{
+    return [
+        'sheet' => $screen['sheet'],
+        'header_row' => $screen['header_row'],
+        'columns' => array_column($screen['columns'], 'suggested_field', 'position'),
+        'names' => $screen['names'],
+        ...$changes,
+    ];
+}
+
+/** Uploads a file and checks or imports it with the suggested columns. */
+function iuRun(User $user, string $kind, UploadedFile $file, array $changes = [], string $action = 'import'): TestResponse
+{
+    $upload = iuUpload($user, $kind, $file)->assertCreated()->json('body');
+
+    return fdPost(test(), $user, "/api/imports/{$upload['id']}/{$action}", iuOptions($upload['screen'], $changes));
+}
+
+/** The errors of a file that was not saved, as "row column". */
+function iuErrors(TestResponse $response): array
+{
+    expect($response->json('body.status'))->not->toBe('imported');
+
+    return array_map(fn (array $error) => trim("{$error['row']} {$error['column']}"), $response->json('body.result.errors') ?? []);
 }

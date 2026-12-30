@@ -181,6 +181,11 @@ Who was in a room at a past moment comes from `App\Support\Stays\RoomOccupancy`,
 `stays.room_id`, which a room move overwrites. A reservation is paid in parts (spec 051), each a `rooms`
 sale; `App\Support\Sales\ReservationBalance` is the only place that works out its balance.
 
+Imports (spec 055): rooms, activities and sales come in through `/api/imports`, from any spreadsheet. A kind is a
+`KindImport` in `app/Support/Import/Kinds/` (fields, check, write) and a case of `ImportKind`; `ImportRunner` does the rest, whole
+file or nothing, in `RunImportJob`. A kind's `write()` records its own one event. A new import is a new kind, never a fixed
+template or a flow of its own. Reservations keep their older import (it saves valid rows alone); the column matching is shared.
+
 A super admin can act as a hotel user for up to 30 minutes (spec 027), and since
 spec 028 this is the only way into a hotel's screens. A session is
 a token of that user with an `impersonator_id`, so the stack above applies unchanged.

@@ -223,7 +223,7 @@ compare the results with the sales list.
 
 **Importing**
 
-- **FR-013**: Staff MUST be able to download one fixed template and upload it filled in. It has
+- **FR-013** *(superseded by spec 055, 2026-12-30: any spreadsheet can be matched; the template stays)*: Staff MUST be able to download one fixed template and upload it filled in. It has
   receipt number, item, category, amount and time (required), and currency, room number and
   booking code (optional).
 - **FR-014**: An import MUST be all or nothing: if any row is wrong, no sale is saved and every
@@ -263,7 +263,7 @@ compare the results with the sales list.
   An import is recorded as one entry with its counts.
 - **FR-028**: The feature MUST stay behind the existing platform-wide switch, off by default. While
   it is off, nothing in this spec is visible or usable and no other feature changes.
-- **FR-029**: The old ledger's evidence levels, reversals, column matching, unit price, quantity,
+- **FR-029** *(column matching returned for sales imports with spec 055)*: The old ledger's evidence levels, reversals, column matching, unit price, quantity,
   discount, department, seller reference, business date and stored original rows MUST be removed,
   together with its screens and permissions.
 

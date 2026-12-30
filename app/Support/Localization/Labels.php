@@ -64,6 +64,12 @@ class Labels
         return self::name("import_fields.{$field}") ?? $field;
     }
 
+    /** A field of a rooms, activities or sales import, as on its matching screen (spec 055). */
+    public static function importColumn(string $kind, string $field): string
+    {
+        return self::name("import_columns.{$kind}.{$field}") ?? Str::headline($field);
+    }
+
     /** A known reason code; null for a reason a person typed, shown as typed. */
     public static function reason(?string $reason): ?string
     {

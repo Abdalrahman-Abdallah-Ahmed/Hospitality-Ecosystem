@@ -5,13 +5,13 @@ use App\Models\Reservation;
 use App\Models\Sale;
 use App\Support\Reservations\ReservationCreator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Laravel\Ai\Tools\Request;
-
 /*
 | Every place money enters takes only the hotel's currencies (spec 052), and
 | keeps a record's own after the hotel stops accepting it.
 */
+use Laravel\Ai\Tools\Request;
 
 uses(RefreshDatabase::class);
 
@@ -80,8 +80,9 @@ it('refuses a currency the hotel does not take on a sale', function () {
     fdPost($this, $admin, '/api/sales', $sale)->assertCreated()->assertJsonPath('body.currency', 'EGP');
     fdPost($this, $admin, '/api/sales', [...$sale, 'currency' => 'usd'])->assertCreated()->assertJsonPath('body.currency', 'USD');
 
-    $errors = fdPost($this, $admin, '/api/sales/import', ['file' => slCsv([slRow('R-1', ['currency' => 'GBP']), slRow('R-2', ['currency' => 'USD'])])])
-        ->assertStatus(422)->json('body.errors');
+    Storage::fake('local');
+    $errors = iuRun($admin, 'sales', slCsv([slRow('R-1', ['currency' => 'GBP']), slRow('R-2', ['currency' => 'USD'])]))
+        ->assertJsonPath('body.status', 'failed')->json('body.result.errors');
 
     expect(array_column($errors, 'message', 'row'))->toBe([2 => CW_REFUSED])->and(Sale::withoutGlobalScopes()->count())->toBe(2);
 });

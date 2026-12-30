@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ImportSalesRequest;
 use App\Http\Requests\PayBookingRequest;
 use App\Http\Requests\PayReservationRequest;
 use App\Http\Requests\SaleIndexRequest;
@@ -19,7 +18,6 @@ use App\Models\Stay;
 use App\Services\Sales\SaleService;
 use App\Support\HotelTime;
 use App\Support\RequestRules\GenericQuery;
-use App\Support\Sales\SaleImportFile;
 use App\Support\Sales\SaleImportTemplate;
 use App\Support\Sales\SaleQuery;
 use App\Support\Stays\RoomOccupancy;
@@ -155,24 +153,6 @@ class SaleController extends Controller
         $this->authorize('create', Sale::class);
 
         return Excel::download(new SaleImportTemplate, 'sales-template.xlsx');
-    }
-
-    /**
-     * Adds every sale in a filled-in template, or none: a file with any wrong
-     * row is refused with all of them listed.
-     */
-    public function import(ImportSalesRequest $request): JsonResponse
-    {
-        $this->authorize('create', Sale::class);
-
-        $hotel = $this->hotel($request);
-        $file = SaleImportFile::check($hotel, $request->file('file'));
-
-        if ($file->errors !== []) {
-            return apiResponse(__('Nothing was imported. Fix the rows listed and upload the file again.'), 422, ['errors' => $file->errors]);
-        }
-
-        return apiResponse(__('Sales imported successfully.'), 200, $this->sales->import($hotel, $request->user(), $file->rows, $file->alreadyImported));
     }
 
     private function hotel(Request $request): Hotel

@@ -7,6 +7,7 @@ use App\Models\Sale;
 use App\Support\Sales\SaleImportTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
@@ -17,20 +18,21 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     putenv('API_KEY=test-api-key');
     config(['app.api_key' => 'test-api-key']);
+    Storage::fake('local');
 });
 
 function slImport($hotel, array|UploadedFile $rows)
 {
-    return fdPost(test(), adminOfHotel($hotel), '/api/sales/import', ['file' => is_array($rows) ? slCsv($rows) : $rows]);
+    return iuRun(adminOfHotel($hotel), 'sales', is_array($rows) ? slCsv($rows) : $rows);
 }
 
 /** The errors of a refused file as "row column", after checking nothing was saved. */
 function slErrors($response): array
 {
-    $response->assertUnprocessable();
+    $response->assertAccepted()->assertJsonPath('body.status', 'failed');
     expect(Sale::withoutGlobalScopes()->where('source', 'import')->count())->toBe(0);
 
-    return array_map(fn (array $error) => "{$error['row']} {$error['column']}", $response->json('body.errors'));
+    return array_map(fn (array $error) => "{$error['row']} {$error['column']}", $response->json('body.result.errors'));
 }
 
 it('adds every sale, matches guests, and adds nothing the second time', function () {
@@ -38,8 +40,8 @@ it('adds every sale, matches guests, and adds nothing the second time', function
     slStay($hotel, $type, $rooms[0], '2026-09-08 14:00');
     $rows = array_map(fn (int $i) => slRow("R-{$i}", ['room_number' => $i <= 185 ? $rooms[0]->room_number : '']), range(1, 200));
 
-    slImport($hotel, $rows)->assertOk()->assertJsonPath('body', ['added' => 200, 'matched_to_guests' => 185, 'already_imported' => 0]);
-    slImport($hotel, $rows)->assertOk()->assertJsonPath('body', ['added' => 0, 'matched_to_guests' => 0, 'already_imported' => 200]);
+    slImport($hotel, $rows)->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 200)->assertJsonPath('body.result.matched_to_guests', 185)->assertJsonPath('body.result.skipped', 0);
+    slImport($hotel, $rows)->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 0)->assertJsonPath('body.result.matched_to_guests', 0)->assertJsonPath('body.result.skipped', 200);
 
     expect(Sale::withoutGlobalScopes()->count())->toBe(200)
         ->and((float) Sale::withoutGlobalScopes()->sum('amount'))->toBe(2500.0)
@@ -70,7 +72,7 @@ it('reads an amount as written or refuses it', function (string $amount, ?string
 
     $saved === null
         ? expect(slErrors($response))->toBe(['2 amount'])
-        : expect($response->assertOk() && Sale::withoutGlobalScopes()->sole()->amount === $saved)->toBeTrue();
+        : expect($response->assertJsonPath('body.status', 'imported') && Sale::withoutGlobalScopes()->sole()->amount === $saved)->toBeTrue();
 })->with([['1,200.50', '1200.50'], ['1200.50', '1200.50'], ['1.200,50', null], ['12,50', null], ['EGP 500', null], ['-5', null], ['0', null]]);
 
 it('reads the time in hotel time and refuses one that could mean something else', function (string $time, ?string $utc) {
@@ -79,8 +81,8 @@ it('reads the time in hotel time and refuses one that could mean something else'
 
     $utc === null
         ? expect(slErrors($response))->toBe(['2 time'])
-        : expect($response->assertOk() && Sale::withoutGlobalScopes()->sole()->sold_at->toDateTimeString() === $utc)->toBeTrue();
-})->with([['2026-09-10 15:00', '2026-09-10 12:00:00'], ['2026-09-10', null], ['10/09/2026 15:00', null], ['2026-02-31 15:00', null], ['2026-09-10 25:00', null]]);
+        : expect($response->assertJsonPath('body.status', 'imported') && Sale::withoutGlobalScopes()->sole()->sold_at->toDateTimeString() === $utc)->toBeTrue();
+})->with([['2026-09-10 15:00', '2026-09-10 12:00:00'], ['2026-09-10', null], ['10/09/2026 15:00', '2026-09-10 12:00:00'], ['13/13/2026 15:00', null], ['2026-02-31 15:00', null], ['2026-09-10 25:00', null]]);
 
 it('reads spreadsheet cells: dates with a time, numbers, and receipts kept as text', function () {
     $hotel = avHotel('Asia/Riyadh');
@@ -92,7 +94,7 @@ it('reads spreadsheet cells: dates with a time, numbers, and receipts kept as te
     $path = tempnam(sys_get_temp_dir(), 'sales').'.xlsx';
     IOFactory::createWriter($book, 'Xlsx')->save($path);
 
-    slImport($hotel, new UploadedFile($path, 'sales.xlsx', null, null, true))->assertOk()->assertJsonPath('body.added', 1);
+    slImport($hotel, new UploadedFile($path, 'sales.xlsx', null, null, true))->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 1);
 
     expect(Sale::withoutGlobalScopes()->sole())
         ->receipt_number->toBe('000123')
@@ -102,23 +104,24 @@ it('reads spreadsheet cells: dates with a time, numbers, and receipts kept as te
 });
 
 it('keeps a CSV receipt exactly as written', function () {
-    slImport(avHotel(), [slRow('12.10'), slRow('0077')])->assertOk();
+    slImport(avHotel(), [slRow('12.10'), slRow('0077')])->assertJsonPath('body.status', 'imported');
 
     expect(Sale::withoutGlobalScopes()->orderBy('receipt_number')->pluck('receipt_number')->all())->toBe(['0077', '12.10']);
 });
 
-it('refuses a file it cannot use', function (array $rows, string $error) {
-    expect(slErrors(slImport(avHotel(), $rows)))->toBe([$error]);
-})->with([
-    'missing column' => [[['receipt_number' => 'R-1', 'item' => 'Tea', 'category' => 'food_drinks', 'time' => '2026-09-10 13:00']], ' amount'],
-    'no rows' => [[slRow('', ['item' => '', 'category' => '', 'amount' => '', 'time' => ''])], ' '],
-]);
+it('refuses a file it cannot use', function () {
+    $admin = adminOfHotel(avHotel());
+
+    iuRun($admin, 'sales', slCsv([['receipt_number' => 'R-1', 'item' => 'Tea', 'category' => 'food_drinks', 'time' => '2026-09-10 13:00']]))
+        ->assertUnprocessable()->assertJsonPath('errors.columns.0', 'Map a column to Amount.');
+    expect(iuErrors(iuRun($admin, 'sales', slCsv([slRow('', ['item' => '', 'category' => '', 'amount' => '', 'time' => ''])]))))->toBe(['']);
+});
 
 it('refuses more than 5,000 rows', function () {
-    $response = slImport(avHotel(), array_map(fn (int $i) => slRow("R-{$i}"), range(1, 5001)));
+    $message = iuRun(adminOfHotel(avHotel()), 'sales', slCsv(array_map(fn (int $i) => slRow("R-{$i}"), range(1, 5001))))
+        ->assertUnprocessable()->json('errors.sheet.0');
 
-    expect(slErrors($response))->toBe([' '])
-        ->and($response->json('body.errors.0.message'))->toContain('5,000');
+    expect($message)->toContain('5,000');
 });
 
 it('refuses a receipt twice in one file, and skips one already imported even when voided', function () {
@@ -128,8 +131,8 @@ it('refuses a receipt twice in one file, and skips one already imported even whe
     makeSale($hotel, ['receipt_number' => 'R-1', 'voided' => true]);
     makeSale(avHotel(), ['receipt_number' => 'R-2']);
 
-    slImport($hotel, [slRow('R-1'), slRow('R-1'), slRow('R-2')])->assertOk()
-        ->assertJsonPath('body.added', 1)->assertJsonPath('body.already_imported', 2);
+    slImport($hotel, [slRow('R-1'), slRow('R-1'), slRow('R-2')])->assertJsonPath('body.status', 'imported')
+        ->assertJsonPath('body.result.added', 1)->assertJsonPath('body.result.skipped', 2);
 });
 
 it('gives a sale to whoever was in the room then, following room moves', function () {
@@ -143,7 +146,7 @@ it('gives a sale to whoever was in the room then, following room moves', functio
         slRow('after-old-room', ['room_number' => $old, 'time' => '2026-09-11 20:00']),
         slRow('after-new-room', ['room_number' => $new, 'time' => '2026-09-11 20:00']),
         slRow('left', ['room_number' => $new, 'time' => '2026-09-12 12:00']),
-    ])->assertOk()->assertJsonPath('body.matched_to_guests', 2);
+    ])->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.matched_to_guests', 2);
 
     $guests = Sale::withoutGlobalScopes()->pluck('guest_id', 'receipt_number');
     expect($guests['before'])->toBe($stay->guest_id)
@@ -157,8 +160,8 @@ it('matches guests by hotel time when the hotel is not in UTC', function () {
     $stay = slStay($hotel, $type, $rooms[0], '2026-09-10 11:00');   // 14:00 at the hotel
     $row = fn (string $receipt, string $time) => slRow($receipt, ['room_number' => $rooms[0]->room_number, 'time' => $time]);
 
-    slImport($hotel, [$row('early', '2026-09-10 13:30')])->assertOk()->assertJsonPath('body.matched_to_guests', 0);
-    slImport($hotel, [$row('after', '2026-09-10 14:30')])->assertOk()->assertJsonPath('body.matched_to_guests', 1);
+    slImport($hotel, [$row('early', '2026-09-10 13:30')])->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.matched_to_guests', 0);
+    slImport($hotel, [$row('after', '2026-09-10 14:30')])->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.matched_to_guests', 1);
 
     expect(Sale::withoutGlobalScopes()->where('receipt_number', 'after')->value('guest_id'))->toBe($stay->guest_id);
 });
@@ -168,7 +171,7 @@ it('pays the booking named by its code', function () {
     $booking = slBooking($hotel, ['currency' => 'EUR']);
 
     slImport($hotel, [slRow('R-1', ['booking_code' => strtolower($booking->reference), 'category' => 'activities'])])
-        ->assertOk()->assertJsonPath('body.matched_to_guests', 1);
+        ->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.matched_to_guests', 1);
 
     expect($booking->fresh()->activeSale)->currency->toBe('EUR')->guest_id->toBe($booking->guest_id)->amount->toBe('12.50');
 });
@@ -214,14 +217,14 @@ it('gives a template that imports once it is filled in', function () {
     }
     IOFactory::createWriter($book, 'Xlsx')->save($path);
 
-    slImport($hotel, new UploadedFile($path, 'sales-template.xlsx', null, null, true))->assertOk()->assertJsonPath('body.added', 1);
+    slImport($hotel, new UploadedFile($path, 'sales-template.xlsx', null, null, true))->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 1);
 });
 
 it('refuses a rooms row, and does not offer the category', function () {
     $hotel = avHotel();
 
     $errors = slImport($hotel, [slRow('R-1', ['category' => 'rooms']), slRow('R-2', ['category' => 'casino'])])
-        ->assertStatus(422)->json('body.errors');
+        ->assertJsonPath('body.status', 'failed')->json('body.result.errors');
 
     expect(array_column($errors, 'message', 'row'))->toBe([
         2 => 'Record room payments on the reservation, with Mark as paid.',
@@ -242,7 +245,7 @@ const SL_ARABIC = [
 it('reads Arabic headings, categories and digits, whatever the screen\'s language', function (string $locale) {
     $this->withHeaders(['X-Locale' => $locale]);
 
-    slImport(avHotel(), [SL_ARABIC])->assertOk()->assertJsonPath('body.added', 1);
+    slImport(avHotel(), [SL_ARABIC])->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 1);
 
     expect(Sale::withoutGlobalScopes()->sole())
         ->receipt_number->toBe('R-1')->category->value->toBe('food_drinks')->amount->toBe('12.50')
@@ -254,7 +257,7 @@ it('reads one sales file that mixes both languages', function () {
         ['رقم الإيصال' => 'R-1', 'item' => 'Lunch', 'الفئة' => 'food_drinks', 'amount' => '5', 'وقت البيع' => '2026-09-10 13:00'],
         ['R-2', 'Dive', 'الأنشطة', '7', '2026-09-10 14:00'],
         ['R-3', 'Shirt', 'أخرى', '9', '2026-09-10 15:00'],
-    ])->assertOk()->assertJsonPath('body.added', 3);
+    ])->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 3);
 
     expect(Sale::withoutGlobalScopes()->orderBy('receipt_number')->get()->pluck('category.value')->all())->toBe(['food_drinks', 'activities', 'other']);
 });
@@ -263,6 +266,8 @@ it('lists the problems in Arabic, with the same column codes', function () {
     $hotel = avHotel();
     $twice = slBooking($hotel);
     $this->withHeaders(['X-Locale' => 'ar']);
+    // The import runs in the background, so it writes in its user's own language.
+    adminOfHotel($hotel)->forceFill(['locale' => 'ar'])->save();
 
     $response = slImport($hotel, [
         slRow('', ['item' => '', 'category' => 'casino', 'amount' => 'abc', 'time' => 'noon', 'currency' => 'dollar']),
@@ -273,12 +278,12 @@ it('lists the problems in Arabic, with the same column codes', function () {
     ]);
 
     expect(slErrors($response))->toContain('2 receipt_number', '2 category', '3 item', '3 category', '4 booking_code', '6 booking_code');
-    $messages = collect($response->json('body.errors'))->pluck('message');
+    $messages = collect($response->json('body.result.errors'))->pluck('message');
     expect($messages->reject(fn (string $message) => isArabic($message))->all())->toBe([])
         ->and($messages->contains(fn (string $message) => str_contains($message, 'المأكولات والمشروبات')))->toBeTrue();
 
-    $missing = slImport($hotel, [['item' => 'Tea', 'category' => 'other', 'amount' => '1', 'time' => '2026-09-10 13:00']])->assertUnprocessable()->json('body.errors.0');
-    expect($missing['column'])->toBe('receipt_number')->and($missing['message'])->toContain('رقم الإيصال')->not->toContain('receipt_number');
+    $missing = slImport($hotel, [['item' => 'Tea', 'category' => 'other', 'amount' => '1', 'time' => '2026-09-10 13:00']])->assertUnprocessable()->json('errors.columns.0');
+    expect($missing)->toContain('رقم الإيصال')->not->toContain('receipt_number');
 });
 
 it('gives an Arabic template, right to left, that imports once it is filled in', function () {
@@ -303,5 +308,5 @@ it('gives an Arabic template, right to left, that imports once it is filled in',
     }
     IOFactory::createWriter($book, 'Xlsx')->save($path);
 
-    slImport($hotel, new UploadedFile($path, 'sales-template.xlsx', null, null, true))->assertOk()->assertJsonPath('body.added', 1);
+    slImport($hotel, new UploadedFile($path, 'sales-template.xlsx', null, null, true))->assertJsonPath('body.status', 'imported')->assertJsonPath('body.result.added', 1);
 });

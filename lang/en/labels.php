@@ -181,6 +181,8 @@ return [
             'guest_contact_backfilled' => 'Hotel Guest Contact Backfilled',
             'recommendation_outcomes_matched' => 'Hotel Recommendation Outcomes Matched',
             'sales_imported' => 'Hotel Sales Imported',
+            'rooms_imported' => 'Hotel Rooms Imported',
+            'activities_imported' => 'Hotel Activities Imported',
             'reservations_imported' => 'Hotel Reservations Imported',
             'reservations_exported' => 'Hotel Reservations Exported',
             'reservations_export_refused' => 'Hotel Reservations Export Refused',
@@ -621,6 +623,8 @@ return [
         'whatsapp_number' => 'Whatsapp Number',
         'width_px' => 'Width Px',
         'working_hours' => 'Working Hours',
+        'updated' => 'Updated',
+        'unchanged' => 'Unchanged',
     ],
 
     // By enum class. The statuses in words.php are not repeated here: in English a
@@ -842,6 +846,41 @@ return [
         'activity_date' => 'Activity date',
         'activity_time' => 'Activity time',
         'activity_pax' => 'Activity guests',
+    ],
+
+    // The fields of the other imports, as their matching screen names them (spec 055).
+    'import_columns' => [
+        'rooms' => [
+            'room_number' => 'Room number',
+            'room_type' => 'Room type',
+            'floor' => 'Floor',
+            'building' => 'Building',
+        ],
+        'activities' => [
+            'name' => 'Activity name',
+            'price' => 'Price',
+            'category' => 'Category',
+            'description' => 'Description',
+            'price_basis' => 'Price basis',
+            'is_active' => 'Active',
+            'available_from' => 'Available from',
+            'available_until' => 'Available until',
+            'audience' => 'Audience',
+            'duration_days' => 'Duration in days',
+            'daily_capacity' => 'Daily capacity',
+        ],
+        'sales' => [
+            'receipt_number' => 'Receipt number',
+            'item' => 'Item',
+            'category' => 'Category',
+            'amount' => 'Amount',
+            'time' => 'Date and time of sale',
+            'date' => 'Date of sale',
+            'clock_time' => 'Time of day',
+            'currency' => 'Currency',
+            'room_number' => 'Room number',
+            'booking_code' => 'Booking code',
+        ],
     ],
 
     // Known reason codes. A reason a person typed is shown as typed.

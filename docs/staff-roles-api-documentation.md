@@ -60,8 +60,8 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | Permission | Endpoints it opens |
 | --- | --- |
 | `activities.view` | `GET /api/activity`, `GET /api/activity/{id}`, `GET /api/activity/{id}/availability` |
-| `activities.create` | `POST /api/activity` |
-| `activities.update` | `PUT /api/activity/{id}` |
+| `activities.create` | `POST /api/activity`, and with `activities.update` `/api/imports` for `kind: activities` (*2026-12-30*) |
+| `activities.update` | `PUT /api/activity/{id}`, and with `activities.create` `/api/imports` for `kind: activities` (*2026-12-30*) |
 | `activities.delete` | `DELETE /api/activity/{id}` |
 | `activities.export` | `GET /api/activity/export` (*added 2026-11-03*; not a default) |
 | `activity_categories.view` | `GET /api/activity-category`, `GET /api/activity-category/{id}` |
@@ -120,8 +120,8 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `reservations.voucher_email` | `POST /api/reservation/{id}/voucher/email`, `GET /api/reservation/{id}/voucher/emails` (not a default) |
 | `reservations.export` | `GET /api/reservation/export` (*added 2026-11-03*; not a default) |
 | `rooms.view` | `GET /api/room`, `GET /api/room/{id}`, `GET /api/housekeeping/board` |
-| `rooms.create` | `POST /api/room` |
-| `rooms.update` | `PUT /api/room/{id}` |
+| `rooms.create` | `POST /api/room`, and with `rooms.update` `/api/imports` for `kind: rooms` (*2026-12-30*) |
+| `rooms.update` | `PUT /api/room/{id}`, and with `rooms.create` `/api/imports` for `kind: rooms` (*2026-12-30*) |
 | `rooms.delete` | `DELETE /api/room/{id}` |
 | `rooms.update_housekeeping_status` | `PUT /api/room/{id}/housekeeping-status` (manual correction; not a default) |
 | `rooms.set_out_of_order` | `POST /api/room/{id}/out-of-order`, `PATCH /api/room/{id}/out-of-order`, `POST /api/room/{id}/return-to-service`, and taking the room out of order from `POST /api/task/{id}/issues` (not a default) |
@@ -145,7 +145,7 @@ None of the four export permissions (`reservations.export`, `activities.export`,
 | `teams.update` | `PUT /api/team/{id}`, `POST /api/team/{id}/members` |
 | `teams.delete` | `DELETE /api/team/{id}` |
 | `sales.view` | `GET /api/sales`, `GET /api/sales/summary`, `GET /api/sales/{id}`, `sale_id` on bookings, and `payments` on a reservation's detail |
-| `sales.add` | `POST /api/sales`, `GET /api/sales/stay-options`, `GET /api/sales/import/template`, `POST /api/sales/import`, and with `bookings.view` `POST /api/booking/{id}/pay`, and with `reservations.view` `POST /api/reservation/{id}/payments` |
+| `sales.add` | `POST /api/sales`, `GET /api/sales/stay-options`, `GET /api/sales/import/template`, `/api/imports` for `kind: sales` (*2026-12-30*), and with `bookings.view` `POST /api/booking/{id}/pay`, and with `reservations.view` `POST /api/reservation/{id}/payments` |
 | `sales.void` | `POST /api/sales/{id}/void` |
 | `voucher_templates.view` | `GET /api/voucher-templates`, `GET /api/voucher-templates/fields`, `GET /api/voucher-templates/{id}`, `GET /api/voucher-templates/{id}/image`, `POST /api/voucher-templates/{id}/preview` (with a real `reservation_id`, also `reservations.voucher`; not a default) |
 | `voucher_templates.create` | `POST /api/voucher-templates` (not a default) |

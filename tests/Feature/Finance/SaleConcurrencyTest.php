@@ -4,7 +4,8 @@ use App\Exceptions\DomainRuleException;
 use App\Models\Reservation;
 use App\Models\Sale;
 use App\Services\Sales\SaleService;
-use App\Support\Sales\SaleImportFile;
+use App\Support\Import\Kinds\ImportInput;
+use App\Support\Import\Kinds\SaleImport;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
@@ -111,16 +112,16 @@ it('saves nothing when a receipt or booking in the file was taken after it was c
     $booking = slBooking($hotel);
     $service = app(SaleService::class);
 
-    $byReceipt = SaleImportFile::check($hotel, slCsv([slRow('R-1'), slRow('R-2')]));
-    $byBooking = SaleImportFile::check($hotel, slCsv([slRow('R-3'), slRow('R-4', ['booking_code' => $booking->reference])]));
-    expect($byReceipt->errors)->toBe([])->and($byBooking->errors)->toBe([]);
+    $byReceipt = app(SaleImport::class)->check(new ImportInput($hotel, [2 => slRow('R-1'), 3 => slRow('R-2')]));
+    $byBooking = app(SaleImport::class)->check(new ImportInput($hotel, [2 => slRow('R-3'), 3 => slRow('R-4', ['booking_code' => $booking->reference])]));
+    expect($byReceipt->errors())->toBe([])->and($byBooking->errors())->toBe([]);
 
     slInsertAtOtherDesk($hotel, ['receipt_number' => 'R-2']);
     slInsertAtOtherDesk($hotel, ['booking_id' => $booking->id]);
 
     foreach ([$byReceipt, $byBooking] as $file) {
         try {
-            $service->import($hotel, $user, $file->rows, 0);
+            $service->import($hotel, $user, $file->writes, 0);
             $this->fail('The import should have been refused.');
         } catch (DomainRuleException $e) {
             expect($e->status)->toBe(409);

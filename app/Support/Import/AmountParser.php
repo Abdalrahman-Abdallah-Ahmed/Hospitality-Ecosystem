@@ -31,10 +31,33 @@ class AmountParser
     }
 
     /**
-     * An amount of money received (spec 049): "." is the decimal mark, at
-     * most two decimals, above zero. Null for anything else.
+     * An amount of money received (spec 049): at most two decimals, above
+     * zero. Null for anything else.
      */
-    public static function money(mixed $raw): ?string
+    public static function money(mixed $raw, ImportDecimalMark $decimalMark = ImportDecimalMark::DOT): ?string
+    {
+        $amount = self::amount($raw, $decimalMark);
+
+        return $amount !== null && (float) $amount > 0 ? $amount : null;
+    }
+
+    /**
+     * A price in one currency (spec 055), which may be 0. That currency's own
+     * code around the number is dropped; any other text is refused, so a price
+     * in another currency is never read as this one.
+     */
+    public static function price(mixed $raw, string $currency, ImportDecimalMark $decimalMark = ImportDecimalMark::DOT): ?string
+    {
+        if (is_string($raw)) {
+            $code = preg_quote($currency, '/');
+            $raw = preg_replace("/^\s*{$code}\s*|\s*{$code}\s*$/i", '', $raw, 1);
+        }
+
+        return self::amount($raw, $decimalMark);
+    }
+
+    /** Zero or more, with at most two decimals, that a decimal(12,2) column holds. */
+    private static function amount(mixed $raw, ImportDecimalMark $decimalMark): ?string
     {
         // A number cell arrives as a float, which may carry binary noise.
         if (is_int($raw) || is_float($raw)) {
@@ -43,15 +66,13 @@ class AmountParser
             }
             $value = number_format((float) $raw, 2, '.', '');
         } else {
-            $value = self::marked(trim(Digits::numeric((string) $raw)), ImportDecimalMark::DOT);
+            $value = self::marked(trim(Digits::numeric((string) $raw)), $decimalMark);
         }
 
-        if ($value === null || ! preg_match('/^\d+(\.\d{1,2})?$/', $value)) {
+        if ($value === null || ! preg_match('/^\d+(\.\d{1,2})?$/', $value) || (float) $value > self::MAX) {
             return null;
         }
 
-        $amount = (float) $value;
-
-        return $amount > 0 && $amount <= self::MAX ? number_format($amount, 2, '.', '') : null;
+        return number_format((float) $value, 2, '.', '');
     }
 }

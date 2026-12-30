@@ -34,7 +34,6 @@ Sales are on for every hotel; who can use them is decided by the `sales.*` permi
 | `POST /api/booking/{id}/pay` | `sales.add` and `bookings.view` |
 | `POST /api/reservation/{id}/payments` | `sales.add` and `reservations.view` |
 | `GET /api/sales/import/template` | `sales.add` |
-| `POST /api/sales/import` | `sales.add` |
 | `POST /api/sales/{id}/void` | `sales.void` |
 
 Always the hotel the request works in. Another hotel's sale or booking is `404`. A
@@ -168,38 +167,21 @@ booking be paid again.
 
 ## Import
 
-Download `GET /api/sales/import/template` (`.xlsx`), fill it in, and send it as `file` to
-`POST /api/sales/import` (`.xlsx`, `.xls` or `.csv`, 5 MB, 5,000 rows).
+Since 2026-12-30 sales are imported through [`/api/imports`](imports-api-documentation.md) with `kind: "sales"`, from any
+spreadsheet. `POST /api/sales/import` is gone. `GET /api/sales/import/template` still gives a file to fill in (in Arabic with
+`X-Locale: ar`), whose columns arrive matched.
 
 | Column | Required | Format |
 | --- | --- | --- |
 | `receipt_number` | yes | max 100; a number already imported is skipped |
 | `item` | yes | max 255 |
-| `category` | yes | `activities`, `food_drinks` or `other`; `rooms` is refused |
-| `amount` | yes | `1200.50` or `1,200.50` |
-| `time` | yes | `2026-12-25 14:30` in hotel time, or a date cell with a time |
+| `category` | yes, or one for the whole file | `activities`, `food_drinks` or `other`, or a name matched to one; `rooms` is refused |
+| `amount` | yes | `1200.50` or `1,200.50`; with `decimal_mark: comma`, `1.200,50` |
+| `time` | yes, or `date` and `clock_time` | hotel time: `2026-12-25 14:30`, `25/12/2026 2:30 PM`, or a date cell with a time |
 | `currency` | no | the booking's, then the hotel's; otherwise one of the hotel's currencies |
 | `room_number` | no | must exist; the guest who was there then gets the sale |
 | `booking_code` | no | pays that booking; decides the guest |
 
-**Arabic (spec 053):** with `X-Locale: ar` the template has Arabic headings and help, right to left. An import reads both
-languages whatever the header, also mixed in one file: headings, categories (`المأكولات والمشروبات` = `food_drinks`) and
-Arabic digits. `message` follows `X-Locale`; `column` stays the code.
-
-All rows are saved, or none:
-
-```json
-HTTP 200
-{ "body": { "added": 200, "matched_to_guests": 185, "already_imported": 0 } }
-
-HTTP 422
-{ "body": { "errors": [ { "row": 14, "column": "amount", "message": "The amount must be above zero and written like 1200.50 or 1,200.50." } ] } }
-```
-
-- `row` is the row number in the spreadsheet; null when the problem is the file itself.
-- A file that is not a spreadsheet at all gets the usual `422` with `errors.file`.
-- `409`: something in the file was added or paid by someone else at that moment. Nothing was saved;
-  upload it again.
 - A room that was empty, or that fits more than one stay, gives a sale with no guest.
 - **A booking marked as paid at the desk that is also in the file is counted twice unless its row has
   the booking code**, which makes the row an error. Leave such sales out of the file.

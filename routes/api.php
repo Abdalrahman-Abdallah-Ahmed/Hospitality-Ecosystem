@@ -51,6 +51,7 @@ use App\Http\Controllers\Housekeeping\MaintenanceTaskController;
 use App\Http\Controllers\Housekeeping\RoomHousekeepingController;
 use App\Http\Controllers\Housekeeping\TaskInspectionController;
 use App\Http\Controllers\Housekeeping\TaskIssueController;
+use App\Http\Controllers\ImportExport\ImportUploadController;
 use App\Http\Controllers\ImportExport\ReservationImportController;
 use App\Http\Controllers\ImportExport\ReservationImportPreviewController;
 use App\Http\Controllers\Knowledge\KnowledgeBaseArticleController;
@@ -207,6 +208,14 @@ Route::middleware('api.key')->group(function () {
         Route::get('/reservation/export', [ReservationController::class, 'export'])->middleware('throttle:exports');
         Route::get('/available-channels', [ReservationController::class, 'availableChannels']);
         Route::get('/reservation/unassigned-arrivals', [RoomController::class, 'unassignedArrivals']);
+        // Rooms, activities and sales from any spreadsheet (spec 055).
+        Route::post('/imports', [ImportUploadController::class, 'store']);
+        Route::get('/imports', [ImportUploadController::class, 'index']);
+        Route::get('/imports/{importUpload}', [ImportUploadController::class, 'show']);
+        Route::post('/imports/{importUpload}/check', [ImportUploadController::class, 'check']);
+        Route::post('/imports/{importUpload}/import', [ImportUploadController::class, 'import']);
+        Route::delete('/imports/{importUpload}', [ImportUploadController::class, 'destroy']);
+
         Route::post('/reservation/import', [ReservationController::class, 'import']);
         // Before the /reservation resource, so "imports" is never bound as a reservation id.
         Route::get('/reservation/imports', [ReservationImportController::class, 'index']);
@@ -265,7 +274,6 @@ Route::middleware('api.key')->group(function () {
         Route::get('/sales/summary', [SaleController::class, 'summary']);
         Route::get('/sales/stay-options', [SaleController::class, 'stayOptions']);
         Route::get('/sales/import/template', [SaleController::class, 'importTemplate']);
-        Route::post('/sales/import', [SaleController::class, 'import']);
         Route::get('/sales', [SaleController::class, 'index']);
         Route::post('/sales', [SaleController::class, 'store']);
         Route::get('/sales/{sale}', [SaleController::class, 'show']);

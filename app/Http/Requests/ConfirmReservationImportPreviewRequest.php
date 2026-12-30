@@ -6,6 +6,8 @@ use App\Enums\ImportDateOrder;
 use App\Enums\ImportDecimalMark;
 use App\Http\Requests\Concerns\ValidatesImportHeaderRow;
 use App\Models\ReservationImportPreview;
+use App\Support\Import\ColumnMapCheck;
+use App\Support\Import\ColumnScreen;
 use App\Support\Import\Reservations\ImportPreviewBuilder;
 use App\Support\Localization\Labels;
 use App\Support\Localization\Words;
@@ -60,13 +62,7 @@ class ConfirmReservationImportPreviewRequest extends FormRequest
      */
     public function columnMap(): array
     {
-        $map = [];
-        foreach ($this->validated('columns') as $position => $field) {
-            $map[(int) $position] = $field;
-        }
-        ksort($map);
-
-        return $map;
+        return ColumnMapCheck::byPosition($this->validated('columns'));
     }
 
     private function mappingRules(Validator $validator): void
@@ -77,38 +73,16 @@ class ConfirmReservationImportPreviewRequest extends FormRequest
             return;
         }
 
-        $width = count(app(ImportPreviewBuilder::class)->build($preview, (int) $this->input('header_row'), null)['columns']);
-        $known = array_column(ImportPreviewBuilder::fields(), 'key');
         $label = Labels::importField(...);
-        $problems = [];
-
-        $mapped = [];
-        foreach ($columns as $position => $field) {
-            if (! ctype_digit((string) $position) || (int) $position >= $width) {
-                $problems[] = __('The file has no column at position :position.', ['position' => $position]);
-            }
-            if ($field === null) {
-                continue;
-            }
-            if (! in_array($field, $known, true)) {
-                $problems[] = __('":field" is not a field this import reads.', ['field' => $field]);
-
-                continue;
-            }
-            $mapped[$field] = ($mapped[$field] ?? 0) + 1;
-        }
-
-        foreach ($mapped as $field => $count) {
-            if ($count > 1) {
-                $problems[] = __(':field is mapped to more than one column.', ['field' => $label($field)]);
-            }
-        }
-
-        foreach (config('reservation_import.required_columns', []) as $field) {
-            if (! isset($mapped[$field])) {
-                $problems[] = __('Map a column to :field.', ['field' => $label($field)]);
-            }
-        }
+        $check = new ColumnMapCheck(
+            $columns,
+            ColumnScreen::width($preview->head_rows ?? [], (int) $this->input('header_row')),
+            array_column(ImportPreviewBuilder::fields(), 'key'),
+            config('reservation_import.required_columns', []),
+            $label,
+        );
+        $problems = $check->problems;
+        $mapped = $check->mapped;
 
         $identifiers = config('reservation_import.guest_identifier_columns', []);
         if (array_intersect($identifiers, array_keys($mapped)) === []) {

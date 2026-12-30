@@ -4,9 +4,6 @@ namespace App\Support\Sales;
 
 use App\Enums\SaleCategory;
 use App\Support\Export\ReadsRightToLeft;
-use App\Support\Import\Reservations\ImportFileReader;
-use App\Support\Localization\Labels;
-use App\Support\Localization\Locale;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
@@ -17,10 +14,11 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
 /**
- * The one file a hotel fills in to import its sales (spec 049): an empty
- * sheet with the headers, and a sheet that says how to fill it. Every column
- * is text, so a spreadsheet does not turn a receipt number into another one. It
- * is written in the request's language; an import reads either (spec 053).
+ * A file to fill in for a hotel with no export of its own sales (spec 049; any
+ * other spreadsheet can be matched instead, spec 055): an empty sheet with the
+ * headers, and a sheet that says how to fill it. Every column is text, so a
+ * spreadsheet does not turn a receipt number into another one. It is written in
+ * the request's language; an import reads either (spec 053).
  */
 class SaleImportTemplate implements WithMultipleSheets
 {
@@ -49,47 +47,6 @@ class SaleImportTemplate implements WithMultipleSheets
     public static function heading(string $column, ?string $locale = null): string
     {
         return __("words.sale_import_columns.{$column}", [], $locale);
-    }
-
-    /**
-     * The column of every heading an import accepts, in each language, as
-     * ImportFileReader::normalizeHeader() returns it.
-     *
-     * @return array<string, string>
-     */
-    public static function columnsByHeading(): array
-    {
-        $columns = [];
-
-        foreach (Locale::SUPPORTED as $locale) {
-            foreach (array_keys(self::help()) as $column) {
-                $columns[ImportFileReader::normalizeHeader(self::heading($column, $locale))] = $column;
-            }
-        }
-
-        return $columns;
-    }
-
-    /**
-     * The category of every value an import accepts: its code, or its name in
-     * either language.
-     *
-     * @return array<string, SaleCategory>
-     */
-    public static function categoriesByName(): array
-    {
-        $categories = [];
-
-        foreach (SaleCategory::cases() as $category) {
-            $categories[$category->value] = $category;
-
-            foreach (Locale::SUPPORTED as $locale) {
-                $name = Locale::as($locale, fn () => Labels::enum($category));
-                $categories[ImportFileReader::normalizeHeader($name)] = $category;
-            }
-        }
-
-        return $categories;
     }
 
     public function sheets(): array

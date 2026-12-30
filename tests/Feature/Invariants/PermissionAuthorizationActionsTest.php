@@ -360,6 +360,33 @@ it('lets an employee upload, map and discard import previews only with the impor
     'discard' => ['DELETE', '/api/reservation/import-previews/{id}', 200],
 ]);
 
+it('lets an employee import a kind of record only with every permission it needs (spec 055)', function (string $kind, array $needed) {
+    Storage::fake('local');
+    $hotel = hotelForPermissions();
+    $csv = fn () => imCsv(['name'], [['x']]);
+    $granted = employeeWithPermissions($hotel, $needed);
+    $upload = iuUpload($granted, $kind, $csv())->assertCreated()->json('body.id');
+    $call = fn (User $user, string $method, string $uri) => $this->withHeaders(permissionApiHeaders())->actingAs($user, 'sanctum')->json($method, $uri);
+    $requests = [['GET', "/api/imports?kind={$kind}"], ['GET', "/api/imports/{$upload}"], ['POST', "/api/imports/{$upload}/check"], ['POST', "/api/imports/{$upload}/import"], ['DELETE', "/api/imports/{$upload}"]];
+
+    foreach ($needed as $left) {
+        $without = employeeWithPermissions($hotel, array_values(array_filter(Permission::cases(), fn (Permission $permission) => $permission !== $left)));
+        iuUpload($without, $kind, $csv())->assertForbidden();
+        foreach ($requests as [$method, $uri]) {
+            $call($without, $method, $uri)->assertForbidden();
+        }
+    }
+
+    // 422: allowed, but the empty body matches no column.
+    foreach ($requests as $i => [$method, $uri]) {
+        $call($granted, $method, $uri)->assertStatus([200, 200, 422, 422, 200][$i]);
+    }
+})->with([
+    'rooms' => ['rooms', [Permission::ROOMS_CREATE, Permission::ROOMS_UPDATE]],
+    'activities' => ['activities', [Permission::ACTIVITIES_CREATE, Permission::ACTIVITIES_UPDATE]],
+    'sales' => ['sales', [Permission::SALES_ADD]],
+]);
+
 it('lets an employee record a reservation payment only with sales.add and reservations.view', function () {
     [$hotel, $type] = fdHotel(1);
     $reservation = fdBook($hotel, $type, [null]);

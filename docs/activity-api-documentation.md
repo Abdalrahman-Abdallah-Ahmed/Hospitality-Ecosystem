@@ -310,6 +310,8 @@ Each export writes a `hotel.<module>_exported` entry (who, hotel, format, the se
 
 ## 2. Create an Activity
 
+To add or change many at once from a spreadsheet, see [imports](imports-api-documentation.md) (`kind: "activities"`).
+
 ### Endpoint
 
 `POST /api/activity`

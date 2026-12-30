@@ -180,12 +180,11 @@ class SaleService
     /**
      * Saves every row of a checked import file, or none (FR-014).
      *
-     * @param  list<array<string, mixed>>  $rows  from SaleImportFile
-     * @return array{added: int, matched_to_guests: int, already_imported: int}
+     * @param  list<array<string, mixed>>  $rows  from SaleImport
      *
      * @throws DomainRuleException when something changed since the file was checked
      */
-    public function import(Hotel $hotel, User $user, array $rows, int $alreadyImported): array
+    public function import(Hotel $hotel, User $user, array $rows, int $alreadyImported): void
     {
         $now = now();
         $records = array_map(fn (array $row) => [
@@ -227,8 +226,6 @@ class SaleService
                 actorKind: ActorKind::IMPORT,
             ));
         }
-
-        return $summary;
     }
 
     /**

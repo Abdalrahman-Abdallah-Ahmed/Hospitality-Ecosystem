@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Models\Sale;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -190,6 +191,7 @@ it('keeps one hotel out of another hotel sales (spec 049)', function () {
 });
 
 it('asks for the permission each action needs', function () {
+    Storage::fake('local');
     $hotel = avHotel();
     $sale = makeSale($hotel);
     $booking = slBooking($hotel);
@@ -200,7 +202,7 @@ it('asks for the permission each action needs', function () {
         [Permission::SALES_ADD, fn ($user) => fdGet($this, $user, '/api/sales/stay-options')],
         [Permission::SALES_ADD, fn ($user) => fdGet($this, $user, '/api/sales/import/template')],
         [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, '/api/sales', ['item' => 'Tea', 'category' => 'food_drinks', 'amount' => 3])],
-        [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, '/api/sales/import', ['file' => slCsv([slRow('R-1')])])],
+        [Permission::SALES_ADD, fn ($user) => iuUpload($user, 'sales', slCsv([slRow('R-1')]))],
         [Permission::SALES_ADD, fn ($user) => fdPost($this, $user, "/api/booking/{$booking->id}/pay")],
         [Permission::SALES_VOID, fn ($user) => fdPost($this, $user, "/api/sales/{$sale->id}/void", ['reason' => 'Mistake'])],
     ];

@@ -205,6 +205,8 @@ HTTP `422`:
 
 ## 2. Create a Room
 
+To add or change many at once from a spreadsheet, see [imports](imports-api-documentation.md) (`kind: "rooms"`).
+
 ### Endpoint
 
 `POST /api/room`

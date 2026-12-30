@@ -11,6 +11,7 @@ use App\Jobs\FollowUpBookingsJob;
 use App\Jobs\MatchRecommendationOutcomesJob;
 use App\Jobs\Metering\RebuildUsageCountersJob;
 use App\Jobs\NotifyOverdueTasksJob;
+use App\Jobs\PruneImportUploadsJob;
 use App\Jobs\PruneNotificationsJob;
 use App\Jobs\PruneReservationImportPreviewsJob;
 use App\Jobs\PurgeDeletedKnowledgeDocumentsJob;
@@ -39,6 +40,9 @@ Schedule::job(new RebuildUsageCountersJob)->dailyAt('04:00');
 Schedule::job(new PurgeDeletedKnowledgeDocumentsJob)->dailyAt('04:15');
 // Unfinished column-mapping uploads hold guest data; they go once expired (016).
 Schedule::job(new PruneReservationImportPreviewsJob)->hourly();
+
+// The same for uploads of rooms, activities and sales (spec 055).
+Schedule::job(new PruneImportUploadsJob)->hourly();
 
 // Starts each hotel's housekeeping day: stay-over rooms become dirty with one
 // cleaning task each. Hourly, so every time zone gets its own local date; the

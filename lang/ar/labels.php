@@ -180,6 +180,8 @@ return [
             'guest_contact_backfilled' => 'استُكملت تواريخ التواصل مع النزلاء',
             'recommendation_outcomes_matched' => 'طُوبقت نتائج التوصيات',
             'sales_imported' => 'استُوردت المبيعات',
+            'rooms_imported' => 'استُوردت الغرف',
+            'activities_imported' => 'استُوردت الأنشطة',
             'reservations_imported' => 'استُوردت الحجوزات',
             'reservations_exported' => 'صُدّرت الحجوزات',
             'reservations_export_refused' => 'رُفض تصدير الحجوزات',
@@ -603,6 +605,8 @@ return [
         'whatsapp_number' => 'رقم واتساب',
         'width_px' => 'العرض بالبكسل',
         'working_hours' => 'ساعات العمل',
+        'updated' => 'المُعدّلة',
+        'unchanged' => 'بلا تغيير',
     ],
 
     // By enum class. The statuses in words.php are not repeated here.
@@ -811,6 +815,41 @@ return [
         'activity_date' => 'تاريخ النشاط',
         'activity_time' => 'وقت النشاط',
         'activity_pax' => 'عدد المشاركين في النشاط',
+    ],
+
+    // The fields of the other imports, as their matching screen names them (spec 055).
+    'import_columns' => [
+        'rooms' => [
+            'room_number' => 'رقم الغرفة',
+            'room_type' => 'نوع الغرفة',
+            'floor' => 'الطابق',
+            'building' => 'المبنى',
+        ],
+        'activities' => [
+            'name' => 'اسم النشاط',
+            'price' => 'السعر',
+            'category' => 'الفئة',
+            'description' => 'الوصف',
+            'price_basis' => 'أساس السعر',
+            'is_active' => 'مفعّل',
+            'available_from' => 'متاح من',
+            'available_until' => 'متاح حتى',
+            'audience' => 'الفئة المستهدفة',
+            'duration_days' => 'المدة بالأيام',
+            'daily_capacity' => 'السعة اليومية',
+        ],
+        'sales' => [
+            'receipt_number' => 'رقم الإيصال',
+            'item' => 'البند',
+            'category' => 'الفئة',
+            'amount' => 'المبلغ',
+            'time' => 'تاريخ البيع ووقته',
+            'date' => 'تاريخ البيع',
+            'clock_time' => 'ساعة البيع',
+            'currency' => 'العملة',
+            'room_number' => 'رقم الغرفة',
+            'booking_code' => 'رمز حجز النشاط',
+        ],
     ],
 
     // Known reason codes. A reason a person typed is shown as typed.

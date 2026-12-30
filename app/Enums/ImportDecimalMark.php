@@ -12,4 +12,10 @@ enum ImportDecimalMark: string
     case AUTO = 'auto';
     case DOT = 'dot';
     case COMMA = 'comma';
+
+    /** How a message shows an amount written this way. */
+    public function example(): string
+    {
+        return $this === self::COMMA ? '1200,50 '.__('words.or').' 1.200,50' : '1200.50 '.__('words.or').' 1,200.50';
+    }
 }

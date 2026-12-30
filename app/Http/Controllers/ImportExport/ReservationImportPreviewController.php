@@ -16,6 +16,7 @@ use App\Jobs\PrepareReservationImportJob;
 use App\Models\ReservationImport;
 use App\Models\ReservationImportMapping;
 use App\Models\ReservationImportPreview;
+use App\Support\Import\ColumnScreen;
 use App\Support\Import\Reservations\ImportColumnSuggester;
 use App\Support\Import\Reservations\ImportFailed;
 use App\Support\Import\Reservations\ImportFileReader;
@@ -166,18 +167,9 @@ class ReservationImportPreviewController extends Controller
      */
     private function remember(ReservationImportPreview $preview, int $headerRow, array $columnMap, string $userId): void
     {
-        $header = $preview->head_rows[$headerRow - 1] ?? [];
-        $columns = [];
-        foreach ($columnMap as $position => $field) {
-            $key = ImportFileReader::normalizeHeader($header[$position] ?? '');
-            if ($key !== '' && ! array_key_exists($key, $columns)) {
-                $columns[$key] = $field;
-            }
-        }
-
         ReservationImportMapping::updateOrCreate(
             ['hotel_id' => $preview->hotel_id],
-            ['header_row' => $headerRow, 'columns' => $columns, 'updated_by' => $userId],
+            ['header_row' => $headerRow, 'columns' => ColumnScreen::remember($preview->head_rows[$headerRow - 1] ?? [], $columnMap), 'updated_by' => $userId],
         );
     }
 }

@@ -19,6 +19,7 @@ use App\Models\ReservationGuest;
 use App\Models\ReservationImport;
 use App\Models\ReservationRoom;
 use App\Models\Room;
+use App\Models\RoomType;
 use App\Models\Stay;
 use App\Models\Task;
 use App\Models\User;
@@ -554,6 +555,30 @@ it('keeps one hotel out of another hotel reservation imports and their data (SPE
     foreach (['', '/rows', '/report'] as $suffix) {
         expect($get("/api/reservation/imports/{$importB->id}{$suffix}")->status())->toBeIn([403, 404]);
     }
+});
+
+it('keeps one hotel out of another hotel\'s import uploads (spec 055)', function () {
+    Storage::fake('local');
+    [$adminA] = adminWithHotel();
+    [$adminB, $hotelB] = adminWithHotel();
+    $csv = fn () => imCsv(['Rm', 'Category'], [['101', 'DBL']]);
+    $typeB = RoomType::resolveFor($hotelB->id, 'Double')->id;
+
+    $a = iuUpload($adminA, 'rooms', $csv())->assertCreated()->json('body');
+    $b = iuUpload($adminB, 'rooms', $csv())->assertCreated()->json('body');
+    $dbl = ['names' => [['field' => 'room_type', 'name' => 'DBL', 'value' => $typeB]]];
+    fdPost($this, $adminB, "/api/imports/{$b['id']}/check", iuOptions($b['screen'], $dbl))->assertOk()->assertJsonPath('body.result.added', 1);
+
+    expect(collect(fdGet($this, $adminA, '/api/imports?kind=rooms')->assertOk()->json('body.data'))->pluck('id')->all())->toBe([$a['id']]);
+    fdGet($this, $adminA, "/api/imports/{$b['id']}")->assertNotFound();
+    fdPost($this, $adminA, "/api/imports/{$b['id']}/check", iuOptions($b['screen']))->assertNotFound();
+    fdPost($this, $adminA, "/api/imports/{$b['id']}/import", iuOptions($b['screen']))->assertNotFound();
+    $this->withHeaders(apiHeaders())->actingAs($adminA, 'sanctum')->deleteJson("/api/imports/{$b['id']}")->assertNotFound();
+
+    // Neither Hotel B's types nor what it matched can be used by Hotel A.
+    fdPost($this, $adminA, "/api/imports/{$a['id']}/check", iuOptions($a['screen'], $dbl))->assertUnprocessable();
+    expect(iuErrors(fdPost($this, $adminA, "/api/imports/{$a['id']}/import", iuOptions($a['screen']))->assertAccepted()))->toBe(['2 room_type'])
+        ->and(Room::withoutGlobalScopes()->count())->toBe(0);
 });
 
 it('keeps one hotel out of another hotel import previews (016)', function () {

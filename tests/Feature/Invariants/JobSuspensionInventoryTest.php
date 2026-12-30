@@ -14,6 +14,7 @@ use App\Jobs\MatchRecommendationOutcomesJob;
 use App\Jobs\Metering\RebuildUsageCountersJob;
 use App\Jobs\NotifyOverdueTasksJob;
 use App\Jobs\ProcessInboundWhatsAppMessageJob;
+use App\Jobs\PruneImportUploadsJob;
 use App\Jobs\PruneNotificationsJob;
 use App\Jobs\PruneReservationImportPreviewsJob;
 use App\Jobs\PurgeDeletedKnowledgeDocumentsJob;
@@ -49,6 +50,7 @@ function suspensionExemptJobs(): array
     return [
         FlagAiCostOverrunsJob::class => 'Loops over accounts for a log-only margin alert',
         RebuildUsageCountersJob::class => 'Bookkeeping must stay correct during a suspension',
+        PruneImportUploadsJob::class => 'Removes expired temporary uploads only (spec 055)',
         PruneReservationImportPreviewsJob::class => 'Removes expired temporary uploads only',
         PruneNotificationsJob::class => 'Removes in-app notifications older than 90 days only (spec 037)',
         SendWhatsAppMessageJob::class => 'Carries no hotel: prepared text to a phone number',
@@ -83,7 +85,7 @@ it('gates every queued job, or says why not', function () {
 it('finds exactly the jobs it lists', function () {
     $gated = array_filter(EntryPointDiscovery::queuedJobs(), fn (string $class) => is_subclass_of($class, HasHotel::class));
 
-    expect($gated)->toHaveCount(11);
+    expect($gated)->toHaveCount(12);
 
     foreach ([...suspensionLoopingJobs(), ...array_keys(suspensionExemptJobs())] as $class) {
         expect(EntryPointDiscovery::queuedJobs())->toContain($class);

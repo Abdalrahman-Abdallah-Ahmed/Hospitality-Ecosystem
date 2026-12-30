@@ -16,6 +16,7 @@ use App\Models\AiUsageLog;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\HotelPolicy;
+use App\Models\ImportUpload;
 use App\Models\KnowledgeBaseArticle;
 use App\Models\KnowledgeDocument;
 use App\Models\PaymentAttempt;
@@ -186,6 +187,15 @@ function cvSeed(): array
         'last_row' => 2,
         'expires_at' => now()->addDay(),
     ]);
+    $importUpload = ImportUpload::create([
+        'hotel_id' => $hotel->id,
+        'kind' => 'rooms',
+        'uploaded_by' => $admin->id,
+        'file_name' => 'rooms.csv',
+        'file_path' => "imports/{$hotel->id}/rooms.csv",
+        'sheets' => [['name' => 'Rooms', 'last_row' => 2, 'rows' => [['Room number'], ['101']]]],
+        'expires_at' => now()->addDay(),
+    ]);
     ReservationImportRow::create([
         'hotel_id' => $hotel->id,
         'reservation_import_id' => $import->id,
@@ -219,6 +229,7 @@ function cvSeed(): array
             'reservation' => $reservation->id,
             'reservationImport' => $import->id,
             'reservationImportPreview' => $importPreview->id,
+            'importUpload' => $importUpload->id,
             'room' => $room->id,
             'room_type' => $type->id,
             // Spec 039: a settings section by name; the AI concierge one shows usage.

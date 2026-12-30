@@ -90,7 +90,9 @@ Field notes:
   `stay.expected`). Bulk imports collapse to a single
   `hotel.sales_imported` / `hotel.reservations_imported` event with the
   import summary in `changes` — the individual rows are **not** logged one by
-  one.
+  one. An import of rooms or activities (`hotel.rooms_imported`,
+  `hotel.activities_imported`) has that event too, and each record it added or
+  changed keeps its own entry (spec 055).
 - `actor_kind` is one of `user` (a human, `actor` is populated), `system` (a
   scheduled/internal process), `ai_agent` (written by an LLM agent or its
   tools), `import`. For `ai_agent`, `actor` is the person the AI acted for: the

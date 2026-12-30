@@ -39,6 +39,9 @@ class Room extends Model
      */
     public ?Hotel $readinessHotel = null;
 
+    /** Set by recountingOnce() only. */
+    private static bool $recountHeld = false;
+
     protected $keyType = 'string';
 
     public $incrementing = false;
@@ -85,7 +88,28 @@ class Room extends Model
 
     private function recountSeats(): void
     {
-        self::recountAccountOf($this->hotel_id);
+        if (! self::$recountHeld) {
+            self::recountAccountOf($this->hotel_id);
+        }
+    }
+
+    /**
+     * Saves many rooms of one hotel and recounts its account's rooms once at
+     * the end: the recount after each room is most of the time a large import
+     * takes (spec 055). Call it inside a transaction: work that fails then
+     * saved nothing, so there is nothing to recount.
+     */
+    public static function recountingOnce(Hotel $hotel, callable $work): void
+    {
+        self::$recountHeld = true;
+
+        try {
+            $work();
+        } finally {
+            self::$recountHeld = false;
+        }
+
+        self::recountAccountOf($hotel->id);
     }
 
     private static function recountAccountOf(?string $hotelId): void

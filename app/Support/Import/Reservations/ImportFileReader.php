@@ -2,11 +2,9 @@
 
 namespace App\Support\Import\Reservations;
 
-use App\Support\Import\ArabicText;
+use App\Support\Import\SheetReader;
 use App\Support\Localization\Words;
-use Maatwebsite\Excel\Concerns\WithFormatData;
 use Maatwebsite\Excel\Facades\Excel;
-use Throwable;
 
 /**
  * Parse stage: reads the first sheet of an uploaded file and puts every row
@@ -21,6 +19,8 @@ use Throwable;
  */
 class ImportFileReader
 {
+    public function __construct(private SheetReader $sheets = new SheetReader) {}
+
     /**
      * @param  array<int|string, ?string>|null  $columnMap  sheet position => canonical field, or null to leave it unread
      * @return array{rows: list<array{row_number: int, values: array<string, mixed>}>, unrecognized: list<string>}
@@ -29,7 +29,7 @@ class ImportFileReader
      */
     public function read(string $path, ?string $disk = null, int $headerRow = 1, ?array $columnMap = null): array
     {
-        $sheet = $this->firstSheet(fn () => Excel::toArray(new class {}, $path, $disk));
+        $sheet = $this->sheets->read(fn () => Excel::toArray(new class {}, $path, $disk))[0] ?? [];
 
         // Rows above the header (report titles) are not data.
         $sheet = array_slice($sheet, $headerRow - 1);
@@ -66,50 +66,9 @@ class ImportFileReader
      */
     public function head(string $path, ?string $disk = null): array
     {
-        // Cell formats are only loaded outside read-only mode; the import
-        // itself keeps reading data only.
-        $readOnly = config('excel.imports.read_only');
-        config(['excel.imports.read_only' => false]);
-        try {
-            $sheet = $this->firstSheet(fn () => Excel::toArray(new class implements WithFormatData {}, $path, $disk));
-        } finally {
-            config(['excel.imports.read_only' => $readOnly]);
-        }
+        $head = $this->sheets->heads($path, $disk, (int) config('reservation_import.preview_head_rows', 30), 1)[0] ?? ['rows' => [], 'last_row' => 0];
 
-        $lastRow = 0;
-        foreach ($sheet as $index => $cells) {
-            if (! self::isBlank($cells)) {
-                $lastRow = $index + 1;
-            }
-        }
-
-        $rows = array_map(function (array $cells): array {
-            $cells = array_map(fn (mixed $cell) => trim((string) $cell), array_values($cells));
-            while ($cells !== [] && end($cells) === '') {
-                array_pop($cells);
-            }
-
-            return $cells;
-        }, array_slice($sheet, 0, (int) config('reservation_import.preview_head_rows', 30)));
-
-        return ['rows' => $rows, 'last_row' => $lastRow];
-    }
-
-    /**
-     * @param  callable(): array<int, array<int, array<int, mixed>>>  $read
-     * @return array<int, array<int, mixed>>
-     *
-     * @throws ImportFailed
-     */
-    private function firstSheet(callable $read): array
-    {
-        try {
-            return $read()[0] ?? [];
-        } catch (Throwable $e) {
-            report($e);
-
-            throw new ImportFailed(__('The file could not be read. Upload an .xlsx, .xls or .csv file with a header row.'));
-        }
+        return ['rows' => $head['rows'], 'last_row' => $head['last_row']];
     }
 
     /**
@@ -118,10 +77,7 @@ class ImportFileReader
      */
     public static function normalizeHeader(mixed $header): string
     {
-        $header = mb_strtolower(ArabicText::fold(trim((string) $header)));
-        $header = preg_replace('/[^\p{L}\p{N}]+/u', '_', $header);
-
-        return trim($header, '_');
+        return SheetReader::normalizeHeader($header);
     }
 
     /**
@@ -221,12 +177,6 @@ class ImportFileReader
     /** @param array<string, mixed> $values */
     public static function isBlank(array $values): bool
     {
-        foreach ($values as $value) {
-            if (filled(is_string($value) ? trim($value) : $value)) {
-                return false;
-            }
-        }
-
-        return true;
+        return SheetReader::isBlank($values);
     }
 }
